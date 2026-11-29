@@ -524,6 +524,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         auto opened = [] { auto* p = nx::InfoButton::lastPopover(); return p != nullptr && p->findParentComponentOfClass<juce::CallOutBox>() != nullptr && p->getHeight() > 120; };
         // JUCE closes a call-out box 200 ms after it opens whenever the process is not the foreground one (a CI runner's
         // headless macOS session): the answer is taken the moment it is open, before any further wait
+        for (int i = 0; i < 160 && ! opened(); ++i) settle (20);              // it can take a moment to appear
         const bool shown = opened();
         settle (100);
         return shown;
