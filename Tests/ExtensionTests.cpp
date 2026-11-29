@@ -1294,7 +1294,8 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             shoot ("46h_aura_dsp_stage_air");
             app.setStageAir (false, 1, 1.0);
             settle (60);
-            dsp.setView (nx::AuraDspPanel::View::Headphone);                 // back where the next checks expect to be
+            dsp.removeStage (Stage::Air);                                    // the panel is as before for the next checks (rows, room)
+            dsp.setView (nx::AuraDspPanel::View::Headphone);
             t.check (hidden && shown && live && ! app.stageAir().enabled.load(),
                      "Stage Air : étage optionnel derrière « + », trois presets, intensité, réglé en direct et enregistré"_t
                      + " [" + juce::String ((int) hidden) + juce::String ((int) shown) + juce::String ((int) live) + "]");

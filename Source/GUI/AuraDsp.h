@@ -99,6 +99,7 @@ public:
     enum class Stage { HeadphoneEq, ParametricEq, Polarity, Air };
     bool isStageShown (Stage s) const;
     void addStage (Stage s);
+    void removeStage (Stage s);                         // an unused stage goes back behind "+"
     /** Presets of the chain: 0 Bit-Perfect (everything off), 1 ZEYN Safe EarMaster, 2 ZEYN ready-to-use headphone (Momentum M2). */
     void applyPreset (int index);
     static juce::String presetName (int index);

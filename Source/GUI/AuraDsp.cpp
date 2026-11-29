@@ -742,6 +742,16 @@ void AuraDspPanel::addStage (Stage st)
     repaint();
 }
 
+void AuraDspPanel::removeStage (Stage st)
+{
+    flagOf (st) = false;
+    saveStages();
+    if ((st == Stage::HeadphoneEq && view == View::Headphone) || (st == Stage::ParametricEq && view == View::Parametric) || (st == Stage::Air && view == View::Air))
+        setView (View::E9ds);
+    resized();
+    repaint();
+}
+
 void AuraDspPanel::showAddStageMenu()
 {
     juce::PopupMenu m;
@@ -758,12 +768,7 @@ void AuraDspPanel::showAddStageMenu()
         m.addItem (it.name, ! (shown && it.inUse), shown, [this, st = it.st, shown]
         {
             if (! shown) { addStage (st); return; }
-            flagOf (st) = false;
-            saveStages();
-            if ((st == Stage::HeadphoneEq && view == View::Headphone) || (st == Stage::ParametricEq && view == View::Parametric) || (st == Stage::Air && view == View::Air))
-                setView (View::E9ds);
-            resized();
-            repaint();
+            removeStage (st);
         });
     }
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addStageButton));
