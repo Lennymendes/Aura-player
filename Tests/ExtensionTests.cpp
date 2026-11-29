@@ -522,10 +522,11 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         }
         b->triggerClick();
         auto opened = [] { auto* p = nx::InfoButton::lastPopover(); return p != nullptr && p->findParentComponentOfClass<juce::CallOutBox>() != nullptr && p->getHeight() > 120; };
-        for (int i = 0; i < 80 && ! opened(); ++i) settle (50);               // slow macOS CI: up to 4 s (returns as soon as it opens)
-        if (! opened()) { b->triggerClick(); for (int i = 0; i < 80 && ! opened(); ++i) settle (50); }   // the first click can be lost on a busy runner
+        // JUCE closes a call-out box 200 ms after it opens whenever the process is not the foreground one (a CI runner's
+        // headless macOS session): the answer is taken the moment it is open, before any further wait
+        const bool shown = opened();
         settle (100);
-        return opened();
+        return shown;
     };
 
     app.navigate ({ nx::PageId::Home });
