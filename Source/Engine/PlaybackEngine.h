@@ -129,7 +129,11 @@ public:
     double getVolume() const noexcept { return volume.load(); }
     void setFixedVolume (bool fixed);
     /** Volume held at 100 %: by the user (bit-perfect) or by the device profile (RME DSD Direct safety). */
-    bool isFixedVolume() const noexcept { return fixedVolume.load() || profileLocksVolume.load(); }
+    /** The DAC's own volume sets the level (HardwareVolumeController): the software gain is bypassed outright, gain 1.0 and
+        no multiplication, so the stream (PCM bits, DoP markers) leaves bit-identical whatever the software volume was. */
+    void setHardwareVolume (bool active);
+    bool isHardwareVolume() const noexcept { return hardwareVolume.load(); }
+    bool isFixedVolume() const noexcept { return fixedVolume.load() || profileLocksVolume.load() || hardwareVolume.load(); }
     bool isVolumeLockedByProfile() const noexcept { return profileLocksVolume.load(); }
     void setDspChain (std::unique_ptr<DspChain> chain);
     /** A second instance of the same chain, for the decoder thread: it processes the DXD signal before the DSD
@@ -386,6 +390,7 @@ private:
     std::atomic<double> volume { 1.0 };
     std::atomic<bool> fixedVolume { true };
     std::atomic<bool> profileLocksVolume { false };
+    std::atomic<bool> hardwareVolume { false };
     std::atomic<DspChain*> pendingChain { nullptr };
     SpscRing<DspChain*> retiredChains { 16 };
     DspChain* activeChain = nullptr;         // audio thread (or message thread while the device is stopped)

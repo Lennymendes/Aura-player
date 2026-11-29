@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
 #include "PlayerBar.h"
+#include "../Output/HardwareVolume.h"
 #include "../Engine/DeviceProfiles.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include "../Ext/PluginManager.h"
@@ -67,6 +68,12 @@ PlayerBar::PlayerBar (AppContext& c)
     volumeLock.setColour (juce::Label::textColourId, ctx.theme().textCol());
     volumeLock.setInterceptsMouseClicks (false, false);
     addChildComponent (volumeLock);
+    hwBadge.setJustificationType (juce::Justification::centred);
+    hwBadge.setFont (style::font (11.0f, true));
+    hwBadge.setColour (juce::Label::textColourId, ctx.theme().accent());
+    hwBadge.setInterceptsMouseClicks (false, false);
+    hwBadge.setTooltip ("Volume matériel : le niveau est celui du DAC, le flux numérique reste inchangé."_t);
+    addChildComponent (hwBadge);
 
     playButton.onClick = [this] { ctx.engine().togglePlayPause(); };
     nextButton.onClick = [this] { ctx.engine().next(); };
@@ -89,6 +96,13 @@ PlayerBar::PlayerBar (AppContext& c)
     volume.onValueChange = [this]
     {
         const double v = volume.getValue();
+        if (ctx.hardwareVolumeActive())              // the DAC's own level: no software gain, nothing saved
+        {
+            ctx.hardwareVolume().setLevel (v);
+            hwBadge.setText ("DAC " + juce::String (juce::roundToInt (v * 100.0)), juce::dontSendNotification);
+            volumeButton.setIcon (v <= 0.0 ? style::Icon::VolumeMute : style::Icon::Volume);
+            return;
+        }
         if (v >= 0.999)
         {
             ctx.engine().setVolume (1.0);
@@ -104,7 +118,13 @@ PlayerBar::PlayerBar (AppContext& c)
         volumeButton.setIcon (v <= 0.0 ? style::Icon::VolumeMute : style::Icon::Volume);
         ctx.settings().set ("volume", v);
     };
-    volume.setValue ((double) ctx.settings().get ("volume", 1.0), juce::sendNotificationSync);
+    if (ctx.hardwareVolumeActive())                  // the DAC's level, read at attach: the slider follows it and never writes it
+    {
+        volume.setValue (ctx.hardwareVolume().level(), juce::dontSendNotification);
+        syncHardwareVolume();
+    }
+    else
+        volume.setValue ((double) ctx.settings().get ("volume", 1.0), juce::sendNotificationSync);
 
     startTimerHz (30);
     setWaveformShown ((bool) ctx.settings().get ("playerWaveform", false));
@@ -255,6 +275,7 @@ void PlayerBar::resized()
     lyricsButton.setBounds (right.removeFromRight (ib));
     studioButton.setBounds (right.removeFromRight (ib));
     volumeButton.setBounds (right.removeFromLeft (ib));
+    if (hwShown) hwBadge.setBounds (right.removeFromRight (sc (46)));
     volume.setBounds (right.reduced (4, 0));
     volumeLock.setBounds (volumeButton.getBounds().getUnion (volume.getBounds()));
 }
@@ -374,7 +395,7 @@ void PlayerBar::stateChanged()
         // holds the software volume at 100 %: in both cases the control is greyed out and inert.
         const bool dop = ! path.nodes.empty() && plan.wire == WireFormat::DoP;
         const bool profile = ctx.engine().isVolumeLockedByProfile();
-        const bool locked = dop || profile;
+        const bool locked = (dop || profile) && ! ctx.hardwareVolumeActive();     // the DAC's volume works in DoP too
         volume.setEnabled (! locked);
         volume.setInterceptsMouseClicks (! locked, ! locked);   // no click, drag or wheel
         volume.setAlpha (locked ? 0.25f : 1.0f);
@@ -382,7 +403,8 @@ void PlayerBar::stateChanged()
         volumeButton.setAlpha (locked ? 0.4f : 1.0f);
         volumeLock.setVisible (locked);
         volumeLock.setText (dop ? "Volume Fixe / DoP"_t : "Volume Fixe"_t, juce::dontSendNotification);
-        volume.setTooltip (dop ? juce::String ("Volume fixe en DoP : le flux DSD est transmis tel quel, réglez le niveau en analogique."_t)
+        volume.setTooltip (ctx.hardwareVolumeActive() ? juce::String ("Volume matériel du DAC : le flux numérique reste inchangé (DoP compris)."_t)
+                         : dop ? juce::String ("Volume fixe en DoP : le flux DSD est transmis tel quel, réglez le niveau en analogique."_t)
                          : profile ? juce::String ("Volume verrouillé à 100 % par le profil RME (DSD Direct) : réglez le niveau en analogique."_t)
                                    : juce::String ("Volume numérique 64 bits. À 100 %, le flux reste bit-perfect."_t));
     }
@@ -400,6 +422,29 @@ void PlayerBar::timerCallback()
     double dur = e.getDurationSeconds();
     if (const auto* t = ctx.currentTrack()) if (dur <= 0) dur = t->duration;
     seek.setPosition (e.getPositionSeconds(), dur);
+    syncHardwareVolume();
+}
+
+/** Enters / leaves the hardware mode and follows the DAC's own buttons. A level that comes from the DAC is shown without
+    notification: it is never sent back. */
+void PlayerBar::syncHardwareVolume()
+{
+    const bool hw = ctx.hardwareVolumeActive();
+    if (hw != hwShown)
+    {
+        hwShown = hw;
+        hwBadge.setVisible (hw);
+        if (hw) volume.setValue (ctx.hardwareVolume().level(), juce::dontSendNotification);
+        else    volume.setValue ((double) ctx.settings().get ("volume", 1.0), juce::sendNotificationSync);
+        stateChanged();
+        resized();
+    }
+    if (! hw) return;
+    double v = 0.0;
+    if (ctx.hardwareVolume().takeExternalChange (v) && ! volume.isMouseButtonDown())
+        volume.setValue (v, juce::dontSendNotification);
+    hwBadge.setText ("DAC " + juce::String (juce::roundToInt (volume.getValue() * 100.0)), juce::dontSendNotification);
+    volumeButton.setIcon (volume.getValue() <= 0.0 ? style::Icon::VolumeMute : style::Icon::Volume);
 }
 
 void PlayerBar::setVolumeLevel (double v)

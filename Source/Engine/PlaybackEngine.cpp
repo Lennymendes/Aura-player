@@ -365,6 +365,12 @@ void PlaybackEngine::setFixedVolume (bool fixed)
     pathChangedFlag = true;
 }
 
+void PlaybackEngine::setHardwareVolume (bool active)
+{
+    hardwareVolume = active;
+    pathChangedFlag = true;
+}
+
 void PlaybackEngine::setDspChain (std::unique_ptr<DspChain> chain)
 {
     if (chain == nullptr) chain = std::make_unique<DspChain>();
@@ -1979,6 +1985,8 @@ SignalPath PlaybackEngine::getSignalPath() const
     if (plan.wire == WireFormat::NativeDsd)
         path.add ("Transport", "DSD natif " + formatRate (plan.deviceRate), "ASIO DSD", PathQuality::BitPerfect);
 
+    if (hardwareVolume.load())
+        path.add ("Volume", "Matériel (DAC)"_t, "Le niveau se règle sur le DAC lui-même : le flux numérique reste inchangé"_t, PathQuality::BitPerfect);
     if (plan.wire == WireFormat::Pcm)
     {
         if (! isFixedVolume() && volume.load() != 1.0)

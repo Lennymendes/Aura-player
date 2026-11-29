@@ -146,6 +146,10 @@ public:
     juce::String discordUrl() override { return links::resolve (appSettings.get ("discordUrl"), links::discord); }
     void setUserVolume (double v) override;
     double getUserVolume() override;
+    HardwareVolumeController& hardwareVolume() override { return *hwVol; }
+    bool hardwareVolumeWanted() override;
+    void setHardwareVolumeWanted (bool on) override;
+    bool hardwareVolumeActive() override;
     bool setRemoteEnabled (bool on) override;
     void setLanguage (const juce::String& code) override;
     void setLayoutOption (const juce::String& key, const juce::var& value) override;
@@ -196,6 +200,7 @@ private:
     void saveEngineSettings();
     void updateSystemNowPlaying (bool force);
     void loadEngineSettings();
+    void refreshHardwareVolume();
     void rebuildDspChain();
     void applyLayoutSettings();
     std::vector<TrackInfo> collectionTracks (const juce::String& scope);
@@ -208,6 +213,7 @@ private:
     std::unique_ptr<CredentialStore> credentials;
     std::unique_ptr<UnifiedMediaProvider> unified;
     std::unique_ptr<PlaybackEngine> eng;
+    std::unique_ptr<HardwareVolumeController> hwVol;
     std::unique_ptr<AudioAnalyzer> audioAnalyzer;
     std::unique_ptr<ArtworkCache> artworkCache;
     std::unique_ptr<DownloadManager> downloadManager;

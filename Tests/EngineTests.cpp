@@ -20,6 +20,7 @@
 #include "../Source/Audio/LoopingDecoder.h"
 #include <complex>
 #include "../Source/Engine/PlaybackEngine.h"
+#include "../Source/Output/HardwareVolume.h"
 #include "../Source/Output/CaptureBackend.h"
 #include "../Source/Core/AudioLog.h"
 #include "../Source/Audio/SacdIso.h"
@@ -3044,5 +3045,124 @@ NX_TEST_SECTION (126, "Studio View & Tag & Cover Doctor : faux Hi-Res, spectre e
         t.check (url.startsWith ("https://itunes.apple.com/search?") && url.contains ("entity=album") && url.contains ("Daft")
                      && art == "https://is1-ssl.mzstatic.com/image/thumb/x/1200x1200bb.jpg" && nx::doctor::itunesArtworkFromJson ("{\"results\":[]}").isEmpty(),
                  "pochette en ligne (option) : requête iTunes Search, illustration 1200 × 1200 px extraite de la réponse"_t);
+    }
+}
+
+
+//==============================================================================
+namespace
+{
+    /** A DAC whose volume lives in shared state: what the test sets is what the "device" reports. */
+    struct FakeDac
+    {
+        double level = 0.37;
+        int reads = 0, writes = 0;
+        double lastWritten = -1.0;
+        bool failRead = false;
+    };
+
+    struct FakeBackend final : nx::HardwareVolumeBackend
+    {
+        explicit FakeBackend (std::shared_ptr<FakeDac> d) : dac (std::move (d)) {}
+        juce::String getName() const override { return "Fake UAC2"; }
+        bool read (double& v) override { ++dac->reads; if (dac->failRead) return false; v = dac->level; return true; }
+        bool write (double v) override { ++dac->writes; dac->lastWritten = v; dac->level = v; return true; }
+        std::shared_ptr<FakeDac> dac;
+    };
+}
+
+NX_TEST_SECTION (130, "Volume matériel (DAC) : lecture d'abord sans écriture, 1 écriture / 40 ms, sans écho, flux bit-identique (PCM et DoP), 0 allocation")
+{
+    // --- the controller, driven by step() (no thread), with a fake DAC
+    auto dac = std::make_shared<FakeDac>();
+    nx::HardwareVolumeController c ({ [dac] (const juce::String& n) -> std::unique_ptr<nx::HardwareVolumeBackend>
+                                      { if (n != "KA17") return nullptr; return std::make_unique<FakeBackend> (dac); } }, false);
+
+    c.setLevel (0.9);
+    t.check (! c.isActive() && dac->writes == 0, "avant l'activation : setLevel ignoré, rien d'écrit"_t);
+    t.check (! c.attach ("autre DAC") && ! c.isActive(), "périphérique sans volume matériel : pas de contrôle (volume logiciel conservé)"_t);
+    t.check (c.probe ("KA17") == "Fake UAC2" && c.probe ("autre DAC").isEmpty() && dac->writes == 0, "détection : backend nommé, aucun écrit"_t);
+
+    t.check (c.attach ("KA17") && c.isActive() && std::abs (c.level() - 0.37) < 1e-12, "activation : le niveau du DAC (0,37) est lu en premier"_t);
+    juce::uint32 now = 10000;
+    for (int i = 0; i < 100; ++i) c.step (now += 50);
+    double ext = 0;
+    t.check (dac->writes == 0 && ! c.takeExternalChange (ext), "aucun saut de volume : 0 écriture vers le DAC à l'init et ensuite (5 s de sondage)"_t);
+
+    for (int i = 0; i < 10; ++i) c.setLevel (0.1 * (i + 1));          // a drag
+    c.step (now += 50);
+    t.check (dac->writes == 1 && std::abs (dac->lastWritten - 1.0) < 1e-12, "glissement du slider : 1 écriture, la dernière valeur gagne"_t);
+    c.setLevel (0.5);
+    c.step (now += 10);
+    t.check (dac->writes == 1, "debounce : pas de 2e écriture avant 40 ms"_t);
+    c.step (now += 40);
+    t.check (dac->writes == 2 && std::abs (dac->lastWritten - 0.5) < 1e-12, "…puis écriture à 40 ms"_t);
+
+    for (int i = 0; i < 100; ++i) c.step (now += 50);
+    t.check (dac->writes == 2 && ! c.takeExternalChange (ext), "pas d'écho : la valeur écrite n'est pas relue comme un changement externe"_t);
+
+    dac->level = 0.8;                                                   // the DAC's own button
+    for (int i = 0; i < 20; ++i) c.step (now += 50);
+    const bool got = c.takeExternalChange (ext);
+    t.check (got && std::abs (ext - 0.8) < 1e-9 && ! c.takeExternalChange (ext) && dac->writes == 2,
+             "bouton du DAC : changement signalé une fois au slider, jamais réécrit (pas de boucle)"_t);
+
+    dac->failRead = true;
+    for (int i = 0; i < 40; ++i) c.step (now += 50);
+    t.check (! c.isActive(), "DAC débranché (lectures en échec) : le contrôle se désactive"_t);
+
+    {
+        nx::HardwareVolumeController os ({}, false);
+        t.check (! os.attach ("__aucun_dac_ne_porte_ce_nom__") && ! os.isActive() && os.probe ("__aucun_dac_ne_porte_ce_nom__").isEmpty(),
+                 "backend OS : périphérique inconnu -> aucun backend, sans plantage"_t);
+    }
+
+    // --- the engine: software gain bypassed, the stream untouched
+    const auto pcm = randomPcm (96000 * 2, 2, 24, 77);
+    auto f = t.tempDir.getChildFile ("hwvol.wav");
+    writeWav (f, &pcm, nullptr, 2, 96000, 24, 24, false);
+    {
+        EngineRig rig;
+        rig.cap->renderFlag = &nxtest_countAllocations;
+        nxtest_allocationCount = 0;
+        rig.engine->setFixedVolume (false);
+        rig.engine->setVolume (0.5);                                    // would halve the stream without the hardware mode
+        rig.engine->setHardwareVolume (true);
+        rig.engine->setQueue ({ EngineRig::item (f) }, 0, true);
+        nx::SignalPath path;
+        rig.runToEnd (1024, 60.0, [&] (int block) { if (block == 10) path = rig.engine->getSignalPath(); });
+        const auto& got2 = rig.cap->capturedInt;
+        size_t firstDiff = pcm.size();
+        for (size_t i = 0; i < pcm.size(); ++i)
+            if (i >= got2.size() || got2[i] != pcm[i]) { firstDiff = i; break; }
+        t.check (firstDiff == pcm.size(), "volume matériel actif (gain logiciel 0,5 ignoré) : "_t + juce::String ((int) pcm.size() / 2) + " trames identiques bit à bit"_t);
+        t.check (path.overall == nx::PathQuality::BitPerfect, "Signal Path : bit-perfect, nœud « Volume · Matériel (DAC) »"_t);
+        t.check (rig.engine->isFixedVolume() && rig.engine->isHardwareVolume(), "le moteur contourne le gain (volume fixe)"_t);
+        t.check (nxtest_allocationCount.load() == 0, "0 allocation sur le thread audio en mode matériel ("_t + juce::String ((int) rig.engine->getStats().callbacks.load()) + " blocs)");
+    }
+
+    const auto dsd = dsdSine (2822400.0, 0.4, 2, 1000.0, 0.5);
+    auto fd = t.tempDir.getChildFile ("hwvol.dsf");
+    writeDsf (fd, dsd, 2, 2822400.0, true);
+    {
+        EngineRig rig;
+        rig.engine->setFixedVolume (false);
+        rig.engine->setVolume (0.5);
+        rig.engine->setHardwareVolume (true);
+        rig.engine->setQueue ({ EngineRig::item (fd) }, 0, true);
+        rig.runToEnd();
+        const auto& got3 = rig.cap->capturedInt;
+        size_t pre = 0;
+        while (pre < got3.size() / 2 && ((uint32_t) got3[pre * 2] & 0xFFFF00) == 0x696900 && ((uint32_t) got3[pre * 2 + 1] & 0xFFFF00) == 0x696900) ++pre;
+        const size_t frames = juce::jmin (got3.size() / 2 > pre ? got3.size() / 2 - pre : (size_t) 0, dsd.size() / 4);
+        bool ok = frames > 1000;
+        for (size_t i = 0; ok && i < frames; ++i)
+        {
+            const auto wl = (uint32_t) got3[(pre + i) * 2], wr = (uint32_t) got3[(pre + i) * 2 + 1];
+            ok = ((uint8_t) (wl >> 24) == 0x05 || (uint8_t) (wl >> 24) == 0xFA) && (uint8_t) (wl >> 24) == (uint8_t) (wr >> 24)
+              && (uint8_t) (wl >> 16) == dsd[i * 4] && (uint8_t) (wl >> 8) == dsd[i * 4 + 2]
+              && (uint8_t) (wr >> 16) == dsd[i * 4 + 1] && (uint8_t) (wr >> 8) == dsd[i * 4 + 3];
+        }
+        t.check (ok, "DoP + volume matériel : marqueurs et charge DSD intacts sur "_t + juce::String ((int) frames) + " trames"_t);
     }
 }

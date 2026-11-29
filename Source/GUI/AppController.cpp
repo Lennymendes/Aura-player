@@ -8,6 +8,7 @@
 #include "../Providers/UpnpProvider.h"
 #include "../Providers/StreamingProviders.h"
 #include "../Output/CaptureBackend.h"
+#include "../Output/HardwareVolume.h"
 #include "../Engine/DeviceProfiles.h"
 #include "../Platform/AuraBridge.h"
 
@@ -84,7 +85,9 @@ AppController::AppController (Options options)
     backendName = backend->getTypeName();
     eng = std::make_unique<PlaybackEngine> (std::move (backend));
     eng->streamResolver = [this] (const PlayableItem& item) { return unified->openStream (item); };
+    hwVol = std::make_unique<HardwareVolumeController>();
     loadEngineSettings();
+    refreshHardwareVolume();
 
     // Free / Premium: one binary; the key saved in the settings (it survives application updates)
     licenseManager = options.licensePublicKey ? std::make_unique<LicenseManager> (*options.licensePublicKey) : std::make_unique<LicenseManager>();
@@ -421,6 +424,7 @@ AppController::~AppController()
     trackScan->removeChangeListener (this);
     alive.reset();
     stopTimer();
+    hwVol->detach();
     juce::Desktop::getInstance().removeDarkModeSettingListener (this);
     remoteServer->stop();
     sleepBlocker.setActive (false);
@@ -549,6 +553,7 @@ void AppController::selectBackend (const juce::String& name)
             backendName = name;
             appSettings.set ("backend", name);
             appSettings.set ("device", eng->getDeviceName());
+            refreshHardwareVolume();
             showMessage ("Sortie : "_t + name + " · "_t + eng->getDeviceName());
             return;
         }
@@ -558,6 +563,7 @@ void AppController::selectDevice (const juce::String& name)
 {
     eng->setDevice (name);
     appSettings.set ("device", name);
+    refreshHardwareVolume();
     showMessage ("Périphérique : "_t + name);
 }
 
@@ -1337,7 +1343,42 @@ void AppController::setUserVolume (double v)
     else appSettings.set ("volume", juce::jlimit (0.0, 1.0, v));
 }
 
-double AppController::getUserVolume() { return (double) appSettings.get ("volume", 1.0); }
+double AppController::getUserVolume()
+{
+    return hardwareVolumeActive() ? hwVol->level() : (double) appSettings.get ("volume", 1.0);
+}
+
+bool AppController::hardwareVolumeWanted() { return (bool) appSettings.get ("hardwareVolume", false); }
+
+/** The mode follows the saved choice and the device: attach() reads the DAC's level and writes nothing; the engine then
+    drops its software gain. Anything that cannot drive the device leaves the usual volume untouched. */
+void AppController::refreshHardwareVolume()
+{
+    const bool on = hardwareVolumeWanted() && ! eng->isVolumeLockedByProfile() && hwVol->attach (eng->getDeviceName());
+    if (! on) hwVol->detach();
+    eng->setHardwareVolume (on);
+}
+
+bool AppController::hardwareVolumeActive()
+{
+    if (eng->isHardwareVolume() && ! hwVol->isActive()) eng->setHardwareVolume (false);     // the DAC went away: back to the software volume
+    return eng->isHardwareVolume();
+}
+
+void AppController::setHardwareVolumeWanted (bool on)
+{
+    if (on)
+    {
+        if (eng->isVolumeLockedByProfile()) { showMessage ("Volume verrouillé par le profil RME : le contrôle matériel n'est pas utilisé."_t); return; }
+        // removing the software gain would raise the level by 1 / volume: only from 100 %, where nothing changes
+        if ((double) appSettings.get ("volume", 1.0) < 0.999) { showMessage ("Remettez d'abord le volume à 100 % : le niveau sera ensuite celui du DAC."_t); return; }
+        if (hwVol->probe (eng->getDeviceName()).isEmpty()) { showMessage ("Ce périphérique n'expose pas de volume matériel."_t); return; }
+    }
+    appSettings.set ("hardwareVolume", on);
+    refreshHardwareVolume();
+    if (on && ! hwVol->isActive()) { appSettings.set ("hardwareVolume", false); showMessage ("Ce périphérique n'expose pas de volume matériel."_t); }
+    if (auto* m = getMainComponent()) m->stateChanged();
+}
 
 bool AppController::setRemoteEnabled (bool on)
 {
@@ -1580,7 +1621,7 @@ juce::String AppController::buildRemoteState()
         const bool dop = t != nullptr && ! eng->getSignalPath().nodes.empty() && eng->getCurrentPlan().wire == WireFormat::DoP;
         o->setProperty ("dop", dop);
         // not isFixedVolume(): that is also "100 % = bit-perfect", which locked the phone slider at 100 % in PCM / DXD
-        o->setProperty ("volumeFixed", dop || eng->isVolumeLockedByProfile());
+        o->setProperty ("volumeFixed", (dop || eng->isVolumeLockedByProfile()) && ! hardwareVolumeActive());
     }
     o->setProperty ("loop", eng->isLoopActive());
     o->setProperty ("loopA", eng->getLoopA());
