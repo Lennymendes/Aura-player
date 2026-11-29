@@ -4,6 +4,7 @@
 #include "../DSP/StudioTools.h"
 #include "../DSP/SmartComfort.h"
 #include "../DSP/E9ds.h"
+#include "../DSP/StageAir.h"
 
 namespace nx
 {
@@ -270,8 +271,8 @@ void BandStrip::paint (juce::Graphics& g)
 //==============================================================================
 namespace
 {
-    enum Row { Source, Headroom, TruePeak, Crossfeed, HeadphoneEq, ParametricEq, Polarity, E9ds, Smart, numRows };
-    const char* const rowTitles[] = { "Source", "Gestion du headroom", "Auto-Headroom", "Smart Crossfeed", "Égaliseur casque", "Égaliseur paramétrique", "Polarité", "E9DS", "Smart Ear Comfort" };
+    enum Row { Source, Headroom, TruePeak, Crossfeed, HeadphoneEq, ParametricEq, Polarity, Air, E9ds, Smart, numRows };
+    const char* const rowTitles[] = { "Source", "Gestion du headroom", "Auto-Headroom", "Smart Crossfeed", "Égaliseur casque", "Égaliseur paramétrique", "Polarité", "Stage Air", "E9DS", "Smart Ear Comfort" };
 }
 
 AuraDspPanel::AuraDspPanel (AppContext& c)
@@ -282,7 +283,7 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     setWantsKeyboardFocus (true);
     addAndMakeVisible (closeButton);
     closeButton.onClick = [this] { close(); };
-    for (auto* t : { &headroom, &truePeak, &crossfeed, &hpEq, &peq, &phase, &e9ds, &smart }) addAndMakeVisible (t);
+    for (auto* t : { &headroom, &truePeak, &crossfeed, &hpEq, &peq, &phase, &stageAir, &e9ds, &smart }) addAndMakeVisible (t);
     headroom.onClick = [this]
     {
         auto& s = ctx.studioTools();
@@ -308,9 +309,10 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
         showHp = (bool) st.getProperty ("hp", false);
         showPeq = (bool) st.getProperty ("peq", false);
         showPhase = (bool) st.getProperty ("phase", false);
+        showAir = (bool) st.getProperty ("air", false);
     }
     addStageButton.setButtonText ("+ Ajouter un étage"_t);
-    addStageButton.setTooltip ("Égaliseur casque, égaliseur paramétrique, polarité : à ajouter à la chaîne seulement si vous en avez besoin"_t);
+    addStageButton.setTooltip ("Égaliseur casque, égaliseur paramétrique, polarité, Stage Air : à ajouter à la chaîne seulement si vous en avez besoin"_t);
     addStageButton.onClick = [this] { showAddStageMenu(); };
     addAndMakeVisible (addStageButton);
     presetBox.setTextWhenNothingSelected ("Presets AURA DSP"_t);
@@ -339,8 +341,10 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
         setView (View::Parametric);
     };
     e9ds.onClick = [this] { e9Changed (true); setView (View::E9ds); };
+    stageAir.onClick = [this] { airChanged (true); setView (View::Air); };
+    stageAir.setTooltip ("Stage Air : ouvre la scène sur le canal Side seulement (le centre ne bouge pas)"_t);
     for (auto [row, id] : std::initializer_list<std::pair<int, const char*>> { { Headroom, "headroom" }, { TruePeak, "truepeak" }, { Crossfeed, "crossfeed" },
-                                                                            { HeadphoneEq, "hpeq" }, { E9ds, "e9ds" }, { Smart, "smart" } })
+                                                                            { HeadphoneEq, "hpeq" }, { Air, "air" }, { E9ds, "e9ds" }, { Smart, "smart" } })
     {
         infos.emplace_back (row, std::make_unique<InfoButton> (ctx, id));
         addAndMakeVisible (*infos.back().second);
@@ -368,6 +372,34 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     e9Amount.textFromValueFunction = [] (double v) { return juce::String (v, 1).replaceCharacter ('.', ',') + " dB"; };
     e9Amount.valueFromTextFunction = [] (const juce::String& t) { return -std::abs (t.replaceCharacter (',', '.').getDoubleValue()); };
     e9Amount.setDoubleClickReturnValue (true, -3.0);
+    {
+        airAmount.setSliderStyle (juce::Slider::LinearHorizontal);
+        airAmount.setTextBoxStyle (juce::Slider::TextBoxRight, false, 78, 22);
+        airAmount.setTextBoxIsEditable (true);
+        airAmount.setRange (0.0, 100.0, 1.0);
+        airAmount.setDoubleClickReturnValue (true, 100.0);
+        airAmount.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v)) + " %"; };
+        airAmount.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue(); };
+        airAmount.onValueChange = [this] { airChanged (false); };
+        airAmount.onDragEnd = [this] { airChanged (true); };
+        const auto& t = ctx.theme();
+        airAmount.setColour (juce::Slider::trackColourId, t.accent());
+        airAmount.setColour (juce::Slider::backgroundColourId, t.textCol().withAlpha (0.14f));
+        airAmount.setColour (juce::Slider::thumbColourId, t.textCol());
+        airAmount.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+        airAmount.setColour (juce::Slider::textBoxBackgroundColourId, t.textCol().withAlpha (0.06f));
+        airAmount.setColour (juce::Slider::textBoxTextColourId, t.textCol());
+        addChildComponent (airAmount);
+        for (int i = 0; i < 3; ++i)
+        {
+            airPreset[i].setButtonText (tr (juce::String (air::presets()[(size_t) i].name)));
+            airPreset[i].onClick = [this, i] { ctx.setStageAir (true, i, airAmount.getValue() / 100.0); syncControls(); repaint(); };
+            addChildComponent (airPreset[i]);
+        }
+        airPreset[0].setTooltip ("Subtle Air : +1,0 dB d'air, retouche discrète"_t);
+        airPreset[1].setTooltip ("THX / KA17 Stage : +1,5 dB d'air et +0,5 dB au-dessus de 1 kHz, pensé pour les amplis THX AAA"_t);
+        airPreset[2].setTooltip ("Wide Stage : +2,0 dB d'air et +1,0 dB au-dessus de 1 kHz, scène la plus large"_t);
+    }
     e9Split.setButtonText ("Split-Band");
     e9Hf.setButtonText ("Dynamic HF");
     e9Sib.setButtonText ("Sibilances 6,5 kHz"_t);
@@ -500,6 +532,10 @@ void AuraDspPanel::syncControls()
     peq.setToggleState (s.peqActive(), juce::dontSendNotification);
     phase.setToggleState (s.invertPhase.load(), juce::dontSendNotification);
     const auto& e = ctx.e9ds();
+    const auto& ai = ctx.stageAir();
+    stageAir.setToggleState (ai.enabled.load(), juce::dontSendNotification);
+    if (! airAmount.isMouseButtonDown()) airAmount.setValue (ai.intensity.load() * 100.0, juce::dontSendNotification);
+    for (int i = 0; i < 3; ++i) airPreset[i].setToggleState (ai.preset.load() == i, juce::dontSendNotification);
     e9ds.setToggleState (e.enabled.load(), juce::dontSendNotification);
     if (! e9Focus.isMouseButtonDown()) e9Focus.setValue (e.focusHz.load(), juce::dontSendNotification);
     if (! e9Amount.isMouseButtonDown()) e9Amount.setValue (-e.amountDb.load(), juce::dontSendNotification);
@@ -526,13 +562,23 @@ void AuraDspPanel::e9Changed (bool persist)
     repaint();
 }
 
+void AuraDspPanel::airChanged (bool persist)
+{
+    auto& a = ctx.stageAir();
+    if (persist) ctx.setStageAir (stageAir.getToggleState(), a.preset.load(), airAmount.getValue() / 100.0);
+    else a.set (stageAir.getToggleState(), a.preset.load(), airAmount.getValue() / 100.0);        // live while dragging
+    syncControls();
+    repaint();
+}
+
 void AuraDspPanel::setView (View v)
 {
     view = v;
-    const bool p = v == View::Parametric, h = v == View::Headphone, e = v == View::E9ds;
+    const bool p = v == View::Parametric, h = v == View::Headphone, e = v == View::E9ds, a = v == View::Air;
     search.setVisible (h);
     list.setVisible (h);
-    graph.setVisible (! e);
+    graph.setVisible (! e && ! a);
+    for (auto* c : std::initializer_list<juce::Component*> { &airAmount, &airPreset[0], &airPreset[1], &airPreset[2] }) c->setVisible (a);
     for (auto* c : std::initializer_list<juce::Component*> { &e9Focus, &e9Amount, &e9Split, &e9Hf, &e9Sib, &e9Bril }) c->setVisible (e);
     addPeqButton.setVisible (h && ctx.studioTools().eqActive());
     graph.editable = p;
@@ -649,6 +695,7 @@ bool AuraDspPanel::rowShown (int row) const
         case HeadphoneEq:   return showHp || s.eqPreset.load() >= 0;
         case ParametricEq:  return showPeq || s.peqActive();
         case Polarity:      return showPhase || s.invertPhase.load();
+        case Air:           return showAir || ctx.stageAir().enabled.load();
         default:            return true;
     }
 }
@@ -670,7 +717,7 @@ juce::Rectangle<int> AuraDspPanel::rowBounds (int row) const
 
 bool AuraDspPanel::isStageShown (Stage st) const
 {
-    return rowShown (st == Stage::HeadphoneEq ? HeadphoneEq : st == Stage::ParametricEq ? ParametricEq : Polarity);
+    return rowShown (st == Stage::HeadphoneEq ? HeadphoneEq : st == Stage::ParametricEq ? ParametricEq : st == Stage::Polarity ? Polarity : Air);
 }
 
 void AuraDspPanel::saveStages()
@@ -679,15 +726,17 @@ void AuraDspPanel::saveStages()
     o->setProperty ("hp", showHp);
     o->setProperty ("peq", showPeq);
     o->setProperty ("phase", showPhase);
+    o->setProperty ("air", showAir);
     ctx.settings().set ("dspStages", juce::var (o));
 }
 
 void AuraDspPanel::addStage (Stage st)
 {
-    (st == Stage::HeadphoneEq ? showHp : st == Stage::ParametricEq ? showPeq : showPhase) = true;
+    flagOf (st) = true;
     saveStages();
     if (st == Stage::HeadphoneEq) setView (View::Headphone);
     else if (st == Stage::ParametricEq) setView (View::Parametric);
+    else if (st == Stage::Air) setView (View::Air);
     syncControls();
     resized();
     repaint();
@@ -700,7 +749,8 @@ void AuraDspPanel::showAddStageMenu()
     const auto& s = ctx.studioTools();
     const Item items[] = { { Stage::HeadphoneEq, "Égaliseur casque (profils mesurés)"_t, s.eqPreset.load() >= 0 },
                            { Stage::ParametricEq, "Égaliseur paramétrique (7 bandes)"_t, s.peqActive() },
-                           { Stage::Polarity, "Polarité (inversion Ø)"_t, s.invertPhase.load() } };
+                           { Stage::Polarity, "Polarité (inversion Ø)"_t, s.invertPhase.load() },
+                           { Stage::Air, "Stage Air (ouverture de scène, Side seul)"_t, ctx.stageAir().enabled.load() } };
     for (auto& it : items)
     {
         const bool shown = isStageShown (it.st);
@@ -708,9 +758,10 @@ void AuraDspPanel::showAddStageMenu()
         m.addItem (it.name, ! (shown && it.inUse), shown, [this, st = it.st, shown]
         {
             if (! shown) { addStage (st); return; }
-            (st == Stage::HeadphoneEq ? showHp : st == Stage::ParametricEq ? showPeq : showPhase) = false;
+            flagOf (st) = false;
             saveStages();
-            if (view != View::E9ds && ! isStageShown (st == Stage::HeadphoneEq ? Stage::HeadphoneEq : Stage::ParametricEq)) setView (View::E9ds);
+            if ((st == Stage::HeadphoneEq && view == View::Headphone) || (st == Stage::ParametricEq && view == View::Parametric) || (st == Stage::Air && view == View::Air))
+                setView (View::E9ds);
             resized();
             repaint();
         });
@@ -775,7 +826,7 @@ void AuraDspPanel::resized()
     closeButton.setBounds (p.removeFromTop (40).removeFromRight (36).withSizeKeepingCentre (32, 32));
     p.removeFromTop (12);
     left = p.removeFromLeft (juce::jmin (390, p.getWidth() * 2 / 5));
-    juce::ToggleButton* toggles[] = { nullptr, &headroom, &truePeak, &crossfeed, &hpEq, &peq, &phase, &e9ds, &smart };
+    juce::ToggleButton* toggles[] = { nullptr, &headroom, &truePeak, &crossfeed, &hpEq, &peq, &phase, &stageAir, &e9ds, &smart };
     for (int r = 1; r < numRows; ++r)
     {
         toggles[r]->setVisible (rowShown (r));
@@ -819,6 +870,15 @@ void AuraDspPanel::resized()
         rr.removeFromTop (44);                              // meter label
         e9Meter = rr.removeFromTop (18);
     }
+    else if (view == View::Air)
+    {
+        rr.removeFromTop (10);
+        auto pre = rr.removeFromTop (34);
+        const int w = (juce::jmin (pre.getWidth(), 560) - 16) / 3;
+        for (auto& b : airPreset) { b.setBounds (pre.removeFromLeft (w)); pre.removeFromLeft (8); }
+        rr.removeFromTop (40);                              // "Intensité" label
+        airAmount.setBounds (rr.removeFromTop (32));
+    }
     else if (view == View::Headphone)
     {
         auto top = rr.removeFromTop (34);
@@ -853,6 +913,7 @@ void AuraDspPanel::mouseUp (const juce::MouseEvent& e)
     if (! panelBounds().contains (e.getPosition())) { close(); return; }
     if (rowShown (HeadphoneEq) && rowBounds (HeadphoneEq).withTrimmedRight (60).contains (e.getPosition())) { setView (View::Headphone); return; }
     if (rowShown (ParametricEq) && rowBounds (ParametricEq).withTrimmedRight (60).contains (e.getPosition())) { setView (View::Parametric); return; }
+    if (rowShown (Air) && rowBounds (Air).withTrimmedRight (60).contains (e.getPosition())) { setView (View::Air); return; }
     if (rowBounds (E9ds).withTrimmedRight (60).contains (e.getPosition())) { setView (View::E9ds); return; }
     for (auto& [r, i] : monitorSegs) if (r.contains (e.getPosition())) { chooseMonitor (i); return; }
 }
@@ -888,8 +949,8 @@ void AuraDspPanel::paint (juce::Graphics& g)
     auto drawRow = [&] (int i, bool on, const juce::String& detail)
     {
         auto row = rowBounds (i);
-        const bool selected = (i == HeadphoneEq && view == View::Headphone) || (i == ParametricEq && view == View::Parametric) || (i == E9ds && view == View::E9ds);
-        if (selected || ((i == HeadphoneEq || i == ParametricEq || i == E9ds) && row.contains (mouse)))
+        const bool selected = (i == HeadphoneEq && view == View::Headphone) || (i == ParametricEq && view == View::Parametric) || (i == E9ds && view == View::E9ds) || (i == Air && view == View::Air);
+        if (selected || ((i == HeadphoneEq || i == ParametricEq || i == Air || i == E9ds) && row.contains (mouse)))
         {
             g.setColour (selected ? style::neutral().withAlpha (0.08f) : style::neutral().withAlpha (0.04f));
             g.fillRoundedRectangle (row.toFloat().reduced (0.0f, 3.0f), 10.0f);
@@ -945,6 +1006,14 @@ void AuraDspPanel::paint (juce::Graphics& g)
         if (rowShown (ParametricEq)) drawRow (ParametricEq, s.peqActive(), moved > 0 ? juce::String (moved) + " bande(s) réglée(s) sur 7"_t : juce::String ("7 bandes à plat (0 dB)"_t));
     }
     if (rowShown (Polarity)) drawRow (Polarity, s.invertPhase.load(), "Inversion de polarité absolue (Ø)"_t);
+    if (rowShown (Air))
+    {
+        const auto& a = ctx.stageAir();
+        const auto& ap = a.current();
+        const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
+        drawRow (Air, a.enabled.load(), a.enabled.load() ? tr (juce::String (ap.name)) + dot + juce::String (juce::roundToInt (a.intensity.load() * 100.0)) + " %" + dot + "Side seul, Mid intact"_t
+                                                          : juce::String ("Ouvre la scène sur le Side, le centre ne bouge pas"_t));
+    }
     {
         const auto& e = ctx.e9ds();
         const juce::String khz = juce::String (e.focusHz.load() / 1000.0, 1).replaceCharacter ('.', ',');
@@ -995,7 +1064,7 @@ void AuraDspPanel::paint (juce::Graphics& g)
     // right: title of the view
     g.setColour (t.textDim());
     g.setFont (style::font (12.0f, true));
-    g.drawText (view == View::Headphone ? "PROFILS CASQUE"_t : view == View::E9ds ? "E9DS · DE-ESSER / ADOUCISSEUR D'AIGUS"_t : "ÉGALISEUR PARAMÉTRIQUE · 7 BANDES"_t,
+    g.drawText (view == View::Headphone ? "PROFILS CASQUE"_t : view == View::E9ds ? "E9DS · DE-ESSER / ADOUCISSEUR D'AIGUS"_t : view == View::Air ? "STAGE AIR · OUVERTURE DE SCÈNE (SIDE SEUL)"_t : "ÉGALISEUR PARAMÉTRIQUE · 7 BANDES"_t,
                 right.withHeight (20), juce::Justification::centredLeft);
     if (view == View::E9ds)
     {
@@ -1044,6 +1113,27 @@ void AuraDspPanel::paint (juce::Graphics& g)
         g.setFont (style::font (12.0f));
         g.drawFittedText ("Bit-perfect : E9DS actif traite le son en 64 bits (le chemin du signal l'indique) ; au repos la sortie est identique à l'entrée. Une source DSD (natif ou DoP) n'est jamais traitée par Smart Ear Comfort : son profil est seulement affiché."_t,
                           e9Meter.translated (0, 76).withHeight (60), juce::Justification::topLeft, 4);
+    }
+    if (view == View::Air)
+    {
+        const auto& a = ctx.stageAir();
+        const auto& ap = a.current();
+        const double k = a.enabled.load() ? a.intensity.load() : 0.0;
+        const auto num = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1).replaceCharacter ('.', ','); };
+        const auto khz = [] (double hz) { return juce::String (hz / 1000.0, 1).replaceCharacter ('.', ',') + " kHz"; };
+        g.setColour (t.textCol());
+        g.setFont (style::font (13.5f, true));
+        g.drawText ("Intensité (0 à 100 %)"_t, airAmount.getBounds().translated (0, -30).withHeight (24), juce::Justification::bottomLeft);
+        auto info = airAmount.getBounds().translated (0, 52).withHeight (190);
+        g.setFont (style::font (12.5f, true));
+        g.drawFittedText ("Canal Side : "_t + num (ap.airDb * k) + " dB vers " + khz (ap.airHz)
+                              + (ap.bodyDb > 0.0 ? ", " + num (ap.bodyDb * k) + " dB au-dessus de 1 kHz" : juce::String())
+                              + ". Sous 200 Hz : neutre. Canal Mid : intact. Marge : "_t + num (ap.trimDb * k) + " dB.",
+                          info.removeFromTop (54), juce::Justification::topLeft, 3);
+        g.setColour (t.textDim());
+        g.setFont (style::font (12.0f));
+        g.drawFittedText ("Mid / Side sans perte, 64 bits, filtres à phase minimale : ni retard, ni déphasage, ni réverbe ajoutée. Actif, Stage Air sort du bit-perfect ; une source DSD native ou DoP n'est jamais convertie pour lui et reste intacte."_t,
+                          info.removeFromTop (70), juce::Justification::topLeft, 4);
     }
     if (view == View::Parametric)
         g.drawText ("Poignées : glisser = fréquence / gain, molette = Q"_t, right.withHeight (20), juce::Justification::centredRight);

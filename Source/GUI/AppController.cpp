@@ -182,6 +182,8 @@ AppController::AppController (Options options)
         const auto e9 = appSettings.get ("e9ds");
         e9dsState->set ((bool) e9.getProperty ("enabled", false), (double) e9.getProperty ("focus", 6500.0),
                         (double) e9.getProperty ("amount", 6.0), (int) e9.getProperty ("mode", 0));
+        const auto air = appSettings.get ("stageAir");
+        stageAirState->set ((bool) air.getProperty ("enabled", false), (int) air.getProperty ("preset", 1), (double) air.getProperty ("intensity", 1.0));
     }
     if (studio->anyActive() || e9dsState->enabled.load()) applyStudioTools(); else rebuildDspChain();
 
@@ -1097,6 +1099,7 @@ void AppController::rebuildDspChain()
         auto chain = pluginManager.buildDspChain();
         if (chain == nullptr) chain = std::make_unique<DspChain>();
         chain->processors.push_back (std::make_unique<StudioToolsProcessor> (studio));
+        chain->processors.push_back (std::make_unique<StageAirProcessor> (stageAirState));   // before E9DS: the de-esser sees what the stage adds
         chain->processors.push_back (std::make_unique<E9dsProcessor> (e9dsState));
         if (forDecoder) eng->setDecoderDspChain (std::move (chain));
         else eng->setDspChain (std::move (chain));
@@ -1205,6 +1208,21 @@ void AppController::setE9ds (bool enabled, double focusHz, double amountDb, int 
     o->setProperty ("mode", e9dsState->mode.load());
     appSettings.set ("e9ds", juce::var (o));
     updateDspNeedsPcm();          // the processors read the atomics: no rebuild, so switching off fades out
+}
+
+void AppController::setStageAir (bool enabled, int preset, double intensity)
+{
+    const bool toggled = enabled != stageAirState->enabled.load();
+    stageAirState->set (enabled, preset, intensity);
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("enabled", stageAirState->enabled.load());
+    o->setProperty ("preset", stageAirState->preset.load());
+    o->setProperty ("intensity", stageAirState->intensity.load());
+    appSettings.set ("stageAir", juce::var (o));
+    // The processors read the atomics (no rebuild: the stage ramps in / out). A DSD source is never converted for it, so
+    // native DSD / DoP stays bit-perfect; PCM -> DSD has its processing ahead of the play position: restart there.
+    if (toggled && eng->getCurrentPlan().remodulates()) eng->setSettings (eng->getSettings(), true);
+    if (auto* m = getMainComponent()) m->stateChanged();
 }
 
 void AppController::setHeadphoneEq (int presetIndex, bool bypass)

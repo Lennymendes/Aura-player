@@ -1020,7 +1020,7 @@ namespace nx
 //==============================================================================
 // "+" explanations (AURA DSP, Settings › Audio)
 //==============================================================================
-juce::StringArray explainerIds() { return { "e9ds", "dxd", "crossfeed", "headroom", "truepeak", "smart", "hpeq", "rate", "fades", "pcmdsd", "keepdsd" }; }
+juce::StringArray explainerIds() { return { "e9ds", "dxd", "crossfeed", "headroom", "truepeak", "smart", "air", "hpeq", "rate", "fades", "pcmdsd", "keepdsd" }; }
 
 Explainer explainer (const juce::String& id)
 {
@@ -1054,6 +1054,11 @@ Explainer explainer (const juce::String& id)
                  "Lit le profil de mastering de chaque morceau mesuré en tâche de fond (dynamique DR, part d'énergie entre 6 et 10 kHz). Sur un master brillant et compressé (DR 8 ou moins, aigus à -26 dB ou plus), il enclenche E9DS tout seul en Dynamic HF 8 kHz, dosé de -1,5 à -6 dB selon le morceau ; sur les autres, rien."_t,
                  "Une playlist variée s'écoute sans retoucher le DSP : moins de fatigue sur les masters modernes durs, et les enregistrements dynamiques passent intacts, en bit-perfect s'il n'y a pas d'autre traitement."_t,
                  "Un morceau traité n'est plus bit-perfect, les autres le restent. E9DS réglé à la main est prioritaire (Smart se met en retrait). Source DSD, natif ou DoP : jamais traitée, le profil est seulement affiché. Sur un morceau jamais mesuré, l'adaptation arrive dès la fin de la mesure (rampe de 20 ms) ; ensuite elle est connue dès le premier échantillon."_t };
+    if (id == "air")
+        return { "Stage Air"_t,
+                 "Ouvre la scène sans toucher au centre. Le son est séparé en Mid (le centre : voix, grosse caisse, basses) et Side (ce qui diffère entre gauche et droite). Seul le Side reçoit un léger relèvement doux des aigus (+1 à +2 dB vers 2,5-4 kHz) ; en dessous de 200 Hz il reste neutre. Aucun retard, aucun déphasage artificiel, aucune réverbe ajoutée."_t,
+                 "Compense le rendu très frontal d'un ampli casque ou d'un dongle de type THX AAA (FiiO KA17) : les réverbérations, l'air et les harmoniques s'ouvrent sur les côtés, la voix et les basses ne bougent pas. Trois réglages (Subtle Air, THX / KA17 Stage, Wide Stage) et une intensité de 0 à 100 %."_t,
+                 "Plus de bit-perfect tant qu'il est actif (traitement 64 bits). Le niveau baisse de 1 à 2 dB (marge contre l'écrêtage, à rattraper au volume de l'ampli). Une source DSD en lecture native ou DoP n'est jamais convertie pour lui : elle reste intacte et Stage Air n'agit pas."_t };
     if (id == "hpeq")
         return { "Égaliseur casque"_t,
                  "Corrige la courbe de réponse d'un casque mesuré pour la rapprocher d'une cible neutre (profils intégrés, 64 bits)."_t,

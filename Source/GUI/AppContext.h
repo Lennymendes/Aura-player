@@ -22,6 +22,7 @@ class ArtistInfoService;
 class RemoteServer;
 struct StudioToolsState;
 struct E9dsState;
+struct StageAirState;
 class TrackAnalyzer;
 struct TrackAnalysis;
 class LicenseManager;
@@ -74,6 +75,7 @@ public:
     virtual RemoteServer& remote() = 0;
     virtual StudioToolsState& studioTools() = 0;
     virtual E9dsState& e9ds() = 0;
+    virtual StageAirState& stageAir() = 0;
     /** Background scan of the current track (waveform, Peak / RMS / DR); broadcasts a change when one finishes. */
     virtual TrackAnalyzer& trackAnalyzer() = 0;
     /** The current track's analysis (null while scanning, or for streams). */
@@ -138,6 +140,8 @@ public:
     virtual void setParametricEq (const hpeq::ParametricBands& bands, bool enabled, bool persist) = 0;
     /** E9DS (de-esser): applied at once without rebuilding the chain (the switch ramps in / out), and remembered. */
     virtual void setE9ds (bool enabled, double focusHz, double amountDb, int mode) = 0;
+    /** Stage Air (Side-only opening, 64 bits): preset index and intensity 0..1; live, remembered. */
+    virtual void setStageAir (bool enabled, int preset, double intensity) = 0;
     /** Auto-Headroom True Peak (AURA DSP / Gestion du headroom): on / off and ceiling (-1,0 or -0,5 dBTP); saved. */
     virtual void setAutoTruePeak (bool on, double ceilingDb) = 0;
     /** Smart Ear Comfort (AURA DSP): automatic E9DS dose per track from its mastering profile; saved. */

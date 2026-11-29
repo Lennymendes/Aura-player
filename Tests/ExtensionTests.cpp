@@ -974,7 +974,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         }
         for (auto* head : { "CE QUE ÇA FAIT", "GAIN RÉEL À L'ÉCOUTE", "COMPROMIS / LIMITES" })
             if (! english.hasProperty (juce::Identifier (juce::String::fromUTF8 (head)))) { translated = false; untranslated << head << " "; }
-        t.check (complete && translated, "explications « + » : 11 fiches (ce que ça fait, gain à l'écoute, compromis), toutes traduites en anglais"_t
+        t.check (complete && translated, "explications « + » : 12 fiches (ce que ça fait, gain à l'écoute, compromis), toutes traduites en anglais"_t
                  + (untranslated.isNotEmpty() ? " [" + untranslated + "]" : juce::String()));
     }
     app.plugins().setUiPluginEnabled ("nx.analog-vu", true);
@@ -1276,6 +1276,28 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                            && (bool) app.settings().get ("dspStages").getProperty ("hp", false);
         t.check (clean && added, "AURA DSP épuré : polarité, EQ paramétrique et EQ casque derrière « + Ajouter un étage », plus de conversion de fréquence ; l'étage ajouté apparaît et reste enregistré"_t
                  + " [" + juce::String ((int) clean) + juce::String ((int) added) + "]");
+        {
+            // Stage Air: optional stage behind "+", three presets, intensity, live and remembered; switched off again for the other checks
+            const bool hidden = ! dsp.isStageShown (Stage::Air) && ! dsp.stageAir.isVisible() && ! app.stageAir().enabled.load();
+            dsp.addStage (Stage::Air);
+            settle (60);
+            const bool shown = dsp.isStageShown (Stage::Air) && dsp.stageAir.isVisible() && dsp.getView() == nx::AuraDspPanel::View::Air
+                               && dsp.airAmount.isVisible() && dsp.airPreset[2].isVisible() && dsp.infoFor ("air") != nullptr;
+            dsp.airPreset[2].triggerClick();                     // Wide Stage: also switches the stage on
+            dsp.airAmount.setValue (40.0, juce::sendNotificationSync);
+            dsp.airAmount.onDragEnd();
+            settle (60);
+            const auto saved = app.settings().get ("stageAir");
+            const bool live = app.stageAir().enabled.load() && app.stageAir().preset.load() == 2 && std::abs (app.stageAir().intensity.load() - 0.4) < 0.011
+                              && (bool) saved.getProperty ("enabled", false) && (int) saved.getProperty ("preset", -1) == 2 && std::abs ((double) saved.getProperty ("intensity", 0.0) - 0.4) < 0.011
+                              && dsp.stageAir.getToggleState();
+            shoot ("46h_aura_dsp_stage_air");
+            app.setStageAir (false, 1, 1.0);
+            settle (60);
+            t.check (hidden && shown && live && ! app.stageAir().enabled.load(),
+                     "Stage Air : étage optionnel derrière « + », trois presets, intensité, réglé en direct et enregistré"_t
+                     + " [" + juce::String ((int) hidden) + juce::String ((int) shown) + juce::String ((int) live) + "]");
+        }
         const bool open = dsp.isVisible() && dsp.getView() == nx::AuraDspPanel::View::Headphone;
         const int all = dsp.visiblePresetCount();
         dsp.searchFor ("hd 650");

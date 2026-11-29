@@ -78,7 +78,7 @@ public:
     void mouseMove (const juce::MouseEvent&) override { repaint(); }
     bool keyPressed (const juce::KeyPress& k) override { if (k == juce::KeyPress::escapeKey) { close(); return true; } return false; }
 
-    enum class View { Headphone, Parametric, E9ds };
+    enum class View { Headphone, Parametric, E9ds, Air };
     void setView (View v);
     View getView() const noexcept { return view; }
 
@@ -94,9 +94,9 @@ public:
     /** Headphone view, once a profile is loaded: adds the parametric EQ on top (its own bands, the profile untouched). */
     juce::TextButton addPeqButton;
     juce::ComboBox userPresets;
-    juce::ToggleButton headroom, truePeak, crossfeed, hpEq, peq, phase, e9ds, smart;
+    juce::ToggleButton headroom, truePeak, crossfeed, hpEq, peq, phase, stageAir, e9ds, smart;
     /** The optional stages (headphone EQ, parametric EQ, polarity) stay behind "+ Ajouter un étage" until they are used. */
-    enum class Stage { HeadphoneEq, ParametricEq, Polarity };
+    enum class Stage { HeadphoneEq, ParametricEq, Polarity, Air };
     bool isStageShown (Stage s) const;
     void addStage (Stage s);
     /** Presets of the chain: 0 Bit-Perfect (everything off), 1 ZEYN Safe EarMaster, 2 ZEYN ready-to-use headphone (Momentum M2). */
@@ -112,6 +112,9 @@ public:
     /** E9DS view: Focus 4-12 kHz (presets 6.5 / 9 kHz), Amount 0 to -6 dB, Split-Band / Dynamic HF. */
     juce::Slider e9Focus, e9Amount;
     juce::TextButton e9Split, e9Hf, e9Sib, e9Bril;
+    /** Stage Air view: the three presets and the intensity (0 to 100 %). */
+    juce::Slider airAmount;
+    juce::TextButton airPreset[3];
 
     static constexpr int rowH = 50;
 
@@ -127,7 +130,8 @@ private:
     int shownRows() const;
     void saveStages();
     void showAddStageMenu();
-    bool showHp = false, showPeq = false, showPhase = false;
+    bool showHp = false, showPeq = false, showPhase = false, showAir = false;
+    bool& flagOf (Stage s) { return s == Stage::HeadphoneEq ? showHp : s == Stage::ParametricEq ? showPeq : s == Stage::Polarity ? showPhase : showAir; }
 
     // ListBoxModel
     int getNumRows() override { return (int) rows.size(); }
@@ -154,6 +158,7 @@ public:
     InfoButton* infoFor (const juce::String& id) { for (auto& [r, b] : infos) if (b->id == id) return b.get(); return nullptr; }
 private:
     void e9Changed (bool persist);
+    void airChanged (bool persist);
 };
 
 } // namespace nx
