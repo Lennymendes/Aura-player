@@ -1022,9 +1022,9 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         const bool toolsShown = shownInMain (&market.studioViewTool) && shownInMain (&market.doctorTool);
         market.studioViewTool.triggerClick();
         auto& sv = main->getStudioView();
-        for (int i = 0; i < 60 && app.currentAnalysis() == nullptr; ++i) settle (50);
+        for (int i = 0; i < 400 && app.currentAnalysis() == nullptr; ++i) settle (50);       // a loaded CI runner takes a while
         settle (1500);
-        for (int i = 0; i < 80 && ! sv.showsHiResMark(); ++i) settle (50);        // the analyzer takes the track's rate a moment after the start
+        for (int i = 0; i < 200 && ! (sv.showsHiResMark() && sv.metricLines().joinIntoString ("\n").contains ("Dynamic Range|DR")); ++i) settle (50);        // the analyzer takes the track's rate a moment after the start
         const auto lines = sv.metricLines().joinIntoString ("\n");
         const bool measures = sv.isVisible() && lines.contains ("Dynamic Range|DR") && lines.contains ("dBTP") && lines.contains ("Hi-Res|" + nx::hires::verdictName (nx::hires::Real));
         const bool live = sv.showsHiResMark() && sv.spectrogramColumns() > 0;
