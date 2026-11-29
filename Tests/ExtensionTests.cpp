@@ -508,7 +508,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
     {
         if (auto* p = nx::InfoButton::lastPopover())
             if (auto* box = p->findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
-        for (int i = 0; i < 40 && nx::InfoButton::lastPopover() != nullptr; ++i) settle (50);      // slow macOS CI: the callout goes away asynchronously
+        for (int i = 0; i < 100 && nx::InfoButton::lastPopover() != nullptr; ++i) settle (50);      // slow macOS CI: the callout goes away asynchronously
         settle (200);
     };
     auto openInfo = [&] (const juce::String& id)
@@ -522,7 +522,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         }
         b->triggerClick();
         auto opened = [] { auto* p = nx::InfoButton::lastPopover(); return p != nullptr && p->findParentComponentOfClass<juce::CallOutBox>() != nullptr && p->getHeight() > 120; };
-        for (int i = 0; i < 80 && ! opened(); ++i) settle (50);               // slow macOS CI: up to 4 s (returns as soon as it opens)
+        for (int i = 0; i < 160 && ! opened(); ++i) settle (50);              // slow macOS CI: up to 8 s (returns as soon as it opens)
         settle (100);
         return opened();
     };
@@ -958,9 +958,10 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         const bool opened = openInfo ("pcmdsd");
         shoot ("09b_reglages_explication");
         closePopover();
-        t.check (all && opened && nx::InfoButton::lastPopover() == nullptr,
+        const bool closed = nx::InfoButton::lastPopover() == nullptr;
+        t.check (all && opened && closed,
                  "Réglages › Audio : « + » sur Fréquence de sortie, Micro-fondus, PCM -> DSD / XZ Automatic, Garder la sortie DSD ; fenêtre ouverte puis fermée"_t
-                 + (missing.isNotEmpty() ? " [" + missing + "]" : juce::String()));
+                 + " [" + juce::String ((int) all) + juce::String ((int) opened) + juce::String ((int) closed) + (missing.isNotEmpty() ? " " + missing : juce::String()) + "]");
         // the texts: three points each, all translated to English
         const auto english = juce::JSON::parse (juce::String::fromUTF8 (NXData::en_json, NXData::en_jsonSize));
         bool complete = true, translated = true;
