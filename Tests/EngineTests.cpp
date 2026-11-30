@@ -1450,7 +1450,7 @@ NX_TEST_SECTION (116, "Sous-étape A : DAC qui ne cadence plus (reprise complèt
         }
         const auto added = nx::audioLogFile().loadFileAsString().fromLastOccurrenceOf (mark, false, false);
         t.check (paused && rig.engine->getState() == nx::PlaybackEngine::State::Playing && rig.cap->opens == 1
-                 && added.contains ("blocage du DAC, aucun buffer demande pendant"),
+                 && added.contains ("blocage du DAC, aucun buffer demande pendant") && added.contains ("routine audio Aura libre"),
                  "audio.log : un blocage du DAC en cours de lecture est noté avec sa durée, la position et le ring"_t);
     }
 
@@ -1520,6 +1520,25 @@ NX_TEST_SECTION (116, "Sous-étape A : DAC qui ne cadence plus (reprise complèt
         const auto [cOpens, cRestart, cShared, cPlaying] = relock ("Capture (DAC virtuel)");
         juce::ignoreUnused (cOpens, cShared, cPlaying);
         t.check (cRestart, "autre DAC : le même silence déclenche toujours la reprise habituelle"_t);
+    }
+
+    // 8. log of 30 Nov 2026 (FiiO KA17): the DAC refuses to start (USB stream stuck). One try, the DAC is let go and the
+    //    message names it with what to do; no ladder of reopenings (each one froze the interface for 7 s).
+    {
+        EngineRig rig ([] (nx::CaptureBackend& c) { c.realtime = true; c.name = "FIIO KA17"; c.startFails = true; });
+        rig.engine->setDevice ("FIIO KA17");
+        juce::String error;
+        rig.engine->onError = [&error] (const juce::String& m) { error = m; };
+        rig.engine->setQueue ({ EngineRig::item (wav) }, 0, true);
+        const auto t0 = juce::Time::getMillisecondCounter();
+        while (juce::Time::getMillisecondCounter() - t0 < 1500 && rig.cap->starts == 0) { rig.engine->serviceMessageThread(); juce::Thread::sleep (5); }
+        for (int i = 0; i < 100; ++i) { rig.engine->serviceMessageThread(); juce::Thread::sleep (5); }
+        const auto shown = error.isNotEmpty() ? error : rig.engine->getLastError();
+        t.check (rig.cap->starts == 1 && rig.cap->opens == 1 && ! rig.cap->getStatus().open
+                 && rig.engine->getState() == nx::PlaybackEngine::State::Stopped
+                 && shown.contains ("FIIO KA17") && shown.contains ("Débranchez"),
+                 "DAC qui refuse de démarrer : un seul essai, DAC libéré, message avec son nom et quoi faire ("_t
+                     + juce::String (rig.cap->starts) + " démarrage(s), « "_t + shown.upToFirstOccurrenceOf (":", false, false) + " »)");
     }
 }
 

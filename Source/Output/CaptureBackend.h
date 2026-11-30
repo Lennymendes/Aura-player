@@ -18,6 +18,8 @@ public:
     bool record = true;
     bool* renderFlag = nullptr;     // set to true while the engine renders (allocation tests)
     bool realtime = false;          // true: the engine's start watchdog applies (tests of a DAC that never clocks)
+    bool startFails = false;        // true: start() refuses, like a DAC stuck on its USB side
+    int starts = 0;
 
     CaptureBackend()
     {
@@ -53,7 +55,7 @@ public:
         return true;
     }
 
-    bool start (RenderCallback* cb) override { callback = cb; return true; }
+    bool start (RenderCallback* cb) override { ++starts; if (startFails) return false; callback = cb; return true; }
     bool isRealtime() const noexcept override { return realtime; }
     void stop() override { callback = nullptr; }
     void close() override { callback = nullptr; status.open = false; }

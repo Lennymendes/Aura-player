@@ -124,9 +124,19 @@ public:
         for (int attempt = 0; attempt < 3 && ! running; ++attempt)
         {
             if (attempt > 0) juce::Thread::sleep (100);
+            const auto t0 = juce::Time::getMillisecondCounter();
             err = AudioDeviceStart (dev, procId);
             running = err == noErr;
-            audioLog ("CoreAudio : AudioDeviceStart essai " + juce::String (attempt + 1) + " -> " + juce::String ((int) err));
+            const auto took = juce::Time::getMillisecondCounter() - t0;
+            audioLog ("CoreAudio : AudioDeviceStart essai " + juce::String (attempt + 1) + " -> " + juce::String ((int) err)
+                      + (took >= 500 ? " (" + juce::String ((int) took) + " ms)" : juce::String()));
+            // Log of 30 Nov 2026 (FiiO KA17): a start that hangs for seconds and then fails is a DAC whose USB stream is
+            // stuck; the next "success" never clocks and every further try froze Aura for 7 s more. Stop here.
+            if (! running && took >= 2000)
+            {
+                audioLog ("CoreAudio : demarrage bloque " + juce::String ((int) took) + " ms puis refuse : DAC bloque cote USB, pas d'autre essai");
+                break;
+            }
         }
         if (running && pcmLead)
         {

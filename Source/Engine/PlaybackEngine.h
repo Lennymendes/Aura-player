@@ -320,6 +320,8 @@ private:
     juce::uint64 callbacksAtStart = 0;
     int watchStage = 0, watchRetries = 0;
     bool watchConfirmed = false;
+    std::atomic<bool> inRender { false };      // the engine's render is running (tells our stall from the DAC's in the log)
+    bool stallInRender = false;                // message thread: inRender was seen during the current stall
     juce::uint32 relockUntilMs = 0;          // Merging VAD relocking its clock: the watchdogs wait until then
     bool isRelocking (juce::uint32 now) const noexcept { return relockUntilMs != 0 && (juce::int32) (relockUntilMs - now) > 0; }
     double lastOpenedRate = 0.0;             // device rate of the last open (0 = none yet on this device)

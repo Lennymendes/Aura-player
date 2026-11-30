@@ -1236,8 +1236,19 @@ void PlaybackEngine::outputSilenceInt (int32_t* const* ch, int numCh, int n) noe
         std::memset (ch[c], 0, sizeof (int32_t) * (size_t) n);
 }
 
+namespace
+{
+    struct RenderMark
+    {
+        explicit RenderMark (std::atomic<bool>& f) noexcept : flag (f) { flag.store (true, std::memory_order_relaxed); }
+        ~RenderMark() { flag.store (false, std::memory_order_relaxed); }
+        std::atomic<bool>& flag;
+    };
+}
+
 void PlaybackEngine::renderInt (int32_t* const* out, int numCh, int numFrames) noexcept
 {
+    const RenderMark mark (inRender);
     stats.callbacks.fetch_add (1, std::memory_order_relaxed);
     {
         const auto u = stats.underruns.load (std::memory_order_relaxed);
@@ -1421,6 +1432,7 @@ void PlaybackEngine::renderInt (int32_t* const* out, int numCh, int numFrames) n
 
 void PlaybackEngine::renderDsd (uint8_t* const* out, int numCh, int numBytes) noexcept
 {
+    const RenderMark mark (inRender);
     stats.callbacks.fetch_add (1, std::memory_order_relaxed);
     const auto& active = planWires[(size_t) (activePlanId.load() & 63)];
     int done = 0;
@@ -1552,7 +1564,8 @@ bool PlaybackEngine::configureDevice (int planId)
     if (! deviceRunning)
     {
         audioLog ("Moteur : le peripherique n'a pas demarre (plan " + juce::String (planId) + ")");
-        abortDeviceStart ("Sortie audio : le périphérique n'a pas démarré (journal : "_t + audioLogFile().getFullPathName() + ")");
+        abortDeviceStart ("Le DAC « "_t + dev + " » n'a pas voulu démarrer : il ne répond plus côté USB. Débranchez-le puis rebranchez-le "
+                          "(ou éteignez-le / rallumez-le), puis relancez la lecture. Réglages › À propos › Exporter les journaux si ça persiste."_t);
         return false;
     }
     startedAtMs = juce::Time::getMillisecondCounter();
@@ -1687,15 +1700,17 @@ void PlaybackEngine::monitorPlayback()
     }
     if (cb == monCallbacks)
     {
-        if (monStallSince == 0) monStallSince = now;
-        else if (now - monStallSince >= stallRecoverMs && ! isRelocking (now)) { recoverStalledDevice (now - monStallSince); return; }
+        if (monStallSince == 0) { monStallSince = now; stallInRender = false; }
+        stallInRender = stallInRender || inRender.load (std::memory_order_relaxed);
+        if (now - monStallSince >= stallRecoverMs && ! isRelocking (now)) { recoverStalledDevice (now - monStallSince); return; }
     }
     else
     {
         if (stallRecoveries > 0 && now - lastStallRecoverAt >= 10000) stallRecoveries = 0;     // it has been running well since
         if (monStallSince != 0 && now - monStallSince >= 300)
             audioLog ("Moteur : blocage du DAC, aucun buffer demande pendant " + juce::String ((int) (now - monStallSince))
-                      + " ms (position " + juce::String (getPositionSeconds(), 2) + " s, ring " + juce::String ((juce::int64) ring.readable()) + " octets)");
+                      + " ms (position " + juce::String (getPositionSeconds(), 2) + " s, ring " + juce::String ((juce::int64) ring.readable()) + " octets, "
+                      + (stallInRender ? "routine audio Aura bloquee" : "routine audio Aura libre : c'est le DAC") + ")");
         monStallSince = 0;
         monCallbacks = cb;
     }
@@ -1717,7 +1732,8 @@ void PlaybackEngine::recoverStalledDevice (juce::uint32 stalledMs)
 {
     const int planId = activePlanId;
     monStallSince = 0;
-    const auto where = "position " + juce::String (getPositionSeconds(), 2) + " s, ring " + juce::String ((juce::int64) ring.readable()) + " octets";
+    const auto where = "position " + juce::String (getPositionSeconds(), 2) + " s, ring " + juce::String ((juce::int64) ring.readable()) + " octets, "
+                       + (stallInRender || inRender.load() ? "routine audio Aura bloquee" : "routine audio Aura libre : c'est le DAC");
     if (planId == 0 || stallRecoveries >= 2)
     {
         audioLog ("Moteur : le DAC ne repond toujours pas apres " + juce::String (stallRecoveries) + " reprises, abandon (" + where + ")");
