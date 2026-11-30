@@ -2171,6 +2171,81 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 app.reloadLyrics();
             }
 
+            // 4. Favoris: Liste / Albums / Morceaux (real clicks) and the cover size slider (a real drag), remembered
+            {
+                std::vector<juce::int64> madeFavourite;
+                std::set<juce::String> favAlbums;
+                for (auto& tr : app.library().getTracks ("title", 100))
+                    if (! tr.favourite && madeFavourite.size() < 6 && (madeFavourite.size() % 2 == 0 || favAlbums.count (tr.album) == 0))
+                    {
+                        app.library().setFavourite (tr.id, true);
+                        madeFavourite.push_back (tr.id);
+                    }
+                const auto favTracks = app.library().getFavouriteTracks();
+                std::set<juce::String> albumsOfFavs;
+                for (auto& tr : favTracks) albumsOfFavs.insert ((tr.albumArtist.isNotEmpty() ? tr.albumArtist : tr.artist) + "|" + tr.album);
+                const auto favAlbumCount = app.library().getFavouriteAlbums().size();
+                app.settings().set ("favouritesView", "list");
+                app.navigate ({ nx::PageId::Favourites });
+                settle (150);
+                auto& listing = main->getListing();
+                auto& bar = listing.favBar;
+                const bool barShown = bar.isShowing() && ! bar.size.isVisible();
+                const bool listMode = (int) listing.list.getTracks().size() == (int) favTracks.size();
+
+                const bool albumsHit = realClick (bar.albumsButton) == &bar.albumsButton;
+                settle (100);
+                const bool albumsMode = app.settings().get ("favouritesView").toString() == "albums" && bar.size.isVisible()
+                                        && (int) listing.list.getTracks().size() == 0 && listing.grid.libraryAlbums
+                                        && listing.grid.getAlbums().size() >= albumsOfFavs.size() && listing.grid.getAlbums().size() <= albumsOfFavs.size() + favAlbumCount;
+
+                const bool tracksHit = realClick (bar.tracksButton) == &bar.tracksButton;
+                settle (100);
+                const bool tracksMode = app.settings().get ("favouritesView").toString() == "tracks" && ! listing.grid.libraryAlbums
+                                        && listing.grid.getAlbums().size() == favTracks.size();
+                bool played = false;
+                if (tracksMode && favTracks.size() > 1 && listing.grid.onOpen)
+                {
+                    listing.grid.onOpen (listing.grid.getAlbums()[1]);
+                    settle (100);
+                    played = app.currentTrack() != nullptr && app.currentTrack()->id == favTracks[1].id;
+                }
+
+                // the slider: a real drag to the right enlarges the covers, saved at the end of the drag
+                const float before = listing.grid.getCardSize();
+                const auto s0 = main->getLocalPoint (&bar.size, bar.size.getLocalBounds().getCentre());
+                const auto s1 = main->getLocalPoint (&bar.size, juce::Point<int> (bar.size.getWidth() - 2, bar.size.getHeight() / 2));
+                if (peer != nullptr)
+                {
+                    const auto mouse = juce::MouseInputSource::InputSourceType::mouse;
+                    auto now = juce::Time::currentTimeMillis();
+                    peer->handleMouseEvent (mouse, s0.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, now);
+                    peer->handleMouseEvent (mouse, s0.toFloat(), juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0.0f, now += 10);
+                    for (int i = 1; i <= 8; ++i)
+                        peer->handleMouseEvent (mouse, (s0 + (s1 - s0) * i / 8).toFloat(), juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0.0f, now += 15);
+                    peer->handleMouseEvent (mouse, s1.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, now += 15);
+                }
+                settle (100);
+                const float after = listing.grid.getCardSize();
+                const double saved = (double) app.settings().get ("favouritesCardSize", 0.0);
+                app.navigate ({ nx::PageId::Home });
+                app.navigate ({ nx::PageId::Favourites });
+                settle (150);
+                const bool remembered = std::abs (listing.grid.getCardSize() - after) < 0.5f && app.settings().get ("favouritesView").toString() == "tracks";
+                shoot ("30_favoris_grille_morceaux");
+                const bool listBack = realClick (bar.listButton) == &bar.listButton && (int) listing.list.getTracks().size() == (int) favTracks.size();
+
+                t.check (barShown && listMode && albumsHit && albumsMode && tracksHit && tracksMode && played && after > before + 20.0f
+                         && std::abs (saved - after) < 1.0 && remembered && listBack,
+                         "Favoris : Liste / Albums / Morceaux (vrais clics), clic sur un morceau = lecture, curseur de taille (vrai glissé "_t
+                             + juce::String (before, 0) + " → " + juce::String (after, 0) + " px), mémorisés ["
+                             + juce::String ((int) barShown) + juce::String ((int) listMode) + juce::String ((int) albumsHit) + juce::String ((int) albumsMode)
+                             + juce::String ((int) tracksHit) + juce::String ((int) tracksMode) + juce::String ((int) played) + juce::String ((int) remembered)
+                             + juce::String ((int) listBack) + "]");
+                for (auto id : madeFavourite) app.library().setFavourite (id, false);
+                app.settings().set ("favouritesView", "list");
+            }
+
             if (! wasOnDesktop) main->removeFromDesktop();
             main->setBounds (oldBounds);
             app.navigate ({ nx::PageId::Settings, "interface" });

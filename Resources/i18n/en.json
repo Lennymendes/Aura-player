@@ -1311,5 +1311,10 @@
  "Décalage global": "Global offset",
  "Paroles : modifier, synchroniser": "Lyrics: edit, timing",
  "Synchronisation": "Lyrics timing",
- "Impossible d'écrire ": "Cannot write "
+ "Impossible d'écrire ": "Cannot write ",
+ "Liste": "List",
+ "Albums": "Albums",
+ "Morceaux en liste (et albums favoris au-dessus)": "Tracks as a list (favourite albums above)",
+ "Grille des albums : albums favoris et albums des morceaux favoris": "Album grid: favourite albums and the albums of favourite tracks",
+ "Grille des morceaux, une pochette par morceau": "Track grid, one cover per track"
 }

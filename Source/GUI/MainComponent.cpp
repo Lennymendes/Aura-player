@@ -576,6 +576,7 @@ void MainComponent::open (const PageRequest& r)
     listing.heroTracks.clear();
     listing.collection = {};
     listing.showViewBar = false;
+    listing.showFavBar = false;
     listing.topSlot = nullptr;
     listing.ctaText = {};
     listing.ctaAction = nullptr;
@@ -739,8 +740,68 @@ void MainComponent::open (const PageRequest& r)
                 p.title = "Favoris"_t;
                 p.subtitle = albums.empty() && tracks.empty() ? juce::String ("Cliquez sur le cœur d'un morceau, ou clic droit › Ajouter aux favoris, ou glissez des morceaux sur Favoris."_t)
                                                               : juce::String ((int) albums.size()) + " album(s) · "_t + juce::String ((int) tracks.size()) + " morceau(x)"_t;
-                p.grid.setAlbums (albums);
-                p.list.setTracks (tracks);
+                p.showFavBar = ! albums.empty() || ! tracks.empty();
+                const auto mode = ListingPage::FavBar::mode (ctx);
+                if (mode == "albums")
+                {
+                    // the favourite albums, then the albums of the favourite tracks (one card each)
+                    for (auto& t : tracks)
+                    {
+                        const auto artist = t.albumArtist.isNotEmpty() ? t.albumArtist : t.artist;
+                        auto it = std::find_if (albums.begin(), albums.end(), [&] (const AlbumInfo& a) { return a.title == t.album && a.artist == artist; });
+                        if (it == albums.end())
+                        {
+                            AlbumInfo a;
+                            a.title = t.album.isNotEmpty() ? t.album : t.title;
+                            a.artist = artist;
+                            a.artworkKey = t.artworkKey;
+                            a.year = t.year;
+                            albums.push_back (a);
+                            it = albums.end() - 1;
+                        }
+                        it->maxRate = juce::jmax (it->maxRate, t.sampleRate);
+                        it->maxBits = juce::jmax (it->maxBits, t.bitsPerSample);
+                        it->hasDsd = it->hasDsd || t.isDsd;
+                        it->lossy = it->lossy || t.lossy;
+                        if (it->artworkKey.isEmpty()) it->artworkKey = t.artworkKey;
+                    }
+                    p.grid.setAlbums (albums);
+                    p.list.setTracks ({});
+                }
+                else if (mode == "tracks")
+                {
+                    // one card per track: a click plays the favourites from it
+                    std::vector<AlbumInfo> cards;
+                    for (auto& t : tracks)
+                    {
+                        AlbumInfo a;
+                        a.title = t.title;
+                        a.artist = t.displayArtist();
+                        a.artworkKey = t.artworkKey;
+                        a.year = t.year;
+                        a.maxRate = t.sampleRate;
+                        a.maxBits = t.bitsPerSample;
+                        a.hasDsd = t.isDsd;
+                        a.lossy = t.lossy;
+                        a.source = juce::String (t.id);
+                        cards.push_back (a);
+                    }
+                    p.grid.libraryAlbums = false;
+                    auto playFrom = [this, tracks] (const AlbumInfo& a)
+                    {
+                        for (size_t i = 0; i < tracks.size(); ++i)
+                            if (juce::String (tracks[i].id) == a.source) { ctx.playTracks (tracks, (int) i); return; }
+                    };
+                    p.grid.onOpen = playFrom;
+                    p.grid.onPlay = playFrom;
+                    p.grid.setAlbums (cards);
+                    p.list.setTracks ({});
+                }
+                else
+                {
+                    p.grid.setAlbums (albums);
+                    p.list.setTracks (tracks);
+                }
                 p.heroTracks = tracks;
                 if (! tracks.empty()) p.collection = "favourites";
                 p.list.onChanged = [this] { refreshCurrentPage(); };

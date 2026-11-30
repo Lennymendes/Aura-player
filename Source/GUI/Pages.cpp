@@ -62,6 +62,62 @@ ListingPage::ViewBar::ViewBar (ListingPage& p)
     };
 }
 
+ListingPage::FavBar::FavBar (ListingPage& p)
+    : listButton ("Liste"_t), albumsButton ("Albums"_t), tracksButton ("Morceaux"_t), page (p)
+{
+    const std::pair<juce::TextButton*, const char*> modes[] = { { &listButton, "list" }, { &albumsButton, "albums" }, { &tracksButton, "tracks" } };
+    for (auto [b, id] : modes)
+    {
+        const juce::String m (id);
+        b->setClickingTogglesState (false);
+        b->onClick = [this, m] { page.ctx.settings().set ("favouritesView", m); page.refresh(); };
+        addAndMakeVisible (b);
+    }
+    listButton.setTooltip ("Morceaux en liste (et albums favoris au-dessus)"_t);
+    albumsButton.setTooltip ("Grille des albums : albums favoris et albums des morceaux favoris"_t);
+    tracksButton.setTooltip ("Grille des morceaux, une pochette par morceau"_t);
+    size.setSliderStyle (juce::Slider::LinearHorizontal);
+    size.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    size.setRange (110.0, 320.0, 1.0);
+    size.setTooltip ("Taille des pochettes"_t);
+    size.onValueChange = [this]
+    {
+        page.grid.setCardSize ((float) size.getValue());       // live while dragging
+        page.layoutContent (page.getWidth() - page.viewport.getScrollBarThickness());
+    };
+    size.onDragEnd = [this] { page.ctx.settings().set ("favouritesCardSize", size.getValue()); };
+    addAndMakeVisible (size);
+}
+
+juce::String ListingPage::FavBar::mode (AppContext& c)
+{
+    const auto m = c.settings().get ("favouritesView", "list").toString();
+    return m == "albums" || m == "tracks" ? m : juce::String ("list");
+}
+
+float ListingPage::FavBar::cardSize (AppContext& c) { return juce::jlimit (110.0f, 320.0f, (float) (double) c.settings().get ("favouritesCardSize", 180.0)); }
+
+void ListingPage::FavBar::sync()
+{
+    const auto m = mode (page.ctx);
+    const std::pair<juce::TextButton*, const char*> modes[] = { { &listButton, "list" }, { &albumsButton, "albums" }, { &tracksButton, "tracks" } };
+    for (auto [b, id] : modes)
+    {
+        b->setToggleState (m == id, juce::dontSendNotification);
+        b->setColour (juce::TextButton::buttonColourId, b->getToggleState() ? page.ctx.theme().accent().withAlpha (0.35f) : juce::Colours::transparentWhite);
+    }
+    size.setValue (cardSize (page.ctx), juce::dontSendNotification);
+    size.setVisible (m != "list");
+}
+
+void ListingPage::FavBar::resized()
+{
+    auto r = getLocalBounds();
+    for (auto* b : { &listButton, &albumsButton, &tracksButton }) { b->setBounds (r.removeFromLeft (92)); r.removeFromLeft (4); }
+    r.removeFromLeft (10);
+    size.setBounds (r);
+}
+
 void ListingPage::ViewBar::sync()
 {
     const auto size = page.ctx.settings().get ("albumSize", "M").toString();
@@ -95,6 +151,13 @@ void ListingPage::refresh()
     grid.setCardSize (albumsGrid ? (size == "S" ? 130.0f : size == "L" ? 240.0f : 180.0f) : 0.0f);   // S / M / L
     grid.setListMode (albumsGrid && ctx.settings().get ("albumView", "grid").toString() == "list");
     if (showViewBar) viewBar.sync();
+    if (showFavBar)
+    {
+        const bool gridMode = FavBar::mode (ctx) != "list";
+        grid.setCardSize (gridMode ? FavBar::cardSize (ctx) : 0.0f);
+        grid.setListMode (false);
+        favBar.sync();
+    }
     layoutContent (getWidth() - viewport.getScrollBarThickness());
 }
 
@@ -103,6 +166,7 @@ ListingPage::ListingPage (AppContext& c) : ScrollPage (c), grid (c), list (c), p
                                            infoButton (style::Icon::Info, "Informations détaillées (format, étiquettes, fichiers)"_t, c)
 {
     contentComp.addChildComponent (viewBar);
+    contentComp.addChildComponent (favBar);
     contentComp.addChildComponent (editButton);
     contentComp.addChildComponent (infoButton);
     infoButton.onClick = [this]
@@ -124,6 +188,7 @@ ListingPage::ListingPage (AppContext& c) : ScrollPage (c), grid (c), list (c), p
     contentComp.addAndMakeVisible (header);
     // the header spans the whole title area and takes the clicks: the controls drawn over it must sit above it
     viewBar.toFront (false);
+    favBar.toFront (false);
     editButton.toFront (false);
     infoButton.toFront (false);
     contentComp.addChildComponent (pills);
@@ -244,6 +309,8 @@ void ListingPage::layoutContent (int width)
     {
         header.setBounds (pad, y, inner, subtitle.isNotEmpty() ? 74 : 54);
         if (viewBar.isVisible()) viewBar.setBounds (pad + inner - 430, y + 8, 430, 34);
+        favBar.setVisible (showFavBar);
+        if (showFavBar) favBar.setBounds (pad + inner - juce::jmin (inner, 520), y + 8, juce::jmin (inner, 520), 34);
         y += header.getHeight() + 8;
         pills.setVisible (showPills);
         if (showPills)

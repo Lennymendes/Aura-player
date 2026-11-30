@@ -75,6 +75,23 @@ public:
         ListingPage& page;
     };
     ViewBar viewBar { *this };
+
+    /** Favoris: Liste / Albums / Morceaux and the size of the covers (slider), saved: favouritesView, favouritesCardSize. */
+    class FavBar : public juce::Component
+    {
+    public:
+        explicit FavBar (ListingPage& p);
+        void resized() override;
+        void sync();
+        static juce::String mode (AppContext& c);       // "list" | "albums" | "tracks"
+        static float cardSize (AppContext& c);          // 110 .. 320 px
+        juce::TextButton listButton, albumsButton, tracksButton;
+        juce::Slider size;
+    private:
+        ListingPage& page;
+    };
+    FavBar favBar { *this };
+    bool showFavBar = false;
     IconButton editButton;              // album page: metadata editor (pencil)
     IconButton infoButton;              // album page: detailed metadata (i)
     ArtworkView& getHeroArt() noexcept { return heroArt; }
