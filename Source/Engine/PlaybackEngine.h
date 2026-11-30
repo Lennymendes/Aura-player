@@ -129,11 +129,7 @@ public:
     double getVolume() const noexcept { return volume.load(); }
     void setFixedVolume (bool fixed);
     /** Volume held at 100 %: by the user (bit-perfect) or by the device profile (RME DSD Direct safety). */
-    /** The DAC's own volume sets the level (HardwareVolumeController): the software gain is bypassed outright, gain 1.0 and
-        no multiplication, so the stream (PCM bits, DoP markers) leaves bit-identical whatever the software volume was. */
-    void setHardwareVolume (bool active);
-    bool isHardwareVolume() const noexcept { return hardwareVolume.load(); }
-    bool isFixedVolume() const noexcept { return fixedVolume.load() || profileLocksVolume.load() || hardwareVolume.load(); }
+    bool isFixedVolume() const noexcept { return fixedVolume.load() || profileLocksVolume.load(); }
     bool isVolumeLockedByProfile() const noexcept { return profileLocksVolume.load(); }
     void setDspChain (std::unique_ptr<DspChain> chain);
     /** A second instance of the same chain, for the decoder thread: it processes the DXD signal before the DSD
@@ -181,6 +177,10 @@ public:
     juce::uint32 startPatienceMs = 4000;
     /** A DAC that asks for no buffer for this long during playback is closed and opened again at the same position (twice at most). */
     juce::uint32 stallRecoverMs = 2500;
+    /** Merging VAD (Anubis / RAVENNA): after a sample-rate change the network clock relocks and the VAD asks for no buffer
+        for 3 to 8 s (logs of 29 Nov 2026). No restart / reopen in this window: each one started the relock over, until
+        the shared output took over at 48 kHz. Tests shorten it. */
+    juce::uint32 relockGraceMs = 12000;
     /** Micro-fades at every break of the PCM stream (play, pause, stop, skip, seek, rate change). */
     static constexpr double transitionFadeMs = 10.0;
     /** True after the exclusive (Hog Mode) stream never clocked and the shared system output took over. */
@@ -320,6 +320,9 @@ private:
     juce::uint64 callbacksAtStart = 0;
     int watchStage = 0, watchRetries = 0;
     bool watchConfirmed = false;
+    juce::uint32 relockUntilMs = 0;          // Merging VAD relocking its clock: the watchdogs wait until then
+    bool isRelocking (juce::uint32 now) const noexcept { return relockUntilMs != 0 && (juce::int32) (relockUntilMs - now) > 0; }
+    double lastOpenedRate = 0.0;             // device rate of the last open (0 = none yet on this device)
     bool sharedFallback = false;             // exclusive access gave no clock: the shared output is used (until another device)
     // Continuous monitor (message thread), after the start watch: dropouts and hardware stalls with their time.
     juce::uint64 monUnderruns = 0, monCallbacks = 0;
@@ -390,7 +393,6 @@ private:
     std::atomic<double> volume { 1.0 };
     std::atomic<bool> fixedVolume { true };
     std::atomic<bool> profileLocksVolume { false };
-    std::atomic<bool> hardwareVolume { false };
     std::atomic<DspChain*> pendingChain { nullptr };
     SpscRing<DspChain*> retiredChains { 16 };
     DspChain* activeChain = nullptr;         // audio thread (or message thread while the device is stopped)

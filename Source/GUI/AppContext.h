@@ -23,7 +23,6 @@ class RemoteServer;
 struct StudioToolsState;
 struct E9dsState;
 struct StageAirState;
-class HardwareVolumeController;
 class TrackAnalyzer;
 struct TrackAnalysis;
 class LicenseManager;
@@ -168,12 +167,6 @@ public:
     /** Volume of the player bar, 0..1 (1 = 100 % = bit-perfect). */
     virtual void setUserVolume (double v) = 0;
     virtual double getUserVolume() = 0;
-    /** Hardware (DAC) volume: the slider moves the device's own level, the stream stays bit-identical.
-        wanted = the saved choice; active = a backend is driving the current device right now. */
-    virtual HardwareVolumeController& hardwareVolume() = 0;
-    virtual bool hardwareVolumeWanted() = 0;
-    virtual void setHardwareVolumeWanted (bool on) = 0;
-    virtual bool hardwareVolumeActive() = 0;
     /** Aura Remote on / off (QR code in the settings and the top bar). */
     virtual bool setRemoteEnabled (bool on) = 0;
     /** Interface language ("fr" / "en"): rebuilds the visible texts. */

@@ -82,9 +82,6 @@ private:
     QualityBadge badge;
     juce::Slider volume;
     double volumeBeforeMute = 1.0;
-    juce::Label hwBadge;                 // "DAC 42": the DAC's own level (hardware volume mode)
-    bool hwShown = false;
-    void syncHardwareVolume();
     juce::Label volumeLock;              // "Volume Fixe / DoP" over the greyed slider
     PluginSlot pluginSlot;
     juce::Rectangle<int> textArea;

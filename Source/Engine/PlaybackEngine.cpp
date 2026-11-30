@@ -101,6 +101,7 @@ void PlaybackEngine::setDevice (const juce::String& name)
         deviceName = name;
         sharedFallback = false;
         caps = newCaps;
+        lastOpenedRate = 0.0;
     }
     if (wasPlaying && index >= 0)
         requestFlushStart (index, pos);   // replan for the new DAC
@@ -362,12 +363,6 @@ void PlaybackEngine::setVolume (double gain)
 void PlaybackEngine::setFixedVolume (bool fixed)
 {
     fixedVolume = fixed;
-    pathChangedFlag = true;
-}
-
-void PlaybackEngine::setHardwareVolume (bool active)
-{
-    hardwareVolume = active;
     pathChangedFlag = true;
 }
 
@@ -1563,6 +1558,13 @@ bool PlaybackEngine::configureDevice (int planId)
     startedAtMs = juce::Time::getMillisecondCounter();
     callbacksAtStart = stats.callbacks.load();
     watchStage = 0; watchRetries = 0; watchConfirmed = false;
+    if (isMergingDevice (dev) && plan.deviceRate != lastOpenedRate)
+    {
+        relockUntilMs = startedAtMs + relockGraceMs;
+        audioLog ("Moteur : changement de frequence sur le VAD Merging, verrouillage d'horloge RAVENNA tolere "
+                  + juce::String ((int) relockGraceMs) + " ms sans reprise");
+    }
+    lastOpenedRate = plan.deviceRate;
     audioLog ("Moteur : flux demarre, " + formatRate (plan.deviceRate) + (plan.wire == WireFormat::DoP ? " DoP" : "")
               + ", tampon " + juce::String (backend->getStatus().bufferFrames));
     return true;
@@ -1616,7 +1618,8 @@ void PlaybackEngine::watchDeviceStart()
     // DoP gets twice the patience: the VAD reconfigures itself in DSD (PTP lock) and pauses the stream meanwhile.
     const auto plan = getCurrentPlan();
     const bool dopNow = plan.wire == WireFormat::DoP;
-    if (! watchConfirmed && elapsed >= (dopNow ? 2 * startPatienceMs : startPatienceMs))
+    const bool relocking = isRelocking (now);
+    if (! watchConfirmed && ! relocking && elapsed >= (dopNow ? 2 * startPatienceMs : startPatienceMs))
     {
         const int planId = activePlanId;
         const int step = watchRetries + 1;
@@ -1685,7 +1688,7 @@ void PlaybackEngine::monitorPlayback()
     if (cb == monCallbacks)
     {
         if (monStallSince == 0) monStallSince = now;
-        else if (now - monStallSince >= stallRecoverMs) { recoverStalledDevice (now - monStallSince); return; }
+        else if (now - monStallSince >= stallRecoverMs && ! isRelocking (now)) { recoverStalledDevice (now - monStallSince); return; }
     }
     else
     {
@@ -1985,8 +1988,6 @@ SignalPath PlaybackEngine::getSignalPath() const
     if (plan.wire == WireFormat::NativeDsd)
         path.add ("Transport", "DSD natif " + formatRate (plan.deviceRate), "ASIO DSD", PathQuality::BitPerfect);
 
-    if (hardwareVolume.load())
-        path.add ("Volume", "Matériel (DAC)"_t, "Le niveau se règle sur le DAC lui-même : le flux numérique reste inchangé"_t, PathQuality::BitPerfect);
     if (plan.wire == WireFormat::Pcm)
     {
         if (! isFixedVolume() && volume.load() != 1.0)

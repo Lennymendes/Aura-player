@@ -1,6 +1,5 @@
 // Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
 #include "Pages.h"
-#include "../Output/HardwareVolume.h"
 #include <random>
 #include <algorithm>
 #include "../Engine/DeviceProfiles.h"
@@ -1757,18 +1756,6 @@ void SettingsPage::buildAudio()
                         "à 100 % (bit-perfect) : réglez le niveau avec un contrôle analogique externe."_t);
             }
         }
-    }
-
-    {
-        // the DAC's own volume (UAC2 feature unit): the slider moves it, the stream stays bit-identical, DoP included
-        const auto hwBackend = ctx.hardwareVolume().probe (eng.getDeviceName());
-        const bool wanted = ctx.hardwareVolumeWanted();
-        row ("Contrôle de volume matériel (DAC)"_t + (hwBackend.isNotEmpty() ? "  ·  " + hwBackend : "  ·  "_t + "indisponible"_t),
-            makeToggle (wanted && ctx.hardwareVolumeActive(), [this] (bool v)
-            {
-                ctx.setHardwareVolumeWanted (v);
-                refresh();
-            }), 36, "Le slider d'Aura règle le volume du DAC lui-même (boutons du DAC et touches système suivis) ; le gain logiciel est supprimé, le flux reste bit-perfect, y compris en DoP. Le niveau du DAC est lu à l'activation, jamais imposé. Activable depuis un volume Aura à 100 %."_t);
     }
 
     section ("DSD");
