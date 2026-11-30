@@ -18,6 +18,7 @@
 #include "Details.h"
 #include "StudioView.h"
 #include "TagDoctor.h"
+#include "LyricsEditor.h"
 
 namespace nx
 {
@@ -126,6 +127,7 @@ public:
     DetailsSheet detailsSheet;
     StudioView studioView;
     TagDoctor tagDoctor;
+    LyricsEditor lyricsEditor;
     int playerHeight() const;
     /** Wide screens: 1 up to 1600 px of window width, then rising to 104 / 84 at 2560 px (the bar, its icons and texts). */
     float playerScale() const;
@@ -143,6 +145,8 @@ public:
     }
     void showStudioView() { studioView.setBounds (getLocalBounds()); studioView.open(); }
     void showTagDoctor() { tagDoctor.setBounds (getLocalBounds()); tagDoctor.open(); }
+    void showLyricsEditor (bool sync) { lyricsEditor.setBounds (getLocalBounds()); lyricsEditor.open (sync); }
+    LyricsEditor& getLyricsEditor() { return lyricsEditor; }
     StudioView& getStudioView() { return studioView; }
     TagDoctor& getTagDoctor() { return tagDoctor; }
     ArtworkViewer& getArtworkViewer() { return artworkViewer; }

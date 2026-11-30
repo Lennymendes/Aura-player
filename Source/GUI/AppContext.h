@@ -159,6 +159,10 @@ public:
     /** Studio View (DR, True Peak, Faux Hi-Res, live spectrum) and Tag & Cover Doctor (Extensions). */
     virtual void showStudioView() = 0;
     virtual void showTagDoctor() = 0;
+    /** Paroles › Modifier (sync false) / Synchronisation (true): the editor of the current track's .lrc. */
+    virtual void showLyricsEditor (bool sync) = 0;
+    /** Reads the current track's lyrics again (after the editor saved them). */
+    virtual void reloadLyrics() = 0;
     /** Official links (shop, Discord community); an empty Discord address hides its buttons. */
     virtual juce::String shopUrl() = 0;
     virtual juce::String discordUrl() = 0;

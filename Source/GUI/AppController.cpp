@@ -1320,6 +1320,7 @@ void AppController::showArtwork (const juce::String& key, const juce::String& ti
 
 void AppController::showStudioView() { if (auto* m = getMainComponent()) m->showStudioView(); }
 void AppController::showTagDoctor() { if (auto* m = getMainComponent()) m->showTagDoctor(); }
+void AppController::showLyricsEditor (bool sync) { if (auto* m = getMainComponent()) m->showLyricsEditor (sync); }
 
 void AppController::showDetails (const std::vector<TrackInfo>& tracks, const juce::String& albumTitle)
 {

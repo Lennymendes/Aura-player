@@ -382,6 +382,42 @@ NX_TEST_SECTION (204, "Paroles synchronisées (LRC)")
                  && v.lines[3].text == "vu: pas une voix",
                  "paroles : préfixes de voix v1: / v2: retirés (le reste du texte intact)"_t);
     }
+    {
+        // the editor's helpers (Paroles › Modifier / Synchronisation)
+        const bool fmt = nx::formatLrcTime (83.456) == "[01:23.46]" && nx::formatLrcTime (-2.0) == "[00:00.00]" && nx::formatLrcTime (600.0) == "[10:00.00]";
+        const auto shifted = nx::shiftLrc ("[ar:Zeyn]\n[00:01.00]A <00:01.50>b\n[00:00.20]C", -0.5);
+        const bool shift = shifted == "[ar:Zeyn]\n[00:00.50]A <00:01.00>b\n[00:00.00]C";
+        const bool stamp = nx::stampLrcLine ("[00:01.00][00:05.00]Refrain", 12.3) == "[00:12.30]Refrain" && nx::stampLrcLine ("Hello", 2.0) == "[00:02.00]Hello"
+                           && nx::stampLrcLine ("[ar:Zeyn]", 1.0) == "[00:01.00][ar:Zeyn]";
+        const bool lineTime = std::abs (nx::lrcLineTime ("[01:02.50]x") - 62.5) < 1e-9 && nx::lrcLineTime ("x") < 0.0 && nx::lrcLineTime ("[ti:a]") < 0.0;
+        const auto round = nx::parseLrc (nx::toLrc (nx::parseLrc ("[00:03.00]Trois\n[00:01.00]Un")));
+        t.check (fmt && shift && stamp && lineTime && round.lines.size() == 2 && round.lines[0].text == "Un",
+                 "éditeur de paroles : format [mm:ss.xx], décalage global (jamais avant 0, balises de mots comprises), calage d'une ligne ["_t
+                     + juce::String ((int) fmt) + juce::String ((int) shift) + juce::String ((int) stamp) + juce::String ((int) lineTime) + "] " + shifted.replace ("\n", " | "));
+
+        // saved next to the audio file (a DSD file here), which is never written; read back before an older .txt
+        auto audio = t.tempDir.getChildFile ("lyr_edit.dsf");
+        juce::MemoryBlock bytes;
+        for (int i = 0; i < 4096; ++i) bytes.append ("\x44\x53", 2);
+        audio.replaceWithData (bytes.getData(), bytes.getSize());
+        audio.withFileExtension ("txt").replaceWithText ("Ancienne version");
+        const auto md5Before = [&audio] { juce::MemoryBlock m; audio.loadFileAsData (m); return m; }();
+        nx::TrackInfo tr;
+        tr.source = "local";
+        tr.externalId = audio.getFullPathName();
+        tr.lyricsPath = audio.withFileExtension ("txt").getFullPathName();
+        juce::String error;
+        const bool saved = nx::saveLyrics (tr, "[00:01.00]Nouvelle\n[00:02.00]Version", error);
+        const auto back = nx::loadLocalLyrics (tr);
+        nx::TrackInfo remote;
+        remote.source = "upnp:abc";
+        remote.externalId = "42";
+        juce::String remoteError;
+        t.check (saved && audio.withFileExtension ("lrc").existsAsFile() && [&audio] { juce::MemoryBlock m; audio.loadFileAsData (m); return m; }() == md5Before
+                 && audio.getSize() == (juce::int64) bytes.getSize() && back.synced && back.lines.size() == 2 && back.lines[0].text == "Nouvelle"
+                 && nx::editableLyrics (tr).startsWith ("[00:01.00]Nouvelle") && ! nx::saveLyrics (remote, "x", remoteError) && remoteError.isNotEmpty(),
+                 "paroles enregistrées dans un .lrc à côté du fichier (DSD intact, octet pour octet), relues avant l'ancien .txt ; refusé hors fichiers locaux "_t + error);
+    }
     const auto plain = nx::parseLrc ("Pas de minutage\nDeuxième ligne"_t);
     t.check (! plain.synced && plain.plain.contains ("Deuxième"_t), "paroles non synchronisées conservées"_t);
     // Local sources only (no online service): sidecar .txt, then ID3 SYLT (synced, milliseconds) before USLT.

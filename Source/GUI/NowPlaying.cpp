@@ -232,7 +232,8 @@ void LyricsView::paint (juce::Graphics& g)
 NowPlayingPage::NowPlayingPage (AppContext& c)
     : ctx (c), favButton (style::Icon::HeartOutline, "Ajouter aux favoris / retirer"_t, c),
       infoButton (style::Icon::Info, "Informations détaillées (format, étiquettes, fichier)"_t, c),
-      studioViewButton (style::Icon::Waveform, "Studio View : DR, True Peak, Hi-Res, spectre en direct"_t, c),
+      studioViewButton (style::Icon::Meter, "Studio View : DR, True Peak, Hi-Res, spectre en direct"_t, c),
+      lyricsMenuButton (style::Icon::Edit, "Paroles : modifier, synchroniser"_t, c),
       artwork (c, 1024), lyricsView (c), signalPath (c, true), pluginSlot (c, "nowplaying.side")
 {
     favButton.onClick = [this] { ctx.toggleCurrentFavourite(); };
@@ -249,6 +250,8 @@ NowPlayingPage::NowPlayingPage (AppContext& c)
     artwork.cornerRadius = 16.0f;
     addAndMakeVisible (artwork);
     addAndMakeVisible (lyricsView);
+    lyricsMenuButton.onClick = [this] { showLyricsMenu(); };
+    addChildComponent (lyricsMenuButton);
     addAndMakeVisible (signalPath);
     addAndMakeVisible (pluginSlot);
     trackChanged();
@@ -270,6 +273,7 @@ void NowPlayingPage::favouriteChanged()
     syncHeart (favButton, ctx.currentTrack());
     infoButton.setVisible (ctx.currentTrack() != nullptr);
     studioViewButton.setVisible (ctx.currentTrack() != nullptr);
+    lyricsMenuButton.setVisible (showLyrics && ctx.currentTrack() != nullptr);
     placeHeart();
 }
 
@@ -309,6 +313,21 @@ void NowPlayingPage::resized()
     if (ph > 0) r.removeFromBottom (16);
     lyricsView.setVisible (showLyrics);
     lyricsView.setBounds (r);
+    lyricsMenuButton.setVisible (showLyrics && ctx.currentTrack() != nullptr);
+    lyricsMenuButton.setBounds (r.getRight() - 44, r.getBottom() - 44, 36, 36);
+    lyricsMenuButton.toFront (false);
+}
+
+void NowPlayingPage::showLyricsMenu()
+{
+    juce::PopupMenu m;
+    m.addItem (1, "Modifier les paroles"_t);
+    m.addItem (2, "Synchronisation"_t);
+    juce::Component::SafePointer<NowPlayingPage> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&lyricsMenuButton), [safe] (int id)
+    {
+        if (safe != nullptr && id > 0) safe->ctx.showLyricsEditor (id == 2);
+    });
 }
 
 void NowPlayingPage::paint (juce::Graphics& g)

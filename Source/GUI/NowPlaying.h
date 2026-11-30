@@ -62,7 +62,11 @@ public:
     IconButton favButton;                  // heart right of the title (follows the library)
     IconButton infoButton;                 // detailed metadata of the track (i), right of the heart
     IconButton studioViewButton;           // Studio View (DR, True Peak, spectrum), right of the (i)
+    IconButton lyricsMenuButton;           // bottom right of the lyrics: Modifier les paroles / Synchronisation
+    /** The menu of that button (1 = edit, 2 = timing); async. */
+    void showLyricsMenu();
     ArtworkView& getArtwork() noexcept { return artwork; }
+    bool hasLyrics() const { return lyricsView.hasLyrics(); }
 private:
     void placeHeart();
     ArtworkView artwork;

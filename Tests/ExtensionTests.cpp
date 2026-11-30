@@ -2121,6 +2121,56 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                      "pochette : un vrai clic l'ouvre en grand (En cours / barre de lecture / album), Échap la ferme ["_t
                          + juce::String ((int) fromNowPlaying) + juce::String ((int) fromBar) + juce::String ((int) fromAlbum) + "]");
 
+            // 3. Paroles › Modifier / Synchronisation: the button opens its menu, the editor writes a .lrc next to the file
+            {
+                app.navigate ({ nx::PageId::NowPlaying });
+                main->getNowPlaying().showLyrics = true;
+                main->getNowPlaying().resized();
+                settle (150);
+                auto& menuButton = main->getNowPlaying().lyricsMenuButton;
+                const bool menuHit = menuButton.isShowing() && realClick (menuButton) == &menuButton;
+                const bool menuShown = juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
+                juce::PopupMenu::dismissAllActiveMenus();
+                settle (100);
+
+                const auto* tr = app.currentTrack();
+                const juce::File audio (tr != nullptr ? tr->externalId : juce::String());
+                const auto lrcFile = audio.withFileExtension ("lrc");
+                lrcFile.deleteFile();
+                const auto md5Before = [&audio] { juce::MemoryBlock m; audio.loadFileAsData (m); return m; }();
+                auto& ed = main->getLyricsEditor();
+                app.showLyricsEditor (true);
+                settle (100);
+                const bool opened = ed.isVisible() && ed.isSyncMode() && ed.getTargetFile() == lrcFile;
+                ed.setText ("Ligne une\nLigne deux\n\nLigne trois");
+                ed.setCurrentLine (0);
+                ed.stampCurrentLine (1.0);
+                ed.stampCurrentLine (2.5);                               // the cursor went to line 2 by itself
+                const bool skippedBlank = ed.currentLine() == 3;         // the blank line is jumped over
+                const bool buttonHit = realClick (ed.stampButton) == &ed.stampButton;    // the real button: the playback position
+                const bool buttonStamped = nx::lrcLineTime (juce::StringArray::fromLines (ed.getText())[3]) >= 0.0;
+                ed.setCurrentLine (1);
+                ed.nudgeCurrentLine (-0.1);
+                ed.setOffsetMs (500);
+                shoot ("29_paroles_editeur");
+                const bool saved = ed.save();
+                settle (100);
+                const auto written = lrcFile.loadFileAsString();
+                const auto lines = juce::StringArray::fromLines (written.trim());
+                const bool content = lines.size() == 4 && lines[0] == "[00:01.50]Ligne une" && lines[1] == "[00:02.90]Ligne deux" && lines[2].isEmpty()
+                                     && nx::lrcLineTime (lines[3]) >= 0.5 && lines[3].endsWith ("Ligne trois");
+                const bool reloaded = tr != nullptr && nx::loadLocalLyrics (*tr).synced && main->getNowPlaying().hasLyrics();
+                t.check (menuHit && menuShown && opened && skippedBlank && buttonHit && buttonStamped && saved && ! ed.isVisible() && content && reloaded
+                         && [&audio] { juce::MemoryBlock m; audio.loadFileAsData (m); return m; }() == md5Before,
+                         "paroles : bouton → menu Modifier / Synchronisation, calage ligne par ligne (vrai clic), ±0,1 s, décalage global +500 ms, "_t
+                         "enregistré en .lrc à côté du morceau, fichier audio intact, paroles rechargées ["_t
+                             + juce::String ((int) menuHit) + juce::String ((int) menuShown) + juce::String ((int) opened) + juce::String ((int) skippedBlank)
+                             + juce::String ((int) buttonHit) + juce::String ((int) buttonStamped) + juce::String ((int) saved) + juce::String ((int) content)
+                             + juce::String ((int) reloaded) + "] " + written.trim().replace ("\n", " | "));
+                lrcFile.deleteFile();
+                app.reloadLyrics();
+            }
+
             if (! wasOnDesktop) main->removeFromDesktop();
             main->setBounds (oldBounds);
             app.navigate ({ nx::PageId::Settings, "interface" });

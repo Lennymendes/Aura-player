@@ -86,6 +86,94 @@ Lyrics parseLrc (const juce::String& text)
     return l;
 }
 
+juce::String formatLrcTime (double seconds)
+{
+    const auto cs = juce::roundToInt (juce::jmax (0.0, seconds) * 100.0);     // hundredths, the LRC precision
+    return "[" + juce::String (cs / 6000).paddedLeft ('0', 2) + ":" + juce::String ((cs / 100) % 60).paddedLeft ('0', 2)
+         + "." + juce::String (cs % 100).paddedLeft ('0', 2) + "]";
+}
+
+juce::String toLrc (const Lyrics& l)
+{
+    if (! l.synced) return l.plain;
+    juce::StringArray out;
+    for (auto& line : l.lines) out.add (formatLrcTime (line.time) + line.text);
+    return out.joinIntoString ("\n");
+}
+
+juce::String shiftLrc (const juce::String& lrc, double seconds)
+{
+    juce::String out;
+    int i = 0;
+    while (i < lrc.length())
+    {
+        const auto ch = lrc[i];
+        if (ch == '[' || ch == '<')
+        {
+            const int close = lrc.indexOfChar (i, ch == '[' ? ']' : '>');
+            const double t = close > i ? parseTimeTag (lrc.substring (i + 1, close)) : -1.0;
+            if (t >= 0.0)
+            {
+                const auto tag = formatLrcTime (t + seconds);
+                out << (ch == '[' ? tag : "<" + tag.substring (1, tag.length() - 1) + ">");
+                i = close + 1;
+                continue;
+            }
+        }
+        out << ch;
+        ++i;
+    }
+    return out;
+}
+
+double lrcLineTime (const juce::String& line)
+{
+    const auto s = line.trimStart();
+    if (! s.startsWithChar ('[')) return -1.0;
+    const int close = s.indexOfChar (']');
+    return close > 0 ? parseTimeTag (s.substring (1, close)) : -1.0;
+}
+
+juce::String stampLrcLine (const juce::String& line, double seconds)
+{
+    auto words = line.trimStart();
+    while (words.startsWithChar ('['))
+    {
+        const int close = words.indexOfChar (']');
+        if (close < 0 || parseTimeTag (words.substring (1, close)) < 0.0) break;     // [ar:...] is not a time: kept
+        words = words.substring (close + 1);
+    }
+    return formatLrcTime (seconds) + words.trimStart();
+}
+
+juce::File lyricsFileFor (const TrackInfo& track)
+{
+    if (track.lyricsPath.endsWithIgnoreCase (".lrc")) return juce::File (track.lyricsPath);
+    if (track.source != "local" || ! juce::File::isAbsolutePath (track.externalId)) return {};
+    const juce::File audio (track.externalId);
+    return audio.existsAsFile() ? audio.withFileExtension ("lrc") : juce::File();
+}
+
+juce::String editableLyrics (const TrackInfo& track)
+{
+    const auto f = lyricsFileFor (track);
+    if (f.existsAsFile()) return f.loadFileAsString();
+    return toLrc (loadLocalLyrics (track));
+}
+
+bool saveLyrics (const TrackInfo& track, const juce::String& lrc, juce::String& error)
+{
+    const auto f = lyricsFileFor (track);
+    if (f == juce::File())
+    {
+        error = "Paroles modifiables pour les fichiers locaux seulement"_t;
+        return false;
+    }
+    if (f.hasFileExtension ("lrc") && f.replaceWithText (lrc.trimEnd() + "\n", false, false, "\n")) return true;
+    error = "Impossible d'écrire "_t + f.getFullPathName();
+    return false;
+}
+
 Lyrics loadLocalLyrics (const TrackInfo& track)
 {
     // Local sources only (no network): sidecar .lrc / .txt next to the file, then the embedded lyrics tags.
@@ -95,6 +183,8 @@ Lyrics loadLocalLyrics (const TrackInfo& track)
         l.source = f.hasFileExtension ("lrc") ? "Fichier .lrc"_t : "Fichier .txt"_t;
         return l;
     };
+    if (const auto lrc = lyricsFileFor (track); lrc.existsAsFile())      // the editor's .lrc first (it may follow an older .txt)
+        if (auto l = fromFile (lrc); ! l.isEmpty()) return l;
     if (track.lyricsPath.isNotEmpty())
         if (auto l = fromFile (juce::File (track.lyricsPath)); ! l.isEmpty()) return l;
     if (track.source != "local") return {};

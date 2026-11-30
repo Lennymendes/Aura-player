@@ -1295,5 +1295,21 @@
  "Ouvre la scène sans toucher au centre. Le son est séparé en Mid (le centre : voix, grosse caisse, basses) et Side (ce qui diffère entre gauche et droite). Seul le Side reçoit un léger relèvement doux des aigus (+1 à +2 dB vers 2,5-4 kHz) ; en dessous de 200 Hz il reste neutre. Aucun retard, aucun déphasage artificiel, aucune réverbe ajoutée.": "Opens the stage without touching the centre. The sound is split into Mid (the centre: voice, kick, bass) and Side (what differs between left and right). Only the Side gets a gentle treble lift (+1 to +2 dB around 2.5-4 kHz); below 200 Hz it stays neutral. No delay, no artificial phase shift, no added reverb.",
  "Compense le rendu très frontal d'un ampli casque ou d'un dongle de type THX AAA (FiiO KA17) : les réverbérations, l'air et les harmoniques s'ouvrent sur les côtés, la voix et les basses ne bougent pas. Trois réglages (Subtle Air, THX / KA17 Stage, Wide Stage) et une intensité de 0 à 100 %.": "Compensates the very frontal sound of a headphone amp or a THX AAA dongle (FiiO KA17): reverbs, air and harmonics open up on the sides, voice and bass do not move. Three presets (Subtle Air, THX / KA17 Stage, Wide Stage) and an intensity from 0 to 100 %.",
  "Plus de bit-perfect tant qu'il est actif (traitement 64 bits). Le niveau baisse de 1 à 2 dB (marge contre l'écrêtage, à rattraper au volume de l'ampli). Une source DSD en lecture native ou DoP n'est jamais convertie pour lui : elle reste intacte et Stage Air n'agit pas.": "No longer bit-perfect while active (64-bit processing). The level drops by 1 to 2 dB (clipping margin, make it up with the amp's volume). A DSD source played natively or over DoP is never converted for it: it stays untouched and Stage Air does nothing.",
- " » n'a pas voulu démarrer : il ne répond plus côté USB. Débranchez-le puis rebranchez-le (ou éteignez-le / rallumez-le), puis relancez la lecture. Réglages › À propos › Exporter les journaux si ça persiste.": "” would not start: it no longer responds over USB. Unplug it and plug it back in (or switch it off and on), then press play again. Settings › About › Export logs if it persists."
+ " » n'a pas voulu démarrer : il ne répond plus côté USB. Débranchez-le puis rebranchez-le (ou éteignez-le / rallumez-le), puis relancez la lecture. Réglages › À propos › Exporter les journaux si ça persiste.": "” would not start: it no longer responds over USB. Unplug it and plug it back in (or switch it off and on), then press play again. Settings › About › Export logs if it persists.",
+ "Caler la ligne sur la lecture": "Sync line to playback",
+ "Ligne −0,1 s": "Line −0.1 s",
+ "Ligne +0,1 s": "Line +0.1 s",
+ "La ligne du curseur prend la position de lecture, puis le curseur passe à la ligne suivante (Cmd / Ctrl + Entrée)": "The line under the cursor takes the playback position, then the cursor moves to the next line (Cmd / Ctrl + Return)",
+ "Décalage global appliqué à toutes les lignes à l'enregistrement (négatif : les paroles arrivent plus tôt)": "Global offset applied to every line when saving (negative: the lyrics come earlier)",
+ "Paroles modifiables pour les fichiers locaux seulement": "Lyrics can only be edited for local files",
+ "Synchronisation des paroles": "Lyrics timing",
+ "Modifier les paroles": "Edit lyrics",
+ "Aucun morceau en cours": "Nothing is playing",
+ "Paroles enregistrées : ": "Lyrics saved: ",
+ "Lancez la lecture puis « Caler la ligne » (Cmd / Ctrl + Entrée) à chaque début de ligne. Enregistré dans un .lrc à côté du fichier audio, qui n'est jamais modifié.": "Start playback, then “Sync line” (Cmd / Ctrl + Return) at the start of each line. Saved as an .lrc next to the audio file, which is never modified.",
+ "Une ligne par vers ; [mm:ss.xx] en tête de ligne pour la synchroniser. Enregistré dans un .lrc à côté du fichier audio, qui n'est jamais modifié.": "One line per verse; [mm:ss.xx] at the start of a line syncs it. Saved as an .lrc next to the audio file, which is never modified.",
+ "Décalage global": "Global offset",
+ "Paroles : modifier, synchroniser": "Lyrics: edit, timing",
+ "Synchronisation": "Lyrics timing",
+ "Impossible d'écrire ": "Cannot write "
 }
