@@ -276,6 +276,7 @@ void MainComponent::globalFocusChanged (juce::Component* focused)
     // back to the window so that space = play / pause. Text fields keep it (space types a space there).
     if (focused == nullptr || focused == this || ! isParentOf (focused)) return;
     if (dynamic_cast<juce::TextEditor*> (focused) != nullptr || dynamic_cast<juce::ComboBox*> (focused) != nullptr) return;
+    if ((bool) focused->getProperties()["keepsKeyboardFocus"]) return;      // e.g. a shortcut waiting for its new keys
     juce::Component::SafePointer<MainComponent> safe (this);
     juce::MessageManager::callAsync ([safe] { if (safe != nullptr && safe->isShowing()) safe->grabKeyboardFocus(); });
 }

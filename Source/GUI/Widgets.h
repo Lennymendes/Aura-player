@@ -64,7 +64,12 @@ public:
     float cornerRadius = 10.0f;
     bool shadow = true;
     /** Set: the artwork is clickable (hand cursor), e.g. to show it full size. */
-    void setOnClick (std::function<void()> f) { onClick = std::move (f); setMouseCursor (onClick ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+    void setOnClick (std::function<void()> f)
+    {
+        onClick = std::move (f);
+        setInterceptsMouseClicks (onClick != nullptr, false);    // off by default: the clicks went through to the parent
+        setMouseCursor (onClick ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    }
     void mouseUp (const juce::MouseEvent& e) override { if (onClick && e.mouseWasClicked() && ! e.mods.isPopupMenu() && getLocalBounds().contains (e.getPosition())) onClick(); }
     const juce::String& getKey() const noexcept { return key; }
     void click() { if (onClick) onClick(); }                    // tests

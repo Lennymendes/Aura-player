@@ -375,6 +375,13 @@ NX_TEST_SECTION (204, "Paroles synchronisées (LRC)")
     t.check (l.synced && l.lines.size() == 5, "5 lignes horodatées (dont une répétée, une vide)"_t);
     t.check (std::abs (l.lines[0].time - 11.5) < 1e-6 && l.lines[1].text == "Refrain en néon"_t, "offset +500 ms appliqué, balises de mots retirées"_t);
     t.check (l.indexAt (5.0) == -1 && l.indexAt (17.0) == 1 && l.indexAt (61.9) == 3 && l.indexAt (70.0) == 4, "ligne courante selon la position");
+    {
+        // capture of 30 Nov 2026: Apple Music style duets, "v1:" / "v2:" at the start of every line
+        const auto v = nx::parseLrc ("[00:01.00]v1:My eyes are stars\n[00:02.00]v2: <00:02.10>Adrift <00:02.50>in the galaxy\n[00:03.00]v1000:Fin\n[00:04.00]vu: pas une voix\n");
+        t.check (v.lines.size() == 4 && v.lines[0].text == "My eyes are stars" && v.lines[1].text == "Adrift in the galaxy" && v.lines[2].text == "Fin"
+                 && v.lines[3].text == "vu: pas une voix",
+                 "paroles : préfixes de voix v1: / v2: retirés (le reste du texte intact)"_t);
+    }
     const auto plain = nx::parseLrc ("Pas de minutage\nDeuxième ligne"_t);
     t.check (! plain.synced && plain.plain.contains ("Deuxième"_t), "paroles non synchronisées conservées"_t);
     // Local sources only (no online service): sidecar .txt, then ID3 SYLT (synced, milliseconds) before USLT.

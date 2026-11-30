@@ -39,6 +39,11 @@ PlayerBar::PlayerBar (AppContext& c)
     addAndMakeVisible (deviceChip);
     studioButton.onClick = [this] { ctx.showAuraDsp(); };
     immersiveButton.onClick = [this] { if (onImmersive) onImmersive(); };
+    artwork.setOnClick ([this]
+    {
+        if (const auto* t = ctx.currentTrack()) ctx.showArtwork (t->artworkKey, t->album.isNotEmpty() ? t->album : t->title, t->displayArtist());
+    });
+    artwork.setTooltip ("Afficher la pochette en grand"_t);
     addAndMakeVisible (artwork);
     addAndMakeVisible (seek);
     addAndMakeVisible (loopButton);
@@ -281,7 +286,7 @@ void PlayerBar::mouseUp (const juce::MouseEvent& e)
         ctx.navigate ({ PageId::ArtistDetail, artistText });
         return;
     }
-    if ((artwork.getBounds().contains (e.getPosition()) || textArea.contains (e.getPosition())) && onOpenNowPlaying)
+    if (textArea.contains (e.getPosition()) && onOpenNowPlaying)                       // the artwork itself opens full size
         onOpenNowPlaying();
 }
 

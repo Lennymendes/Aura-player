@@ -43,6 +43,15 @@ namespace
         }
         return out.trim();
     }
+
+    /** "v1:", "v2:" ... at the start of a line: the singer of a duet (Apple Music lyrics turned into LRC). */
+    juce::String stripVoiceTag (const juce::String& s)
+    {
+        if (s.length() < 3 || (s[0] != 'v' && s[0] != 'V')) return s;
+        int i = 1;
+        while (i < s.length() && juce::CharacterFunctions::isDigit (s[i])) ++i;
+        return i > 1 && i < s.length() && s[i] == ':' ? s.substring (i + 1).trimStart() : s;
+    }
 }
 
 Lyrics parseLrc (const juce::String& text)
@@ -66,7 +75,7 @@ Lyrics parseLrc (const juce::String& text)
             else if (times.empty()) { line = {}; break; }   // [ar:], [ti:]... metadata line
             line = line.substring (close + 1).trimStart();
         }
-        const auto words = stripWordTags (line);
+        const auto words = stripVoiceTag (stripWordTags (line));
         if (times.empty()) { if (words.isNotEmpty()) plainLines.add (words); continue; }
         for (auto t : times) l.lines.push_back ({ juce::jmax (0.0, t - offset), words });
     }

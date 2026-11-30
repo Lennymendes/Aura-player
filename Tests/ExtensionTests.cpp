@@ -2020,6 +2020,87 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                      + (failed.isEmpty() ? juce::String() : " [" + failed.joinIntoString (",") + "]"));
         }
 
+        {
+            // Real path (bugs of 30 Nov 2026 on macOS): the window on the desktop, the mouse through the native peer
+            // (hit-test included), the keyboard focus, then the keys through the peer to whichever component has focus.
+            const bool wasOnDesktop = main->isOnDesktop();
+            if (! wasOnDesktop) { main->addToDesktop (juce::ComponentPeer::windowAppearsOnTaskbar); main->setVisible (true); }
+            juce::Process::makeForegroundProcess();
+            main->toFront (true);
+            settle (300);
+            auto* peer = main->getPeer();
+            auto realClick = [&] (juce::Component& target) -> juce::Component*
+            {
+                const auto p = main->getLocalPoint (&target, target.getLocalBounds().getCentre());
+                auto* hit = main->getComponentAt (p);
+                if (peer != nullptr)
+                {
+                    const auto now = juce::Time::currentTimeMillis();
+                    const auto mouse = juce::MouseInputSource::InputSourceType::mouse;
+                    peer->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, now);
+                    peer->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0.0f, now + 10);
+                    peer->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, now + 40);
+                }
+                settle (150);                                     // the window's asynchronous focus hand-back runs here
+                return hit;
+            };
+
+            // 1. a shortcut: click it, then type the new keys (the window used to take the focus straight back)
+            sw.open ("interface");
+            settle (100);
+            juce::Component* muteRow = nullptr;
+            for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == nx::tr ("Muet")) muteRow = c;
+            bool rowHit = false, focusKept = false, keyed = false;
+            const bool osFocus = peer != nullptr && peer->isFocused();
+            if (muteRow != nullptr)
+            {
+                sw.getPage().setScrollY (juce::jmax (0, muteRow->getY() - 120));
+                settle (100);
+                rowHit = realClick (*muteRow) == muteRow;
+                focusKept = juce::Component::getCurrentlyFocusedComponent() == muteRow;
+                const K newKey ('j', cmd | juce::ModifierKeys::altModifier, 0);
+                if (osFocus) peer->handleKeyPress (newKey);         // to the focused component, as macOS does
+                else muteRow->keyPressed (newKey);                  // shortcut: no OS focus on this CI runner (app in the background)
+                keyed = sc::get (app.settings(), sc::Action::Mute) == newKey;
+                sc::resetAll (app.settings());
+            }
+            t.check (rowHit && keyed && (! osFocus || focusKept),
+                     "raccourci : vrai clic (hit-test du bouton), le bouton garde le clavier, la combinaison tapée est enregistrée [clic "_t
+                         + juce::String ((int) rowHit) + ", focus " + (osFocus ? juce::String ((int) focusKept) : juce::String ("n/a, fenêtre inactive"_t))
+                         + ", touche " + juce::String ((int) keyed) + "]");
+            sw.close();
+            settle (100);
+
+            // 2. the artwork, full size, from Now Playing, the player bar and the album page
+            auto& viewer = main->getArtworkViewer();
+            auto opensFullSize = [&] (juce::Component& art)
+            {
+                const bool hit = realClick (art) == &art;
+                const bool shown = viewer.isVisible();
+                main->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                settle (60);
+                return hit && shown && ! viewer.isVisible();
+            };
+            app.navigate ({ nx::PageId::NowPlaying });
+            settle (200);
+            const bool fromNowPlaying = opensFullSize (main->getNowPlaying().getArtwork());
+            const bool fromBar = opensFullSize (main->getPlayer().getArtwork());
+            bool fromAlbum = false;
+            if (const auto* tr = app.currentTrack())
+            {
+                app.navigate ({ nx::PageId::AlbumDetail, tr->albumArtist.isNotEmpty() ? tr->albumArtist : tr->artist, tr->album });
+                settle (250);
+                fromAlbum = opensFullSize (main->getListing().getHeroArt());
+            }
+            t.check (fromNowPlaying && fromBar && fromAlbum,
+                     "pochette : un vrai clic l'ouvre en grand (En cours / barre de lecture / album), Échap la ferme ["_t
+                         + juce::String ((int) fromNowPlaying) + juce::String ((int) fromBar) + juce::String ((int) fromAlbum) + "]");
+
+            if (! wasOnDesktop) main->removeFromDesktop();
+            app.navigate ({ nx::PageId::Settings, "interface" });
+            settle (100);
+        }
+
         // Easter egg: three clicks on the logo within 800 ms unlock the hidden ZEYN theme (listed, not applied)
         const auto themeBefore = app.theme().id;
         main->sidebar.logoClicked (10000); main->sidebar.logoClicked (10500); main->sidebar.logoClicked (11000);

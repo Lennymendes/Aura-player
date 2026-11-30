@@ -1299,6 +1299,7 @@ namespace
         ShortcutButton (AppContext& c, shortcuts::Action a) : ctx (c), action (a)
         {
             setWantsKeyboardFocus (true);
+            getProperties().set ("keepsKeyboardFocus", true);       // the window would take the focus back at once (space = play)
             setMouseCursor (juce::MouseCursor::PointingHandCursor);
             setTitle (tr (juce::String::fromUTF8 (shortcuts::info (a).label)));
         }
