@@ -7,6 +7,7 @@
 #include "FakeUpnp.h"
 #include <set>
 #include <random>
+#include <typeinfo>
 #include "TestAudioFiles.h"
 #include "CoverFixtures.h"
 #include "../Source/Core/ImageDecode.h"
@@ -2024,7 +2025,14 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             // Real path (bugs of 30 Nov 2026 on macOS): the window on the desktop, the mouse through the native peer
             // (hit-test included), the keyboard focus, then the keys through the peer to whichever component has focus.
             const bool wasOnDesktop = main->isOnDesktop();
+            const auto oldBounds = main->getBounds();
             if (! wasOnDesktop) { main->addToDesktop (juce::ComponentPeer::windowAppearsOnTaskbar); main->setVisible (true); }
+            // the whole window on the screen (the macOS runner's screen is smaller: clicks below it never arrive)
+            if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                main->setBounds (display->userArea.reduced (10));
+            // a popover left by an earlier test is modal: the first click would only close it
+            const int modals = juce::ModalComponentManager::getInstance()->getNumModalComponents();
+            juce::ModalComponentManager::getInstance()->cancelAllModalComponents();
             juce::Process::makeForegroundProcess();
             main->toFront (true);
             settle (300);
@@ -2051,6 +2059,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             juce::Component* muteRow = nullptr;
             for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == nx::tr ("Muet")) muteRow = c;
             bool rowHit = false, focusKept = false, keyed = false;
+            juce::String focusName ("aucun");
             const bool osFocus = peer != nullptr && peer->isFocused();
             if (muteRow != nullptr)
             {
@@ -2058,6 +2067,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 settle (100);
                 rowHit = realClick (*muteRow) == muteRow;
                 focusKept = juce::Component::getCurrentlyFocusedComponent() == muteRow;
+                if (auto* fc = juce::Component::getCurrentlyFocusedComponent()) focusName = fc->getTitle() + "/" + typeid (*fc).name();
                 const K newKey ('j', cmd | juce::ModifierKeys::altModifier, 0);
                 if (osFocus) peer->handleKeyPress (newKey);         // to the focused component, as macOS does
                 else muteRow->keyPressed (newKey);                  // shortcut: no OS focus on this CI runner (app in the background)
@@ -2067,7 +2077,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             t.check (rowHit && keyed && (! osFocus || focusKept),
                      "raccourci : vrai clic (hit-test du bouton), le bouton garde le clavier, la combinaison tapée est enregistrée [clic "_t
                          + juce::String ((int) rowHit) + ", focus " + (osFocus ? juce::String ((int) focusKept) : juce::String ("n/a, fenêtre inactive"_t))
-                         + ", touche " + juce::String ((int) keyed) + "]");
+                         + ", touche " + juce::String ((int) keyed) + ", modales " + juce::String (modals) + ", focus sur « " + focusName + " », " + juce::String (main->getWidth()) + "x" + juce::String (main->getHeight()) + "]");
             sw.close();
             settle (100);
 
@@ -2097,6 +2107,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          + juce::String ((int) fromNowPlaying) + juce::String ((int) fromBar) + juce::String ((int) fromAlbum) + "]");
 
             if (! wasOnDesktop) main->removeFromDesktop();
+            main->setBounds (oldBounds);
             app.navigate ({ nx::PageId::Settings, "interface" });
             settle (100);
         }
