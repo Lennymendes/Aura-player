@@ -13,6 +13,7 @@ PlayerBar::PlayerBar (AppContext& c)
     : lyricsButton (style::Icon::Lyrics, "Paroles"_t, c),
       queueButton (style::Icon::Queue, "File d'attente"_t, c),
       studioButton (style::Icon::Studio, "AURA DSP : égaliseurs casque et paramétrique, crossfeed, headroom, mono / Mid / Side, phase"_t, c),
+      studioViewButton (style::Icon::Meter, "Studio View : DR, True Peak, Hi-Res, spectre en direct"_t, c),
       immersiveButton (style::Icon::Fullscreen, "Vue immersive (F)"_t, c),
       deviceChip (c),
       ctx (c), artwork (c, 128),
@@ -31,13 +32,14 @@ PlayerBar::PlayerBar (AppContext& c)
     artwork.shadow = false;
     playButton.primary = true;
     for (auto* b : { &favButton, &shuffleButton, &prevButton, &playButton, &nextButton, &repeatButton, &lyricsButton, &queueButton, &miniButton, &volumeButton,
-                     &studioButton, &immersiveButton, &waveButton })
+                     &studioButton, &studioViewButton, &immersiveButton, &waveButton })
         addAndMakeVisible (b);
     waveButton.onClick = [this] { setWaveformShown (! waveButton.active); };
     favButton.onClick = [this] { ctx.toggleCurrentFavourite(); syncTransportButtons(); };
     ctx.trackAnalyzer().addChangeListener (this);
     addAndMakeVisible (deviceChip);
     studioButton.onClick = [this] { ctx.showAuraDsp(); };
+    studioViewButton.onClick = [this] { ctx.showStudioView(); };
     immersiveButton.onClick = [this] { if (onImmersive) onImmersive(); };
     artwork.setOnClick ([this]
     {
@@ -259,6 +261,7 @@ void PlayerBar::resized()
     queueButton.setBounds (right.removeFromRight (ib));
     lyricsButton.setBounds (right.removeFromRight (ib));
     studioButton.setBounds (right.removeFromRight (ib));
+    studioViewButton.setBounds (right.removeFromRight (ib));
     volumeButton.setBounds (right.removeFromLeft (ib));
     volume.setBounds (right.reduced (4, 0));
     volumeLock.setBounds (volumeButton.getBounds().getUnion (volume.getBounds()));
@@ -273,7 +276,7 @@ void PlayerBar::setUiScale (float s)
     deviceChip.uiScale = s;
     volumeLock.setFont (style::font (12.0f * s, true));
     const float glyph = 0.62f * (1.0f + (s - 1.0f) * 0.6f);       // icons grow a little more than the bar itself
-    for (auto* b : { &lyricsButton, &queueButton, &studioButton, &immersiveButton, &miniButton, &volumeButton, &shuffleButton, &repeatButton, &prevButton, &nextButton })
+    for (auto* b : { &lyricsButton, &queueButton, &studioButton, &studioViewButton, &immersiveButton, &miniButton, &volumeButton, &shuffleButton, &repeatButton, &prevButton, &nextButton })
         b->glyph = glyph;
     resized();
     repaint();

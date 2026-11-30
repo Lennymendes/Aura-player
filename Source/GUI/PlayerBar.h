@@ -45,6 +45,7 @@ public:
     void stepVolume (double delta);
     void toggleMute();
     double getVolumePosition() const { return volume.getValue(); }
+    juce::Rectangle<int> getVolumeBounds() const { return volume.getBounds(); }
     void markLoopA();
     double getPendingLoopA() const noexcept { return pendingLoopA; }
     void markLoopB();
@@ -63,7 +64,7 @@ public:
     float getUiScale() const noexcept { return uiScale; }
     ArtworkView& getArtwork() noexcept { return artwork; }
 
-    IconButton lyricsButton, queueButton, studioButton, immersiveButton;
+    IconButton lyricsButton, queueButton, studioButton, studioViewButton, immersiveButton;
     DeviceChip deviceChip;
     IconButton favButton;                     // heart of the track being played (follows the library: syncTransportButtons)
     IconButton shuffleButton, repeatButton;   // follow the engine's shuffle / repeat state (syncTransportButtons)

@@ -566,8 +566,10 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             auto& pl = main->getPlayer();
             heights[i] = pl.getHeight();
             const auto bar = pl.getLocalBounds();
-            for (auto* c : std::initializer_list<juce::Component*> { &pl.lyricsButton, &pl.queueButton, &pl.studioButton, &pl.immersiveButton, &pl.deviceChip, &pl.favButton, &pl.shuffleButton, &pl.repeatButton })
+            for (auto* c : std::initializer_list<juce::Component*> { &pl.lyricsButton, &pl.queueButton, &pl.studioButton, &pl.studioViewButton, &pl.immersiveButton, &pl.deviceChip, &pl.favButton, &pl.shuffleButton, &pl.repeatButton })
                 if (! bar.contains (c->getBounds())) { fits = false; why << widths[i] << ":" << c->getBounds().toString() << " "; }
+            if (pl.studioViewButton.getRight() > pl.studioButton.getX() || pl.getVolumeBounds().getRight() > pl.studioViewButton.getX()
+                || pl.getVolumeBounds().getWidth() < 60) { fits = false; why << "studioview@" << widths[i] << ":" << pl.getVolumeBounds().getWidth() << " "; }
             if (pl.studioButton.getX() < pl.queueButton.getRight() - 1 - 0 && pl.lyricsButton.getRight() > pl.queueButton.getX() + 1) { fits = false; why << "overlap@" << widths[i] << " "; }
             if (pl.lyricsButton.getX() < pl.deviceChip.getX() && pl.lyricsButton.getBounds().intersects (pl.deviceChip.getBounds())) { fits = false; why << "chip@" << widths[i] << " "; }
         }
@@ -2106,6 +2108,15 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 settle (250);
                 fromAlbum = opensFullSize (main->getListing().getHeroArt());
             }
+            // Studio View from its own button of the player bar (VU meter icon, not the AURA DSP sliders)
+            auto& svButton = main->getPlayer().studioViewButton;
+            const bool svHit = realClick (svButton) == &svButton;
+            const bool svOpen = main->getStudioView().isVisible();
+            main->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            settle (60);
+            t.check (svHit && svOpen && ! main->getStudioView().isVisible() && svButton.getTooltip().startsWith ("Studio View"),
+                     "barre de lecture : bouton Studio View (vrai clic) ouvre Studio View, Échap la ferme ["_t
+                         + juce::String ((int) svHit) + juce::String ((int) svOpen) + "]");
             t.check (fromNowPlaying && fromBar && fromAlbum,
                      "pochette : un vrai clic l'ouvre en grand (En cours / barre de lecture / album), Échap la ferme ["_t
                          + juce::String ((int) fromNowPlaying) + juce::String ((int) fromBar) + juce::String ((int) fromAlbum) + "]");
