@@ -4,6 +4,7 @@
 #pragma once
 
 #include "OutputBackend.h"
+#include <atomic>
 #include <vector>
 
 namespace nx
@@ -20,6 +21,9 @@ public:
     bool realtime = false;          // true: the engine's start watchdog applies (tests of a DAC that never clocks)
     bool startFails = false;        // true: start() refuses, like a DAC stuck on its USB side
     int starts = 0;
+    bool deviceThread = false;      // true: the engine drives this DAC from its device thread (as a real one)
+    int startDelayMs = 0;           // start() blocks this long first (a DAC that takes seconds to answer)
+    std::atomic<bool> starting { false };
 
     CaptureBackend()
     {
@@ -55,8 +59,18 @@ public:
         return true;
     }
 
-    bool start (RenderCallback* cb) override { ++starts; if (startFails) return false; callback = cb; return true; }
+    bool start (RenderCallback* cb) override
+    {
+        starting = true;
+        if (startDelayMs > 0) juce::Thread::sleep (startDelayMs);
+        ++starts;
+        starting = false;
+        if (startFails) return false;
+        callback = cb;
+        return true;
+    }
     bool isRealtime() const noexcept override { return realtime; }
+    bool wantsDeviceThread() const noexcept override { return deviceThread; }
     void stop() override { callback = nullptr; }
     void close() override { callback = nullptr; status.open = false; }
     OutputStatus getStatus() const override { return status; }
@@ -64,7 +78,8 @@ public:
     /** Pulls numFrames (PCM / DoP frames, or DSD bytes per channel) from the engine. */
     void pump (int numFrames)
     {
-        if (callback == nullptr) return;
+        auto* const cb = callback.load();       // the engine's device thread may stop this DAC meanwhile
+        if (cb == nullptr) return;
         const int ch = config.numChannels;
         if (config.wire == WireFormat::NativeDsd)
         {
@@ -72,7 +87,7 @@ public:
             std::vector<uint8_t*> ptrs;
             for (int c = 0; c < ch; ++c) ptrs.push_back (dsdBuf.data() + (size_t) c * numFrames);
             if (renderFlag) *renderFlag = true;
-            callback->renderDsd (ptrs.data(), ch, numFrames);
+            cb->renderDsd (ptrs.data(), ch, numFrames);
             if (renderFlag) *renderFlag = false;
             if (record)
                 for (int i = 0; i < numFrames; ++i)
@@ -83,7 +98,7 @@ public:
         std::vector<int32_t*> ptrs;
         for (int c = 0; c < ch; ++c) ptrs.push_back (intBuf.data() + (size_t) c * numFrames);
         if (renderFlag) *renderFlag = true;
-        callback->renderInt (ptrs.data(), ch, numFrames);
+        cb->renderInt (ptrs.data(), ch, numFrames);
         if (renderFlag) *renderFlag = false;
         if (record)
             for (int i = 0; i < numFrames; ++i)
@@ -99,7 +114,7 @@ public:
     std::vector<uint8_t> capturedDsd;   // interleaved by byte
 
 private:
-    RenderCallback* callback = nullptr;
+    std::atomic<RenderCallback*> callback { nullptr };
     std::vector<int32_t> intBuf;
     std::vector<uint8_t> dsdBuf;
 };

@@ -64,6 +64,10 @@ void NXPlayerApplication::initialise (const juce::String& commandLine)
 void NXPlayerApplication::shutdown()
 {
     splash.reset();
+    // The engine may wait for a DAC stuck in its start (a few seconds) before letting go of it: hide every window
+    // first, so Aura does not look frozen while it closes.
+    for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
+        if (auto* w = juce::Desktop::getInstance().getComponent (i)) w->setVisible (false);
     controller.reset();
     instance = nullptr;
 }

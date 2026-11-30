@@ -41,6 +41,102 @@ namespace
     }
 }
 
+struct PlaybackEngine::DeviceWorker final : juce::Thread
+{
+    explicit DeviceWorker (PlaybackEngine& e) : juce::Thread ("Aura DAC"), engine (e) {}
+    void run() override
+    {
+        while (! threadShouldExit())
+        {
+            engine.deviceTick();
+            wait (5);
+        }
+    }
+    PlaybackEngine& engine;
+};
+
+void PlaybackEngine::startDeviceWorker()
+{
+    if (backend != nullptr && backend->wantsDeviceThread() && deviceWorker == nullptr)
+    {
+        deviceWorker = std::make_unique<DeviceWorker> (*this);
+        deviceWorker->startThread();
+    }
+}
+
+void PlaybackEngine::stopDeviceWorker()
+{
+    // a DAC stuck in its start returns after ~8 s at most (CoreAudio stops after one such try): wait for it
+    if (deviceWorker != nullptr) { deviceWorker->stopThread (10000); deviceWorker.reset(); }
+}
+
+OutputStatus PlaybackEngine::getOutputStatus() const
+{
+    if (deviceWorker == nullptr) return backend->getStatus();
+    std::lock_guard<std::mutex> l (statusLock);
+    return statusCache;
+}
+
+juce::StringArray PlaybackEngine::getDeviceNames()
+{
+    std::unique_lock<std::recursive_mutex> l (deviceMutex, std::try_to_lock);
+    if (l.owns_lock()) deviceNamesCache = backend->getDeviceNames();
+    return deviceNamesCache;
+}
+
+bool PlaybackEngine::isOpeningDevice() const noexcept
+{
+    const auto since = openingSinceMs.load();
+    return since != 0 && juce::Time::getMillisecondCounter() - since >= 250;
+}
+
+/** Everything that may block on the DAC runs here: the newest plan only (a plan asked for while another was opening
+    replaced it in reconfigurePlanId), a close that a newer play made obsolete is dropped, then the watchdogs. */
+void PlaybackEngine::deviceTick()
+{
+    std::lock_guard<std::recursive_mutex> l (deviceMutex);
+    if (closeRequested.exchange (false) && state.load() == State::Stopped && ! keepsDopCarrier())
+        closeDeviceNow();
+    if (const int rp = reconfigurePlanId.load(); rp != 0 && state.load() != State::Stopped)
+    {
+        openingSinceMs = juce::jmax ((juce::uint32) 1, juce::Time::getMillisecondCounter());
+        configureDevice (rp);
+        openingSinceMs = 0;
+    }
+    watchDeviceStart();
+    monitorPlayback();
+
+    // DoP carrier idling in Stopped: release the DAC (Hog Mode, MT VAD) after 10 s. Paused keeps it, resume stays instant.
+    if (state.load() == State::Stopped && keepsDopCarrier())
+    {
+        const auto now = juce::Time::getMillisecondCounter();
+        if (stoppedAtMs == 0) stoppedAtMs = now;
+        else if (now - stoppedAtMs >= 10000) { closeDeviceNow(); stoppedAtMs = 0; }
+    }
+    else stoppedAtMs = 0;
+
+    if (deviceWorker != nullptr)
+    {
+        auto s = backend->getStatus();
+        std::lock_guard<std::mutex> sl (statusLock);
+        statusCache = std::move (s);
+    }
+}
+
+void PlaybackEngine::closeDeviceNow()
+{
+    if (deviceRunning) { backend->stop(); deviceRunning = false; }
+    backend->close();
+    activePlanId = 0;
+}
+
+void PlaybackEngine::requestDeviceClose()
+{
+    if (deviceWorker != nullptr) { closeRequested = true; return; }
+    std::lock_guard<std::recursive_mutex> l (deviceMutex);
+    closeDeviceNow();
+}
+
 PlaybackEngine::PlaybackEngine (std::unique_ptr<OutputBackend> b)
     : juce::Thread ("NX decoder"), backend (std::move (b)), ring (kRingBytes)
 {
@@ -60,14 +156,17 @@ PlaybackEngine::PlaybackEngine (std::unique_ptr<OutputBackend> b)
         setDevice (backend->getDeviceNames()[0]);
 
     startThread (juce::Thread::Priority::high);
+    startDeviceWorker();
     startTimerHz (60);
 }
 
 PlaybackEngine::~PlaybackEngine()
 {
     stopTimer();
+    stopDeviceWorker();
     signalThreadShouldExit();
     stopThread (4000);
+    std::lock_guard<std::recursive_mutex> l (deviceMutex);
     if (deviceRunning) backend->stop();
     backend->close();
     if (auto* p = pendingChain.exchange (nullptr)) juce::ignoreUnused (p);
@@ -77,13 +176,18 @@ PlaybackEngine::~PlaybackEngine()
 void PlaybackEngine::setBackend (std::unique_ptr<OutputBackend> newBackend)
 {
     stop();
-    if (deviceRunning) backend->stop();
-    backend->close();
-    deviceRunning = false;
-    backend = std::move (newBackend);
-    activePlanId = 0;
+    stopDeviceWorker();
+    {
+        std::lock_guard<std::recursive_mutex> l (deviceMutex);
+        if (deviceRunning) backend->stop();
+        backend->close();
+        deviceRunning = false;
+        backend = std::move (newBackend);
+        activePlanId = 0;
+    }
     if (backend->getDeviceNames().size() > 0)
         setDevice (backend->getDeviceNames()[0]);
+    startDeviceWorker();
 }
 
 void PlaybackEngine::setDevice (const juce::String& name)
@@ -91,9 +195,9 @@ void PlaybackEngine::setDevice (const juce::String& name)
     const bool wasPlaying = state.load() == State::Playing || state.load() == State::Paused;
     const int index = currentIndex.load();
     const double pos = getPositionSeconds();
-    if (deviceRunning) { backend->stop(); deviceRunning = false; }
-    backend->close();
-    activePlanId = 0;
+    std::unique_lock<std::recursive_mutex> dl (deviceMutex);     // waits for an open in progress on the device thread
+    closeRequested = false;
+    closeDeviceNow();
 
     auto newCaps = backend->probe (name);
     {
@@ -103,6 +207,8 @@ void PlaybackEngine::setDevice (const juce::String& name)
         caps = newCaps;
         lastOpenedRate = 0.0;
     }
+    if (deviceWorker != nullptr) { std::lock_guard<std::mutex> sl (statusLock); statusCache = backend->getStatus(); }
+    dl.unlock();
     if (wasPlaying && index >= 0)
         requestFlushStart (index, pos);   // replan for the new DAC
 }
@@ -244,9 +350,7 @@ void PlaybackEngine::stop()
         if (onStateChanged) onStateChanged();
         return;
     }
-    if (deviceRunning) { backend->stop(); deviceRunning = false; }
-    backend->close();
-    activePlanId = 0;
+    requestDeviceClose();
     if (onStateChanged) onStateChanged();
 }
 
@@ -369,12 +473,12 @@ void PlaybackEngine::setFixedVolume (bool fixed)
 void PlaybackEngine::setDspChain (std::unique_ptr<DspChain> chain)
 {
     if (chain == nullptr) chain = std::make_unique<DspChain>();
-    const auto status = backend->getStatus();
+    const auto status = getOutputStatus();
     if (status.open)
         chain->prepare (status.sampleRate, juce::jmax (1, getCurrentPlan().channels), maxBlock);
     auto* raw = chain.get();
     chainStore.push_back (std::move (chain));
-    if (deviceRunning)
+    if (deviceRunning || deviceWorker != nullptr)      // the device thread adopts it at the next open
         pendingChain.store (raw);
     else
         activeChain = raw;
@@ -1522,8 +1626,8 @@ bool PlaybackEngine::configureDevice (int planId)
         int expected = planId;
         reconfigurePlanId.compare_exchange_strong (expected, 0);
         state = State::Stopped;
-        if (onError) onError ("Sortie audio : " + err);
-        if (onStateChanged) onStateChanged();
+        errorFlag = true;                  // onError (lastError) and onStateChanged on the message thread
+        stateChangedFlag = true;
         return false;
     }
 
@@ -1597,7 +1701,7 @@ void PlaybackEngine::abortDeviceStart (const juce::String& why)
     activePlanId = 0;
     startedAtMs = 0;
     errorFlag = true;
-    if (onStateChanged) onStateChanged();
+    stateChangedFlag = true;               // may run on the device thread: the timer tells the interface
 }
 
 /** After a start, wait for real callbacks (a hardware clock that really runs), log the first seconds, and restart
@@ -1759,28 +1863,8 @@ void PlaybackEngine::timerCallback()
         for (auto it = chainStore.begin(); it != chainStore.end(); ++it)
             if (it->get() == retired) { chainStore.erase (it); break; }
 
-    const int rp = reconfigurePlanId.load();
-    if (rp != 0 && state.load() != State::Stopped)
-        configureDevice (rp);
-
-    watchDeviceStart();
-    monitorPlayback();
-
-    // DoP carrier idling in Stopped: release the DAC (Hog Mode, MT VAD) after 10 s. Paused keeps it, resume stays instant.
-    if (state.load() == State::Stopped && keepsDopCarrier())
-    {
-        const auto now = juce::Time::getMillisecondCounter();
-        if (stoppedAtMs == 0) stoppedAtMs = now;
-        else if (now - stoppedAtMs >= 10000)
-        {
-            backend->stop();
-            deviceRunning = false;
-            backend->close();
-            activePlanId = 0;
-            stoppedAtMs = 0;
-        }
-    }
-    else stoppedAtMs = 0;
+    if (deviceWorker == nullptr) deviceTick();          // otherwise the device thread does it, never blocking this one
+    if (stateChangedFlag.exchange (false) && onStateChanged) onStateChanged();
 
     if (trackChangedFlag.exchange (false))
     {
@@ -1790,12 +1874,7 @@ void PlaybackEngine::timerCallback()
     if (endedFlag.exchange (false))
     {
         state = State::Stopped;
-        if (! keepsDopCarrier())
-        {
-            if (deviceRunning) { backend->stop(); deviceRunning = false; }
-            backend->close();
-            activePlanId = 0;
-        }
+        if (! keepsDopCarrier()) requestDeviceClose();
         if (onQueueFinished) onQueueFinished();
         if (onStateChanged) onStateChanged();
     }
@@ -1878,7 +1957,7 @@ SignalPath PlaybackEngine::getSignalPath() const
 {
     SignalPath path;
     const auto plan = getCurrentPlan();
-    const auto status = backend->getStatus();
+    const auto status = getOutputStatus();
     const int idx = currentIndex.load();
     const auto item = idx >= 0 && idx < (int) queue.size() ? queue[(size_t) idx] : PlayableItem();
 

@@ -485,7 +485,7 @@ void AppController::loadEngineSettings()
     }
     eng->setSettings (s);
     const auto device = appSettings.get ("device").toString();
-    if (device.isNotEmpty() && eng->getBackend().getDeviceNames().contains (device)) eng->setDevice (device);
+    if (device.isNotEmpty() && eng->getDeviceNames().contains (device)) eng->setDevice (device);
 }
 
 void AppController::saveEngineSettings()

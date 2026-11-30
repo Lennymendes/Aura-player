@@ -1756,7 +1756,7 @@ void SettingsPage::buildAudio()
     section ("Sortie audio"_t);
     row ("Pilote"_t, makeCombo (ctx.getBackendNames(), ctx.getCurrentBackendName(), [this] (const juce::String& n) { ctx.selectBackend (n); refresh(); }), 36,
          "ASIO et WASAPI exclusif (Windows), CoreAudio + Hog Mode (macOS), ALSA hw (Linux) contournent le mixeur du système."_t);
-    row ("Périphérique"_t, makeCombo (eng.getBackend().getDeviceNames(), eng.getDeviceName(), [this] (const juce::String& n) { ctx.selectDevice (n); refresh(); }));
+    row ("Périphérique"_t, makeCombo (eng.getDeviceNames(), eng.getDeviceName(), [this] (const juce::String& n) { ctx.selectDevice (n); refresh(); }));
     const bool premium = ctx.isPremium();
     row ("Accès exclusif (Hog Mode / exclusif)"_t + (premium ? juce::String() : juce::String ("  ·  PRO")), makeToggle (s.exclusive && premium, [this] (bool v)
     {

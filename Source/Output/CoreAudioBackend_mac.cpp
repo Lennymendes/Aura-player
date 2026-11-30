@@ -82,6 +82,7 @@ public:
     }
 
     ~CoreAudioBackend() override { close(); }
+    bool wantsDeviceThread() const noexcept override { return true; }     // CoreAudio calls are thread-safe
 
     juce::String getTypeName() const override { return juceBackend->getTypeName(); }
     juce::StringArray getDeviceNames() override { return juceBackend->getDeviceNames(); }

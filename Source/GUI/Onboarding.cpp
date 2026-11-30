@@ -138,7 +138,7 @@ void OnboardingWizard::layoutStep()
     if (device)
     {
         deviceBox.clear (juce::dontSendNotification);
-        deviceBox.addItemList (ctx.engine().getBackend().getDeviceNames(), 1);
+        deviceBox.addItemList (ctx.engine().getDeviceNames(), 1);
         deviceBox.setText (ctx.engine().getDeviceName(), juce::dontSendNotification);
         deviceBox.setBounds (c.getX() + 40 + (c.getWidth() - 80) / 2 + 20, c.getY() + 178 + 6, juce::jmin (380, (c.getWidth() - 80) / 2 - 20), 34);
     }

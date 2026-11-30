@@ -1522,6 +1522,57 @@ NX_TEST_SECTION (116, "Sous-étape A : DAC qui ne cadence plus (reprise complèt
         t.check (cRestart, "autre DAC : le même silence déclenche toujours la reprise habituelle"_t);
     }
 
+    // 9. the DAC opens on its own thread (step F): a DAC that takes 1,5 s to start never blocks the message thread,
+    //    "Ouverture du DAC…" shows, the plans asked for meanwhile are skipped but the last, a stop meanwhile wins
+    {
+        const auto pcm48 = randomPcm (48000 * 2, 2, 24, 4250u), pcm441 = randomPcm (44100 * 2, 2, 24, 4251u);
+        auto wav48 = t.tempDir.getChildFile ("slow48.wav"), wav441 = t.tempDir.getChildFile ("slow441.wav");
+        writeWav (wav48, &pcm48, nullptr, 2, 48000, 24, 24, false);
+        writeWav (wav441, &pcm441, nullptr, 2, 44100, 24, 24, false);
+        EngineRig rig ([] (nx::CaptureBackend& c) { c.realtime = true; c.deviceThread = true; c.startDelayMs = 1500; c.name = "DAC lent"; });
+        rig.engine->setDevice ("DAC lent");
+        auto waitFor = [&] (std::function<bool()> cond, int ms)
+        {
+            juce::uint32 worst = 0;
+            for (const auto t0 = juce::Time::getMillisecondCounter(); juce::Time::getMillisecondCounter() - t0 < (juce::uint32) ms && ! cond();)
+            {
+                const auto a = juce::Time::getMillisecondCounter();
+                rig.engine->serviceMessageThread();               // what the interface's timer does
+                worst = juce::jmax (worst, juce::Time::getMillisecondCounter() - a);
+                if (rig.cap->isRunning()) rig.cap->pump (64);
+                juce::Thread::sleep (5);
+            }
+            return worst;
+        };
+        rig.engine->setQueue ({ EngineRig::item (wav) }, 0, true);        // 96 kHz
+        auto worst = waitFor ([&] { return rig.cap->starting.load(); }, 3000);
+        worst = juce::jmax (worst, waitFor ([&] { return rig.engine->isOpeningDevice(); }, 1000));
+        const bool openingShown = rig.engine->isOpeningDevice();
+        rig.engine->setQueue ({ EngineRig::item (wav48) }, 0, true);      // zapping while the DAC is opening
+        worst = juce::jmax (worst, waitFor ([] { return false; }, 150));
+        rig.engine->setQueue ({ EngineRig::item (wav441) }, 0, true);
+        worst = juce::jmax (worst, waitFor ([&] { return ! rig.cap->starting.load() && rig.cap->starts >= 2 && rig.cap->isRunning()
+                                                        && std::abs (rig.cap->config.sampleRate - 44100.0) < 1.0; }, 8000));
+        const int opensAfterZap = rig.cap->opens;
+        const double finalRate = rig.cap->config.sampleRate;
+        const bool openingGone = waitFor ([&] { return ! rig.engine->isOpeningDevice(); }, 500) >= 0 && ! rig.engine->isOpeningDevice();
+
+        // a stop while the DAC is opening: the DAC is let go once the open returns
+        rig.engine->setQueue ({ EngineRig::item (wav48) }, 0, true);
+        waitFor ([&] { return rig.cap->starting.load(); }, 3000);
+        const auto s0 = juce::Time::getMillisecondCounter();
+        rig.engine->stop();
+        const auto stopMs = juce::Time::getMillisecondCounter() - s0;
+        worst = juce::jmax (worst, waitFor ([&] { return ! rig.cap->starting.load() && ! rig.cap->getStatus().open; }, 5000));
+        const bool released = ! rig.cap->getStatus().open && ! rig.cap->isRunning() && rig.engine->getState() == nx::PlaybackEngine::State::Stopped;
+
+        t.check (worst < 200 && stopMs < 200 && openingShown && openingGone && opensAfterZap == 2 && std::abs (finalRate - 44100.0) < 1.0 && released,
+                 "fil du DAC : démarrage de 1,5 s sans bloquer l'interface (pire tour "_t + juce::String ((int) worst) + " ms, Stop "
+                     + juce::String ((int) stopMs) + " ms), « Ouverture du DAC… », zapping : seule la dernière demande est ouverte ("
+                     + juce::String (opensAfterZap) + " ouvertures, " + juce::String (finalRate / 1000.0, 1) + " kHz), Stop pendant l'ouverture : DAC libéré ["
+                     + juce::String ((int) openingShown) + juce::String ((int) openingGone) + juce::String ((int) released) + "]");
+    }
+
     // 8. log of 30 Nov 2026 (FiiO KA17): the DAC refuses to start (USB stream stuck). One try, the DAC is let go and the
     //    message names it with what to do; no ladder of reopenings (each one froze the interface for 7 s).
     {

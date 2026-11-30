@@ -377,6 +377,7 @@ void PlayerBar::stateChanged()
         badge.update (pipelineLabel (plan, toString (path.overall)), path.overall);
         resized();
     }
+    if (openingShown) badge.update ("Ouverture du DAC…"_t, PathQuality::HighQuality);
     {
         // DoP is a bit-exact DSD carrier (a gain would turn it into noise), and the RME "DSD Direct" profile
         // holds the software volume at 100 %: in both cases the control is greyed out and inert.
@@ -408,6 +409,13 @@ void PlayerBar::timerCallback()
     double dur = e.getDurationSeconds();
     if (const auto* t = ctx.currentTrack()) if (dur <= 0) dur = t->duration;
     seek.setPosition (e.getPositionSeconds(), dur);
+    // the DAC opens on its own thread: say so while it takes time (a DAC that answers slowly or not at all)
+    if (const bool opening = e.isOpeningDevice(); opening != openingShown)
+    {
+        openingShown = opening;
+        if (opening) badge.update ("Ouverture du DAC…"_t, PathQuality::HighQuality);
+        else stateChanged();
+    }
 }
 
 void PlayerBar::setVolumeLevel (double v)

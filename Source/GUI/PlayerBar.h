@@ -46,6 +46,7 @@ public:
     void toggleMute();
     double getVolumePosition() const { return volume.getValue(); }
     juce::Rectangle<int> getVolumeBounds() const { return volume.getBounds(); }
+    bool isShowingDeviceOpening() const noexcept { return openingShown; }
     void markLoopA();
     double getPendingLoopA() const noexcept { return pendingLoopA; }
     void markLoopB();
@@ -70,6 +71,7 @@ public:
     IconButton shuffleButton, repeatButton;   // follow the engine's shuffle / repeat state (syncTransportButtons)
 
 private:
+    bool openingShown = false;            // "Ouverture du DAC…" in the badge
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;   // analysis finished
     AppContext& ctx;

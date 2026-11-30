@@ -88,6 +88,11 @@ public:
 
     /** False for backends that are pulled by hand (tests, benchmarks): no hardware clock delivers callbacks by itself. */
     virtual bool isRealtime() const noexcept { return true; }
+    /** True: the engine opens / starts / stops this device on its own thread, so a DAC that hangs never freezes the
+        interface (native CoreAudio, where AudioDeviceStart hung for 7 s: log of 30 Nov 2026).
+        shortcut: off for WASAPI / ASIO / ALSA (COM apartments, driver threads untested off the message thread), turn on
+        per backend once tested with real devices. */
+    virtual bool wantsDeviceThread() const noexcept { return false; }
 
     /** Set by the backend when the device asked for a reset (rate changed elsewhere, unplugged...). Message thread. */
     std::function<void (const juce::String& reason)> onDeviceError;

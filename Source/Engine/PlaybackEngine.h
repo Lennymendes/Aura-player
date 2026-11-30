@@ -25,6 +25,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <random>
 
 namespace nx
@@ -147,7 +148,11 @@ public:
 
     //== Status ===============================================================
     PlaybackPlan getCurrentPlan() const;
-    OutputStatus getOutputStatus() const { return backend->getStatus(); }
+    OutputStatus getOutputStatus() const;
+    /** The backend's devices; never waits for the device thread (the last list while a DAC is being opened). */
+    juce::StringArray getDeviceNames();
+    /** The DAC has been opening / starting for more than 250 ms on the device thread ("Ouverture du DAC…"). */
+    bool isOpeningDevice() const noexcept;
     SignalPath getSignalPath() const;
     AnalyzerTap& getAnalyzer() noexcept { return analyzer; }
 
@@ -402,7 +407,22 @@ private:
     std::atomic<int> deviceExactBits { 24 };
     std::atomic<bool> errorFlag { false };
     std::atomic<bool> decoderBusy { false };
-    bool deviceRunning = false;
+    std::atomic<bool> deviceRunning { false };
+
+    //== Device thread: the only one that opens / starts / stops / closes the DAC (when the backend wants it) =====
+    struct DeviceWorker;
+    std::unique_ptr<DeviceWorker> deviceWorker;
+    std::recursive_mutex deviceMutex;          // held around every backend open / start / stop / close and the watchdogs
+    std::atomic<bool> closeRequested { false }, stateChangedFlag { false };
+    std::atomic<juce::uint32> openingSinceMs { 0 };
+    OutputStatus statusCache;
+    juce::StringArray deviceNamesCache;
+    mutable std::mutex statusLock;
+    void deviceTick();                          // device thread (or the timer without one)
+    void closeDeviceNow();
+    void requestDeviceClose();                  // stop / end of the queue: on the device thread, or now
+    void startDeviceWorker();
+    void stopDeviceWorker();
 
     AnalyzerTap analyzer;
     Stats stats;
