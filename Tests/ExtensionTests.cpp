@@ -2066,6 +2066,10 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 sw.getPage().setScrollY (juce::jmax (0, muteRow->getY() - 120));
                 settle (100);
                 rowHit = realClick (*muteRow) == muteRow;
+                // Xvfb without a window manager: the X "focus in" of the window arrives after the click and JUCE then
+                // gives the keyboard to the window itself; a real desktop focuses the window before the click. Click once more.
+                if (juce::Component::getCurrentlyFocusedComponent() != muteRow && (juce::SystemStats::getOperatingSystemType() & juce::SystemStats::Linux) != 0)
+                    rowHit = realClick (*muteRow) == muteRow && rowHit;
                 focusKept = juce::Component::getCurrentlyFocusedComponent() == muteRow;
                 if (auto* fc = juce::Component::getCurrentlyFocusedComponent()) focusName = fc->getTitle() + "/" + typeid (*fc).name();
                 const K newKey ('j', cmd | juce::ModifierKeys::altModifier, 0);
