@@ -2560,6 +2560,75 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         app.settings().set ("immersive", juce::var (new juce::DynamicObject()));
         app.applyThemeNow ("aura");
     }
+    {
+        // immersive background (4 types) and maximum brightness: saved, applied live, the artwork is never dimmed
+        auto& imm = main->getImmersive();
+        auto setImm = [&] (const char* key, const juce::var& v)
+        {
+            auto o = app.settings().get ("immersive");
+            if (! o.isObject()) o = juce::var (new juce::DynamicObject());
+            o.getDynamicObject()->setProperty (key, v);
+            app.settings().set ("immersive", o);
+            imm.refreshConfig();
+        };
+        auto snap = [&] { settle (120); return imm.createComponentSnapshot (imm.getLocalBounds(), false, 1.0f); };
+        auto mean = [] (const juce::Image& img, juce::Rectangle<int> r)
+        {
+            r = r.getIntersection (img.getBounds());
+            double sum = 0;
+            for (int y = r.getY(); y < r.getBottom(); ++y)
+                for (int x = r.getX(); x < r.getRight(); ++x) sum += img.getPixelAt (x, y).getPerceivedBrightness();
+            return r.isEmpty() ? 0.0 : sum / (double) (r.getWidth() * r.getHeight());
+        };
+        bool noCrash = true, saved = true;
+        juce::String lines;
+        double meanOf[4] = {};
+        int i = 0;
+        for (const char* kind : { "mesh", "blur", "solid", "black" })
+        {
+            setImm ("background", kind);
+            saved = saved && imm.getConfig().background == kind && app.settings().get ("immersive").getProperty ("background", {}).toString() == kind;
+            const auto img = snap();
+            noCrash = noCrash && img.isValid() && img.getWidth() == imm.getWidth();
+            meanOf[i] = mean (img, img.getBounds());
+            if (i == 1) savePng (img, shots.getChildFile ("29c_immersif_pochette_floutee.png"));
+            if (i == 3) savePng (img, shots.getChildFile ("29d_immersif_noir_pur.png"));
+            lines << kind << ":" << juce::String (meanOf[i], 3) << " ";
+            ++i;
+        }
+        // black: #000000 behind everything (corners and edges), nothing else than the foreground is lit
+        auto img = snap();
+        bool pureBlack = true;
+        for (auto pt : { juce::Point<int> (2, 2), { img.getWidth() - 3, 2 }, { 2, img.getHeight() - 3 }, { img.getWidth() - 3, img.getHeight() - 3 }, { 2, img.getHeight() / 2 } })
+            pureBlack = pureBlack && img.getPixelAt (pt.x, pt.y) == juce::Colours::black;
+        // brightness: the background gets darker, the artwork does not
+        setImm ("background", "mesh");
+        setImm ("brightness", 1.0);
+        const auto full = snap();
+        setImm ("brightness", 0.1);
+        const auto dim = snap();
+        const auto art = imm.getArtworkBounds().reduced (imm.getArtworkBounds().getWidth() / 4);
+        const auto side = juce::Rectangle<int> (0, full.getHeight() / 3, juce::jmax (4, imm.getArtworkBounds().getX() / 2), full.getHeight() / 3);
+        const double bgFull = mean (full, side), bgDim = mean (dim, side);
+        const double artFull = mean (full, art), artDim = mean (dim, art);
+        const bool dims = bgDim < bgFull * 0.5 + 0.004 && bgFull > 0.01;
+        const bool artKept = std::abs (artFull - artDim) < 0.02;
+        const bool saved2 = std::abs ((double) app.settings().get ("immersive").getProperty ("brightness", 1.0) - 0.1) < 0.001 && std::abs (imm.getConfig().brightness - 0.1f) < 0.001f;
+        setImm ("brightness", 5.0);
+        const bool clamped = std::abs (imm.getConfig().brightness - 1.0f) < 0.001f;
+        setImm ("brightness", 0.0);
+        const bool floorOk = std::abs (imm.getConfig().brightness - 0.1f) < 0.001f;
+        setImm ("background", "n'importe quoi");
+        const bool rejected = imm.getConfig().background == "mesh";
+        setImm ("brightness", 1.0);
+        t.check (noCrash && saved && pureBlack && meanOf[3] < meanOf[0],
+                 "vue immersive : 4 types d'arrière-plan sans plantage, enregistrés ; Noir pur = #000000 aux coins et aux bords ("_t + lines + ")");
+        t.check (dims && artKept && saved2 && clamped && floorOk && rejected,
+                 "vue immersive : luminosité maximale 10 % à 100 % (fond " + juce::String (bgFull, 3) + " -> " + juce::String (bgDim, 3) + ", pochette " + juce::String (artFull, 3) + " -> " + juce::String (artDim, 3)
+                 + ") enregistrée, bornée, la pochette n'est pas atténuée");
+        app.settings().set ("immersive", juce::var (new juce::DynamicObject()));
+        imm.refreshConfig();
+    }
     app.setImmersive (false);
     t.check (! main->isImmersive(), "Échap / bouton : sortie de la vue immersive"_t);
 

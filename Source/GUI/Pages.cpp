@@ -2114,6 +2114,27 @@ void SettingsPage::buildInterface()
         o.getDynamicObject()->setProperty ("layout", v == layouts[1] ? "centered" : v == layouts[2] ? "minimal" : "split");
         ctx.settings().set ("immersive", o);
     }), 36, "Les thèmes (.nxtheme : immersive.json, --nx-immersive-*) et les plug-ins peuvent aussi la modifier."_t);
+    {
+        const juce::StringArray kinds { "Maillage en dégradé"_t, "Pochette floutée"_t, "Couleur unie"_t, "Noir pur (Vide)"_t };
+        const juce::StringArray ids { "mesh", "blur", "solid", "black" };
+        auto setImm = [this] (const juce::String& key, const juce::var& v)
+        {
+            auto o = ctx.settings().get ("immersive");
+            if (! o.isObject()) o = juce::var (new juce::DynamicObject());
+            o.getDynamicObject()->setProperty (key, v);
+            ctx.settings().set ("immersive", o);
+        };
+        row ("Type d'arrière-plan"_t, makeCombo (kinds, kinds[juce::jmax (0, ids.indexOf (imm.getProperty ("background", "mesh").toString()))],
+                                                   [kinds, ids, setImm] (const juce::String& v) { setImm ("background", ids[juce::jmax (0, kinds.indexOf (v))]); }), 36,
+            "Noir pur : fond #000000, pensé pour les écrans OLED (aucun rendu animé)."_t);
+        auto* lum = new juce::Slider (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+        lum->setRange (10.0, 100.0, 1.0);
+        lum->setValue (100.0 * juce::jlimit (0.1, 1.0, (double) imm.getProperty ("brightness", 1.0)), juce::dontSendNotification);
+        lum->setTextValueSuffix (" %");
+        lum->setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 24);
+        lum->onValueChange = [lum, setImm] { setImm ("brightness", lum->getValue() / 100.0); };
+        row ("Luminosité maximale"_t, lum, 36, "N'atténue que l'arrière-plan : la pochette, les paroles et les commandes gardent leur luminosité."_t);
+    }
     const std::pair<const char*, const char*> widgets[] = { { "lyrics", "Paroles synchronisées" }, { "waveform", "Barre de progression en forme d'onde" },
                                                             { "vu", "VU-mètres" }, { "spectrum", "Spectre" }, { "tech", "Infos techniques (DSD / DXD, chemin du signal)" } };
     for (auto& w : widgets)

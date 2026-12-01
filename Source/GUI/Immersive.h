@@ -21,6 +21,8 @@ struct ImmersiveConfig
     float artworkScale = 1.0f;         // relative size of the artwork
     float motion = 1.0f;               // background animation speed (0 = still)
     float blur = 1.0f;                 // 0..1: how much of the blurred artwork shows through the colour field
+    juce::String background = "mesh";  // mesh (gradient of the artwork colours) | blur (blurred artwork) | solid (dark dominant colour) | black (#000000, OLED)
+    float brightness = 1.0f;           // 0.1..1: maximum brightness of the background only (artwork, lyrics and controls are not dimmed)
     juce::String source;               // where the last values came from (tests / debug): "défaut", "thème", "réglages", "plug-in"
 
     /** Applies the keys of a JSON object ({ "layout": "centered", "lyrics": false, ... }). */
@@ -68,6 +70,7 @@ public:
     void refreshConfig();
     const ImmersiveConfig& getConfig() const { return config; }
     const std::vector<juce::Colour>& getPalette() const { return palette; }
+    juce::Rectangle<int> getArtworkBounds() const { return artwork.getBounds(); }
     bool hasWaveform() const { return waveform.hasPeaks(); }
     std::function<void()> onClose;
 

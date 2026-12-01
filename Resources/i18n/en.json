@@ -1322,5 +1322,14 @@
  "Lecteur flottant": "Floating player",
  "Détache la barre de lecture des bords de la fenêtre : marges, coins arrondis, bordure. Désactivé, elle est collée au bord.": "Detaches the playback bar from the window edges: margins, rounded corners, border. Off, it sits flush with the edge.",
  "type de lecteur : Confortable / Compact + lecteur flottant (ou collé au bord), ancien « Compact intégré » migré": "player type: Comfortable / Compact + floating player (or flush with the edge), old \"Compact, integrated\" migrated",
- "barre de lecture : Confortable / Compact x flottant / collé, de 1280 à 3200 px : tous les contrôles dans la barre, sans chevauchement ": "playback bar: Comfortable / Compact x floating / flush, 1280 to 3200 px: every control inside the bar, no overlap "
+ "barre de lecture : Confortable / Compact x flottant / collé, de 1280 à 3200 px : tous les contrôles dans la barre, sans chevauchement ": "playback bar: Comfortable / Compact x floating / flush, 1280 to 3200 px: every control inside the bar, no overlap ",
+ "Maillage en dégradé": "Gradient mesh",
+ "Pochette floutée": "Blurred artwork",
+ "Couleur unie": "Solid colour",
+ "Noir pur (Vide)": "Pure black (Void)",
+ "Type d'arrière-plan": "Background type",
+ "Luminosité maximale": "Maximum brightness",
+ "Noir pur : fond #000000, pensé pour les écrans OLED (aucun rendu animé).": "Pure black: #000000 background, made for OLED screens (no animated rendering).",
+ "N'atténue que l'arrière-plan : la pochette, les paroles et les commandes gardent leur luminosité.": "Only dims the background: the artwork, lyrics and controls keep their brightness.",
+ "vue immersive : 4 types d'arrière-plan sans plantage, enregistrés ; Noir pur = #000000 aux coins et aux bords (": "immersive view: 4 background types without a crash, saved; Pure black = #000000 at the corners and edges ("
 }

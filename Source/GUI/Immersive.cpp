@@ -31,6 +31,12 @@ void ImmersiveConfig::apply (const juce::var& json, const juce::String& origin)
     if (o->hasProperty ("artworkScale")) { artworkScale = juce::jlimit (0.5f, 1.4f, (float) o->getProperty ("artworkScale")); any = true; }
     if (o->hasProperty ("motion")) { motion = juce::jlimit (0.0f, 3.0f, (float) o->getProperty ("motion")); any = true; }
     if (o->hasProperty ("blur")) { blur = juce::jlimit (0.0f, 1.0f, (float) o->getProperty ("blur")); any = true; }
+    if (o->hasProperty ("background"))
+    {
+        const auto b = o->getProperty ("background").toString();
+        if (b == "mesh" || b == "blur" || b == "solid" || b == "black") { background = b; any = true; }
+    }
+    if (o->hasProperty ("brightness")) { brightness = juce::jlimit (0.1f, 1.0f, (float) o->getProperty ("brightness")); any = true; }
     if (any) source = origin;
 }
 
@@ -73,6 +79,8 @@ juce::var ImmersiveConfig::toVar() const
     o->setProperty ("artworkScale", artworkScale);
     o->setProperty ("motion", motion);
     o->setProperty ("blur", blur);
+    o->setProperty ("background", background);
+    o->setProperty ("brightness", brightness);
     return juce::var (o);
 }
 
@@ -291,6 +299,12 @@ void ImmersiveView::renderField()
     const auto& t = ctx.theme();
     const auto base = palette.empty() ? t.bg() : palette.front().darker (0.85f);
     g.fillAll (base);
+    if (config.background == "solid") return;
+    if (config.background == "blur")
+    {
+        if (blurredArt.isValid()) g.drawImage (blurredArt, field.getBounds().toFloat(), juce::RectanglePlacement::fillDestination);
+        return;
+    }
     if (blurredArt.isValid())
     {
         g.setOpacity (0.55f * config.blur);
@@ -421,13 +435,19 @@ void ImmersiveView::paintSpectrum (juce::Graphics& g, juce::Rectangle<float> r)
 
 void ImmersiveView::paint (juce::Graphics& g)
 {
-    renderField();
-    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-    g.drawImage (field, getLocalBounds().toFloat());
-    // vignette for readability
-    g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, (float) getWidth() * 0.5f, (float) getHeight() * 0.45f,
-                                             juce::Colours::black.withAlpha (0.55f), 0.0f, 0.0f, true));
-    g.fillAll();
+    if (config.background == "black") g.fillAll (juce::Colours::black);        // OLED: no field rendering at all
+    else
+    {
+        renderField();
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (field, getLocalBounds().toFloat());
+        // maximum brightness: dims the background only, the artwork, lyrics and controls are drawn on top
+        if (config.brightness < 1.0f) { g.setColour (juce::Colours::black.withAlpha (1.0f - config.brightness)); g.fillAll(); }
+        // vignette for readability
+        g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, (float) getWidth() * 0.5f, (float) getHeight() * 0.45f,
+                                                 juce::Colours::black.withAlpha (0.55f), 0.0f, 0.0f, true));
+        g.fillAll();
+    }
 
     const auto& t = ctx.theme();
     auto info = infoArea;
@@ -514,6 +534,14 @@ void ImmersiveView::showMenu()
     m.addItem ("Partagée : pochette + paroles"_t, true, config.layout == "split", [set] { set ("layout", "split"); });
     m.addItem ("Centrée : grande pochette"_t, true, config.layout == "centered", [set] { set ("layout", "centered"); });
     m.addItem ("Minimale"_t, true, config.layout == "minimal", [set] { set ("layout", "minimal"); });
+    m.addSeparator();
+    juce::PopupMenu bg, lum;
+    const std::pair<const char*, juce::String> kinds[] = { { "mesh", "Maillage en dégradé"_t }, { "blur", "Pochette floutée"_t }, { "solid", "Couleur unie"_t }, { "black", "Noir pur (Vide)"_t } };
+    for (auto& [id, name] : kinds) bg.addItem (name, true, config.background == id, [set, k = juce::String (id)] { set ("background", k); });
+    for (const int pc : { 25, 50, 75, 100 })
+        lum.addItem (juce::String (pc) + " %", config.background != "black", std::abs (config.brightness - (float) pc / 100.0f) < 0.01f, [set, pc] { set ("brightness", (double) pc / 100.0); });
+    m.addSubMenu ("Type d'arrière-plan"_t, bg);
+    m.addSubMenu ("Luminosité maximale"_t, lum);
     m.addSeparator();
     m.addItem ("Paroles"_t, true, config.lyrics, [set, v = config.lyrics] { set ("lyrics", ! v); });
     m.addItem ("Forme d'onde"_t, true, config.waveform, [set, v = config.waveform] { set ("waveform", ! v); });
