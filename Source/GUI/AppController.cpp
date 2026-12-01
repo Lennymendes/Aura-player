@@ -1371,10 +1371,20 @@ void AppController::applyLayoutSettings()
     const auto player = l.getProperty ("player", "bottom").toString();
     if (player == "top") o->setProperty ("playerPosition", "top");
     else o->removeProperty ("playerPosition");
-    // listening bar density: comfortable (floating card), compact (thinner), integrated (thin, flush with the edge)
-    const auto density = l.getProperty ("density", "comfortable").toString();
-    if (density == "compact" || density == "integrated") o->setProperty ("playerDensity", density);
+    // listening bar: density comfortable | compact, and floating (card with margins, default) or flush with the window edge
+    auto density = l.getProperty ("density", "comfortable").toString();
+    if (density == "integrated")      // old "Compact intégré" = Compact, not floating (saved once in the new form)
+    {
+        auto upgraded = l;
+        upgraded.getDynamicObject()->setProperty ("density", "compact");
+        if (! upgraded.hasProperty ("floating")) upgraded.getDynamicObject()->setProperty ("floating", false);
+        appSettings.set ("layout", upgraded);
+        density = "compact";
+    }
+    if (density == "compact") o->setProperty ("playerDensity", density);
     else o->removeProperty ("playerDensity");
+    if (! (bool) appSettings.get ("layout").getProperty ("floating", true)) o->setProperty ("playerFloating", false);
+    else o->removeProperty ("playerFloating");
 }
 
 void AppController::setLayoutOption (const juce::String& key, const juce::var& value)

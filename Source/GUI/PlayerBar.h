@@ -46,6 +46,7 @@ public:
     void toggleMute();
     double getVolumePosition() const { return volume.getValue(); }
     juce::Rectangle<int> getVolumeBounds() const { return volume.getBounds(); }
+    juce::Rectangle<int> getTextBounds() const { return textArea; }
     bool isShowingDeviceOpening() const noexcept { return openingShown; }
     void markLoopA();
     double getPendingLoopA() const noexcept { return pendingLoopA; }

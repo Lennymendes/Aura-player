@@ -385,11 +385,10 @@ void MainComponent::resized()
     const int margin = 12;
     auto r = getLocalBounds().reduced (margin);
 
-    const auto density = ctx.layout.getProperty ("playerDensity", "comfortable").toString();
     player.setUiScale (playerScale());
     const int playerH = playerHeight();
     auto position = ctx.layout.getProperty ("playerPosition", t.text ("--nx-player-position", "bottom")).toString();
-    if (density == "integrated")
+    if (! (bool) ctx.layout.getProperty ("playerFloating", true))
     {
         // flush with the window edge, full width, no floating card
         auto full = getLocalBounds();
@@ -434,7 +433,7 @@ int MainComponent::playerHeight() const
 {
     const auto density = ctx.layout.getProperty ("playerDensity", "comfortable").toString();
     const int base = (int) ctx.theme().number ("--nx-player-height", 84.0f);
-    const int h = density == "compact" ? juce::jmax (60, base - 18) : density == "integrated" ? juce::jmax (56, base - 24) : base;
+    const int h = density == "compact" ? juce::jmax (60, base - 18) : base;
     return juce::roundToInt ((float) h * playerScale());
 }
 

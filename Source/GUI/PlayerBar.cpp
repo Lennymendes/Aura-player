@@ -163,8 +163,8 @@ void PlayerBar::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void PlayerBar::paint (juce::Graphics& g)
 {
-    const bool integrated = ctx.layout.getProperty ("playerDensity", "").toString() == "integrated";
-    style::paintGlass (g, *this, ctx, getLocalBounds().toFloat(), integrated ? 0.0f : ctx.theme().radius(), true);
+    const bool floating = (bool) ctx.layout.getProperty ("playerFloating", true);
+    style::paintGlass (g, *this, ctx, getLocalBounds().toFloat(), floating ? juce::jmax (18.0f, ctx.theme().radius()) : 0.0f, true);
     const auto& t = ctx.theme();
     auto r = textArea;
     // technical line: channels (file header) + Peak / RMS / DR once the background scan is done

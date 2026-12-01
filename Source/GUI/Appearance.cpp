@@ -138,12 +138,15 @@ void paintDensities (juce::Graphics& g, AppContext& ctx, juce::Rectangle<int> ar
                      std::vector<std::pair<juce::String, juce::Rectangle<int>>>& hit)
 {
     const auto& t = ctx.theme();
-    const auto cur = ctx.settings().get ("layout").getProperty ("density", "comfortable").toString();
-    const juce::String ids[] = { "comfortable", "compact", "integrated" };
-    const juce::String names[] = { "Confortable"_t, "Compact"_t, "Compact intégré"_t };
-    const float barH[] = { 0.24f, 0.16f, 0.13f };
-    const int w = (area.getWidth() - 24) / 3;
-    for (int i = 0; i < 3; ++i)
+    const auto layout = ctx.settings().get ("layout");
+    const auto saved = layout.getProperty ("density", "comfortable").toString();
+    const auto cur = saved == "integrated" ? juce::String ("compact") : saved;                 // old name of Compact + not floating
+    const bool floating = (bool) layout.getProperty ("floating", saved != "integrated");
+    const juce::String ids[] = { "comfortable", "compact" };
+    const juce::String names[] = { "Confortable"_t, "Compact"_t };
+    const float barH[] = { 0.24f, 0.16f };
+    const int w = (area.getWidth() - 12) / 2;
+    for (int i = 0; i < 2; ++i)
     {
         auto tile = area.removeFromLeft (w);
         area.removeFromLeft (12);
@@ -151,10 +154,10 @@ void paintDensities (juce::Graphics& g, AppContext& ctx, juce::Rectangle<int> ar
         auto pv = tile.reduced (12).removeFromTop (tile.getHeight() - 48).toFloat();
         g.setColour (t.bg().brighter (0.06f));
         g.fillRoundedRectangle (pv, 6.0f);
-        auto bar = i == 2 ? pv.withTop (pv.getBottom() - pv.getHeight() * barH[i])
-                          : pv.reduced (6.0f).withTop (pv.getBottom() - 6.0f - pv.getHeight() * barH[i]);
+        auto bar = floating ? pv.reduced (6.0f).withTop (pv.getBottom() - 6.0f - pv.getHeight() * barH[i])
+                            : pv.withTop (pv.getBottom() - pv.getHeight() * barH[i]);
         g.setColour (t.surface().brighter (0.2f));
-        g.fillRoundedRectangle (bar, i == 2 ? 0.0f : 5.0f);
+        g.fillRoundedRectangle (bar, floating ? 5.0f : 0.0f);
         g.setColour (t.accent());
         g.fillRoundedRectangle (bar.withSizeKeepingCentre (bar.getWidth() * 0.35f, 2.5f), 1.2f);
         g.setColour (t.textDim().withAlpha (0.6f));
@@ -186,7 +189,7 @@ void Picker::paint (juce::Graphics& g)
     modeHits.clear(); accentHits.clear(); densityHits.clear();
     if (kind == Kind::Density)
     {
-        paintDensities (g, ctx, r.removeFromTop (juce::jmin (r.getHeight(), 128)).withWidth (juce::jmin (r.getWidth(), 620)), mouse, densityHits);
+        paintDensities (g, ctx, r.removeFromTop (juce::jmin (r.getHeight(), 128)).withWidth (juce::jmin (r.getWidth(), 420)), mouse, densityHits);
         return;
     }
     paintModes (g, ctx, r.removeFromTop (140).withWidth (juce::jmin (r.getWidth(), 620)), mouse, modeHits);

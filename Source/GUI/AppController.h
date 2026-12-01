@@ -151,6 +151,7 @@ public:
     bool setRemoteEnabled (bool on) override;
     void setLanguage (const juce::String& code) override;
     void setLayoutOption (const juce::String& key, const juce::var& value) override;
+    void applyLayoutSettings();     // layout settings -> the layout object read by the main window (public: the tests migrate old values)
     bool isSleepBlocked() override { return sleepBlocker.isActive(); }
     bool isStreamerMode() override { return perf::streamer(); }
     void setStreamerMode (bool on) override;
@@ -199,7 +200,6 @@ private:
     void updateSystemNowPlaying (bool force);
     void loadEngineSettings();
     void rebuildDspChain();
-    void applyLayoutSettings();
     std::vector<TrackInfo> collectionTracks (const juce::String& scope);
     void extendShuffle();
 

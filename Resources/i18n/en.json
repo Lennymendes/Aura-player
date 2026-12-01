@@ -1317,5 +1317,10 @@
  "Morceaux en liste (et albums favoris au-dessus)": "Tracks as a list (favourite albums above)",
  "Grille des albums : albums favoris et albums des morceaux favoris": "Album grid: favourite albums and the albums of favourite tracks",
  "Grille des morceaux, une pochette par morceau": "Track grid, one cover per track",
- "Ouverture du DAC…": "Opening the DAC…"
+ "Ouverture du DAC…": "Opening the DAC…",
+ "Type de lecteur": "Player type",
+ "Lecteur flottant": "Floating player",
+ "Détache la barre de lecture des bords de la fenêtre : marges, coins arrondis, bordure. Désactivé, elle est collée au bord.": "Detaches the playback bar from the window edges: margins, rounded corners, border. Off, it sits flush with the edge.",
+ "type de lecteur : Confortable / Compact + lecteur flottant (ou collé au bord), ancien « Compact intégré » migré": "player type: Comfortable / Compact + floating player (or flush with the edge), old \"Compact, integrated\" migrated",
+ "barre de lecture : Confortable / Compact x flottant / collé, de 1280 à 3200 px : tous les contrôles dans la barre, sans chevauchement ": "playback bar: Comfortable / Compact x floating / flush, 1280 to 3200 px: every control inside the bar, no overlap "
 }

@@ -2,7 +2,7 @@
 // Appearance (« Personnalisez Aura »), shared by the first-run assistant and Réglages › Interface:
 //   theme mode  Sombre / Clair / Système (follows the OS)
 //   accent      a row of colour dots; NX Emerald #00F5A0 is the signature accent of NX Audio
-// plus the listening-bar density tiles (Confortable / Compact / Compact intégré).
+// plus the listening-bar density tiles (Confortable / Compact; floating or flush is a toggle of Réglages).
 #pragma once
 
 #include "Widgets.h"
@@ -21,7 +21,7 @@ void paintModes (juce::Graphics&, AppContext&, juce::Rectangle<int> area, juce::
 /** Paints the accent dots (id = index in accents()). */
 void paintAccents (juce::Graphics&, AppContext&, juce::Rectangle<int> area, juce::Point<int> mouse,
                    std::vector<std::pair<juce::String, juce::Rectangle<int>>>& hit);
-/** Paints the density tiles (id = comfortable / compact / integrated). */
+/** Paints the density tiles (id = comfortable / compact). */
 void paintDensities (juce::Graphics&, AppContext&, juce::Rectangle<int> area, juce::Point<int> mouse,
                      std::vector<std::pair<juce::String, juce::Rectangle<int>>>& hit);
 /** Applies a click: kind = "mode", "accent" or "density". */

@@ -577,6 +577,42 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                  "barre de lecture : 84 px jusqu'à 1600 px, puis 104 px à 2560 px (1280 / 1600 / 1920 / 2560 / 3200 : "_t
                  + juce::String (heights[0]) + " / " + juce::String (heights[1]) + " / " + juce::String (heights[2]) + " / " + juce::String (heights[3]) + " / " + juce::String (heights[4])
                  + "), aucun contrôle ne déborde ni ne se chevauche " + why);
+        // type de lecteur x flottant x largeurs: every control stays inside the bar, no overlap, from 1280 to 3200 px
+        {
+            bool allFit = true;
+            juce::String bad;
+            for (const char* density : { "comfortable", "compact" })
+                for (const bool floating : { true, false })
+                {
+                    app.setLayoutOption ("density", density);
+                    app.setLayoutOption ("floating", floating);
+                    for (const int w : widths)
+                    {
+                        main->setSize (w, 1000);
+                        settle (40);
+                        auto& pl = main->getPlayer();
+                        const auto bar = pl.getLocalBounds();
+                        const juce::String tag = juce::String (density) + (floating ? "+flottant@" : "+collé@") + juce::String (w) + " ";
+                        const bool edge = floating ? pl.getX() > 0 && pl.getRight() < main->getWidth() : pl.getX() == 0 && pl.getRight() == main->getWidth();
+                        // left to right: artwork, title, heart | buttons right to left: studio view, AURA DSP, lyrics, queue, immersive
+                        juce::Array<juce::Rectangle<int>> row { pl.getArtwork().getBounds(), pl.getTextBounds(), pl.favButton.getBounds() };
+                        for (auto* c : std::initializer_list<juce::Component*> { &pl.studioViewButton, &pl.studioButton, &pl.lyricsButton, &pl.queueButton, &pl.immersiveButton })
+                            row.add (c->getBounds());
+                        bool ok = edge && pl.getVolumeBounds().getWidth() >= 60 && pl.getTextBounds().getWidth() >= 100 && pl.getArtwork().getWidth() > 30;
+                        for (int a = 0; a < row.size(); ++a)
+                        {
+                            ok = ok && bar.contains (row[a]);
+                            for (int b = a + 1; b < row.size(); ++b)
+                                if (row[a].getIntersection (row[b]).getWidth() > 0 && ! (a == 1 && b == 2)) ok = false;   // the heart sits at the title's right edge
+                        }
+                        ok = ok && ! pl.getVolumeBounds().intersects (pl.studioViewButton.getBounds()) && ! pl.deviceChip.getBounds().intersects (pl.lyricsButton.getBounds());
+                        if (! ok) { allFit = false; bad << tag; }
+                    }
+                }
+            app.setLayoutOption ("density", "comfortable");
+            app.setLayoutOption ("floating", true);
+            t.check (allFit, "barre de lecture : Confortable / Compact x flottant / collé, de 1280 à 3200 px : tous les contrôles dans la barre, sans chevauchement "_t + bad);
+        }
         main->setSize (2560, 1000);
         settle (150);
         shoot ("03e_barre_2560");
@@ -1572,14 +1608,27 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         const bool signature = app.theme().accent() == juce::Colour (0xff2563eb) && app.settings().get ("accent").toString().isEmpty();
         t.check (light && dark && violet && readable && signature,
                  "apparence : Sombre / Clair, couleur d'accent (assombrie sur thème clair), retour au bleu Aura #2563EB"_t);
-        app.setLayoutOption ("density", "integrated");
+        app.setLayoutOption ("floating", false);
         const bool flush = main->player.getX() == 0 && main->player.getRight() == main->getWidth() && main->player.getBottom() == main->getHeight();
         settle (100);
-        shoot ("49_barre_compacte_integree");
+        shoot ("49_barre_collee_aux_bords");
+        app.setLayoutOption ("floating", true);
         app.setLayoutOption ("density", "compact");
         const bool compactH = main->player.getHeight() == main->playerHeight() && main->playerHeight() < 84 && main->player.getX() > 0;
         app.setLayoutOption ("density", "comfortable");
-        t.check (flush && compactH && main->player.getHeight() == 84, "densité de la barre d'écoute : Confortable, Compact, Compact intégré (bord de fenêtre)"_t);
+        // an old "Compact intégré" preference becomes Compact + not floating, saved in the new form
+        auto old = app.settings().get ("layout");
+        old.getDynamicObject()->setProperty ("density", "integrated");
+        old.getDynamicObject()->removeProperty ("floating");
+        app.settings().set ("layout", old);
+        app.applyLayoutSettings();
+        const auto migrated = app.settings().get ("layout");
+        const bool migratedOk = migrated.getProperty ("density", {}).toString() == "compact" && ! (bool) migrated.getProperty ("floating", true)
+                                && ! (bool) app.layout.getProperty ("playerFloating", true);
+        app.setLayoutOption ("floating", true);
+        app.setLayoutOption ("density", "comfortable");
+        t.check (flush && compactH && migratedOk && main->player.getHeight() == 84 && (bool) app.settings().get ("layout").getProperty ("floating", false),
+                 "type de lecteur : Confortable / Compact + lecteur flottant (ou collé au bord), ancien « Compact intégré » migré"_t);
         // official links: Discord hidden while the invitation is unknown; the shop and Discord can be set in settings.json
         const bool hidden = app.discordUrl().isEmpty();
         app.settings().set ("discordUrl", "https://discord.gg/nxaudio-test");

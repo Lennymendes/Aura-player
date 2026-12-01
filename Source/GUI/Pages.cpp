@@ -2087,9 +2087,14 @@ void SettingsPage::buildInterface()
     }));
 
     section ("Disposition Aura"_t);
-    row ("Densité de la barre d'écoute"_t, nullptr, 24);
+    row ("Type de lecteur"_t, nullptr, 24);
     fullRow (new appearance::Picker (ctx, appearance::Picker::Kind::Density), appearance::Picker::idealHeight (appearance::Picker::Kind::Density));
     const auto layout = ctx.settings().get ("layout");
+    row ("Lecteur flottant"_t, makeToggle ((bool) layout.getProperty ("floating", layout.getProperty ("density", "").toString() != "integrated"), [this] (bool v)
+    {
+        ctx.setLayoutOption ("floating", v);
+        refresh();
+    }), 36, "Détache la barre de lecture des bords de la fenêtre : marges, coins arrondis, bordure. Désactivé, elle est collée au bord."_t);
     const juce::StringArray sidebarModes { "Étendue (icônes et libellés)"_t, "Compacte (icônes)"_t };
     row ("Barre latérale"_t, makeCombo (sidebarModes, layout.getProperty ("sidebar", "wide").toString() == "compact" ? sidebarModes[1] : sidebarModes[0],
                                         [this, sidebarModes] (const juce::String& v) { ctx.setLayoutOption ("sidebar", v == sidebarModes[1] ? "compact" : "wide"); }));
