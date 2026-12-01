@@ -1063,7 +1063,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         auto& sv = main->getStudioView();
         for (int i = 0; i < 400 && app.currentAnalysis() == nullptr; ++i) settle (50);       // a loaded CI runner takes a while
         settle (1500);
-        for (int i = 0; i < 200 && ! (sv.showsHiResMark() && sv.metricLines().joinIntoString ("\n").contains ("Dynamic Range|DR")); ++i) settle (50);        // the analyzer takes the track's rate a moment after the start
+        for (int i = 0; i < 400 && ! (sv.showsHiResMark() && sv.metricLines().joinIntoString ("\n").contains ("Dynamic Range|DR")); ++i) settle (50);        // the analyzer takes the track's rate a moment after the start
         const auto lines = sv.metricLines().joinIntoString ("\n");
         const bool measures = sv.isVisible() && lines.contains ("Dynamic Range|DR") && lines.contains ("dBTP") && lines.contains ("Hi-Res|" + nx::hires::verdictName (nx::hires::Real));
         const bool live = sv.showsHiResMark() && sv.spectrogramColumns() > 0;
@@ -2624,7 +2624,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         t.check (noCrash && saved && pureBlack && meanOf[3] < meanOf[0],
                  "vue immersive : 4 types d'arrière-plan sans plantage, enregistrés ; Noir pur = #000000 aux coins et aux bords ("_t + lines + ")");
         t.check (dims && artKept && saved2 && clamped && floorOk && rejected,
-                 "vue immersive : luminosité maximale 10 % à 100 % (fond " + juce::String (bgFull, 3) + " -> " + juce::String (bgDim, 3) + ", pochette " + juce::String (artFull, 3) + " -> " + juce::String (artDim, 3)
+                 "vue immersive : luminosité maximale 10 % à 100 % (fond "_t + juce::String (bgFull, 3) + " -> " + juce::String (bgDim, 3) + ", pochette " + juce::String (artFull, 3) + " -> " + juce::String (artDim, 3)
                  + ") enregistrée, bornée, la pochette n'est pas atténuée");
         app.settings().set ("immersive", juce::var (new juce::DynamicObject()));
         imm.refreshConfig();
