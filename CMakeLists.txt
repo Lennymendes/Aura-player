@@ -257,6 +257,10 @@ if(MSVC)
     target_compile_options(NXPlayer PRIVATE /W4 /wd4100 /wd4244 /wd4267 /wd4305 /wd4458 /utf-8)
 else()
     target_compile_options(NXPlayer PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wno-multichar)
+    # The PCM -> DSD modulator: no multiply-add fused at the compiler's choice (Apple Silicon would fuse some, picked by
+    # the shape of the code): plain IEEE operations, the same bits on every processor and every compiler version. Its
+    # 7th-order loop at DSD256 amplifies a 1-ulp difference into other bits. MSVC never fuses by default (/fp:precise).
+    set_source_files_properties(Source/DSP/PcmToDsd.cpp Tests/PcmToDsdReference.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
 
 if(WIN32)
