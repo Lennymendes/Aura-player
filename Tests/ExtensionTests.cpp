@@ -2306,12 +2306,12 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 settle (100);
                 sleep.startMinutes (30);
                 main->getPlayer().syncTransportButtons();
-                const bool moonLit = moon.active && moon.getTooltip().contains (nx::tr ("Arrêt dans"));
+                const bool moonLit = moon.active && moon.getTooltip().contains ("Arrêt dans"_t);
                 juce::String diag = "{" + juce::String ((int) sleep.isActive()) + juce::String ((int) moon.active) + " " + moon.getTooltip() + " | ";
                 sw.open ("audio");
                 settle (150);
                 juce::Component* status = nullptr;
-                for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == nx::tr ("État")) status = c;
+                for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == "État"_t) status = c;
                 juce::Label* label = nullptr;
                 juce::TextButton* cancel = nullptr;
                 if (status != nullptr)
@@ -2323,9 +2323,9 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 diag << sw.getPage().getTab() << " " << sw.getPage().content().getNumChildComponents() << " " << (status != nullptr ? "row" : "no-row") << "}";
                 if (status != nullptr) sw.getPage().setScrollY (juce::jmax (0, status->getY() - 120));
                 settle (300);
-                const bool shown = label != nullptr && label->getText().startsWith (nx::tr ("Arrêt dans")) && label->getText().contains (":");
+                const bool shown = label != nullptr && label->getText().startsWith ("Arrêt dans"_t) && label->getText().contains (":");
                 const bool cancelHit = cancel != nullptr && cancel->isShowing() && realClick (*cancel) == cancel;
-                const bool cancelled = ! sleep.isActive() && label != nullptr && label->getText() == nx::tr ("Désactivée");
+                const bool cancelled = ! sleep.isActive() && label != nullptr && label->getText() == "Désactivée"_t;
                 main->getPlayer().syncTransportButtons();
                 // "Choisir l'heure": an hour already gone today means tomorrow
                 app.chooseSleepTime();
