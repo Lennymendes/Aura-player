@@ -2143,6 +2143,11 @@ void SettingsPage::buildInterface()
     row ("Barre de lecture"_t, makeCombo (playerModes, layout.getProperty ("player", "bottom").toString() == "top" ? playerModes[1] : playerModes[0],
                                           [this, playerModes] (const juce::String& v) { ctx.setLayoutOption ("player", v == playerModes[1] ? "top" : "bottom"); }));
 
+    row ("Confirmer à la fermeture si la musique est en cours de lecture"_t, makeToggle ((bool) ctx.settings().get ("confirmQuit", false), [this] (bool v)
+    {
+        ctx.settings().set ("confirmQuit", v);
+    }), 36, "Bouton fermer, Cmd + Q ou Alt + F4 pendant la lecture : Aura demande « Annuler / Quitter ». En pause ou à l'arrêt, il se ferme tout de suite."_t);
+
     section ("Vue immersive"_t);
     const auto imm = ctx.settings().get ("immersive");
     const juce::StringArray layouts { "Partagée : pochette + paroles"_t, "Centrée : grande pochette"_t, "Minimale"_t };

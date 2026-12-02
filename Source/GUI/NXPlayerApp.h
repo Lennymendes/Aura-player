@@ -22,7 +22,8 @@ public:
 
     void initialise (const juce::String& commandLine) override;
     void shutdown() override;
-    void systemRequestedQuit() override { quit(); }
+    /** Close button, Cmd+Q, Alt+F4: may ask first (Réglages › Interface › Confirmer à la fermeture). */
+    void systemRequestedQuit() override;
     void anotherInstanceStarted (const juce::String& commandLine) override;
 
     static AppController* getController();

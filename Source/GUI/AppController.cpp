@@ -698,7 +698,7 @@ void AppController::restartApplication()
     const juce::StringArray cmd { "/bin/sh", "-c", "sleep 1; exec \"$0\"", exe };
    #endif
     static juce::ChildProcess helper;
-    if (helper.start (cmd)) juce::JUCEApplication::getInstance()->systemRequestedQuit();
+    if (helper.start (cmd)) juce::JUCEApplication::quit();      // restart after an update: never asks
     else showMessage ("Redémarrage automatique impossible : relancez Aura manuellement."_t);
 }
 
@@ -1342,6 +1342,25 @@ void AppController::showSleepTimerMenu (juce::Component* anchor)
     m.addItem ("Fin de l'album"_t, track, sleep->getMode() == SleepTimer::Mode::EndOfAlbum, [this] { sleep->startEndOfAlbum(); });
     m.addItem ("Choisir l'heure…"_t, [this] { chooseSleepTime(); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (anchor));
+}
+
+void AppController::requestQuit()
+{
+    auto quitNow = [this] { if (quitHook) quitHook(); else juce::JUCEApplication::quit(); };
+    if (quitDialog) return;                                    // a second Cmd+Q while the dialog is up
+    const auto st = eng->getState();
+    const bool playing = st == PlaybackEngine::State::Playing || st == PlaybackEngine::State::Buffering;
+    if (! playing || ! (bool) appSettings.get ("confirmQuit", false)) { quitNow(); return; }
+    quitDialog = true;
+    auto* w = new juce::AlertWindow ("Quitter Aura ?"_t, "La musique est en cours de lecture."_t, juce::MessageBoxIconType::QuestionIcon);
+    w->addButton ("Annuler"_t, 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->addButton ("Quitter"_t, 1, juce::KeyPress (juce::KeyPress::returnKey));
+    // Annuler: nothing is touched (playback, DAC); Quitter: the usual shutdown
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, quitNow] (int result)
+    {
+        quitDialog = false;
+        if (result == 1) quitNow();
+    }), true);
 }
 
 void AppController::chooseSleepTime()

@@ -2352,6 +2352,72 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                              + (label != nullptr ? label->getText() : juce::String ("-")) + " " + diag);
             }
 
+            // 6. confirmation at quit: only with the option on and music playing; Annuler leaves playback and the DAC alone
+            {
+                int quits = 0;
+                app.quitHook = [&] { ++quits; };
+                // a real click in a window of its own (the dialog is a desktop window)
+                auto clickIn = [&] (juce::Component& target)
+                {
+                    auto* top = target.getTopLevelComponent();
+                    auto* tp = top != nullptr ? top->getPeer() : nullptr;
+                    if (tp == nullptr) return false;
+                    const auto p = top->getLocalPoint (&target, target.getLocalBounds().getCentre()).toFloat();
+                    const auto now = juce::Time::currentTimeMillis();
+                    const auto mouse = juce::MouseInputSource::InputSourceType::mouse;
+                    tp->handleMouseEvent (mouse, p, juce::ModifierKeys(), 0.0f, 0.0f, now);
+                    tp->handleMouseEvent (mouse, p, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0.0f, now + 10);
+                    tp->handleMouseEvent (mouse, p, juce::ModifierKeys(), 0.0f, 0.0f, now + 40);
+                    settle (150);
+                    return true;
+                };
+                auto dialogButton = [&] (const juce::String& text) -> juce::TextButton*
+                {
+                    if (auto* alert = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent()))
+                        for (auto* c : alert->getChildren())
+                            if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == text) return b;
+                    return nullptr;
+                };
+                const bool offByDefault = ! (bool) app.settings().get ("confirmQuit", false);
+                app.engine().play();
+                settle (300);
+                const bool playing = app.engine().getState() == nx::PlaybackEngine::State::Playing;
+                app.requestQuit();                                     // option off: at once
+                const bool offQuits = quits == 1 && ! app.isQuitDialogOpen();
+                app.settings().set ("confirmQuit", true);
+                app.engine().pause();
+                settle (100);
+                app.requestQuit();                                     // paused: at once
+                const bool pausedQuits = quits == 2 && ! app.isQuitDialogOpen();
+                app.engine().play();
+                settle (300);
+                const int opensBefore = virtualDac->opens;
+                const double posBefore = app.engine().getPositionSeconds();
+                app.requestQuit();          // what systemRequestedQuit (close button / Cmd+Q / Alt+F4) calls; the test app has no controller there
+                settle (100);
+                const int modals = juce::ModalComponentManager::getInstance()->getNumModalComponents();
+                app.requestQuit();                                     // a second Cmd+Q: still one dialog
+                settle (100);
+                const bool oneDialog = app.isQuitDialogOpen() && quits == 2 && juce::ModalComponentManager::getInstance()->getNumModalComponents() == modals;
+                auto* cancelB = dialogButton ("Annuler"_t);
+                const bool cancelClicked = cancelB != nullptr && clickIn (*cancelB);
+                settle (300);
+                const bool kept = quits == 2 && ! app.isQuitDialogOpen() && app.engine().getState() == nx::PlaybackEngine::State::Playing
+                                  && virtualDac->opens == opensBefore && virtualDac->isRunning() && app.engine().getPositionSeconds() > posBefore;
+                app.requestQuit();
+                settle (100);
+                auto* quitB = dialogButton ("Quitter"_t);
+                const bool quitClicked = quitB != nullptr && clickIn (*quitB);
+                const bool quitOnce = quits == 3 && ! app.isQuitDialogOpen();
+                app.quitHook = nullptr;
+                app.settings().set ("confirmQuit", false);
+                t.check (offByDefault && playing && offQuits && pausedQuits && oneDialog && cancelClicked && kept && quitClicked && quitOnce,
+                         "confirmation à la fermeture : désactivée par défaut, sans boîte en pause / option coupée ; Annuler (vrai clic) : lecture continue, DAC non touché ; Quitter (vrai clic) : une fermeture ["_t
+                             + juce::String ((int) offByDefault) + juce::String ((int) playing) + juce::String ((int) offQuits) + juce::String ((int) pausedQuits)
+                             + juce::String ((int) oneDialog) + juce::String ((int) cancelClicked) + juce::String ((int) kept) + juce::String ((int) quitClicked)
+                             + juce::String ((int) quitOnce) + "] quits " + juce::String (quits));
+            }
+
             if (! wasOnDesktop) main->removeFromDesktop();
             main->setBounds (oldBounds);
             app.navigate ({ nx::PageId::Settings, "interface" });

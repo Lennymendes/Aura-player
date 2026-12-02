@@ -1353,5 +1353,10 @@
  "Arrêt à la fin du morceau": "Stops at the end of the track",
  "Arrêt à la fin de l'album": "Stops at the end of the album",
  "Arrêt dans ": "Stops in ",
- "à ": "at "
+ "à ": "at ",
+ "Quitter Aura ?": "Quit Aura?",
+ "La musique est en cours de lecture.": "Music is playing.",
+ "Quitter": "Quit",
+ "Confirmer à la fermeture si la musique est en cours de lecture": "Confirm before quitting while music is playing",
+ "Bouton fermer, Cmd + Q ou Alt + F4 pendant la lecture : Aura demande « Annuler / Quitter ». En pause ou à l'arrêt, il se ferme tout de suite.": "Close button, Cmd + Q or Alt + F4 during playback: Aura asks \"Cancel / Quit\". Paused or stopped, it closes at once."
 }

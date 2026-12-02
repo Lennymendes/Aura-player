@@ -144,6 +144,12 @@ public:
     SleepTimer& sleepTimer() override { return *sleep; }
     void showSleepTimerMenu (juce::Component* anchor) override;
     void chooseSleepTime() override;
+    /** Close button / Cmd+Q / Alt+F4: with "confirmQuit" on and music playing, an Annuler / Quitter dialog (one at a
+        time); otherwise quits at once. Quitter runs the usual shutdown (windows hidden, then the DAC released). */
+    void requestQuit();
+    bool isQuitDialogOpen() const noexcept { return quitDialog; }
+    /** Tests: replaces JUCEApplication::quit(). */
+    std::function<void()> quitHook;
     void showTagDoctor() override;
     void showLyricsEditor (bool sync) override;
     void reloadLyrics() override { if (const auto* t = currentTrack()) loadLyrics (*t); }
@@ -214,6 +220,7 @@ private:
     std::unique_ptr<UnifiedMediaProvider> unified;
     std::unique_ptr<PlaybackEngine> eng;
     std::unique_ptr<SleepTimer> sleep;
+    bool quitDialog = false;
     std::unique_ptr<AudioAnalyzer> audioAnalyzer;
     std::unique_ptr<ArtworkCache> artworkCache;
     std::unique_ptr<DownloadManager> downloadManager;

@@ -61,6 +61,12 @@ void NXPlayerApplication::initialise (const juce::String& commandLine)
     if (! files.isEmpty()) controller->openFiles (files);
 }
 
+void NXPlayerApplication::systemRequestedQuit()
+{
+    if (controller != nullptr) controller->requestQuit();
+    else quit();
+}
+
 void NXPlayerApplication::shutdown()
 {
     splash.reset();
