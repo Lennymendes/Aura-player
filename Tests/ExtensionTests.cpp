@@ -2404,6 +2404,8 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 settle (300);
                 const bool kept = quits == 2 && ! app.isQuitDialogOpen() && app.engine().getState() == nx::PlaybackEngine::State::Playing
                                   && virtualDac->opens == opensBefore && virtualDac->isRunning() && app.engine().getPositionSeconds() > posBefore;
+                if (app.engine().getState() != nx::PlaybackEngine::State::Playing) { app.engine().play(); settle (300); }   // the short test track may have ended
+                const int stateBeforeQuit = (int) app.engine().getState();
                 app.requestQuit();
                 settle (100);
                 auto* quitB = dialogButton ("Quitter"_t);
@@ -2415,7 +2417,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          "confirmation à la fermeture : désactivée par défaut, sans boîte en pause / option coupée ; Annuler (vrai clic) : lecture continue, DAC non touché ; Quitter (vrai clic) : une fermeture ["_t
                              + juce::String ((int) offByDefault) + juce::String ((int) playing) + juce::String ((int) offQuits) + juce::String ((int) pausedQuits)
                              + juce::String ((int) oneDialog) + juce::String ((int) cancelClicked) + juce::String ((int) kept) + juce::String ((int) quitClicked)
-                             + juce::String ((int) quitOnce) + "] quits " + juce::String (quits));
+                             + juce::String ((int) quitOnce) + "] quits " + juce::String (quits) + ", état " + juce::String (stateBeforeQuit));
             }
 
             if (! wasOnDesktop) main->removeFromDesktop();
