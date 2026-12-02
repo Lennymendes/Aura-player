@@ -2391,6 +2391,8 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 const bool pausedQuits = quits == 2 && ! app.isQuitDialogOpen();
                 app.engine().play();
                 settle (300);
+                app.engine().seek (0.0);                               // the whole track ahead: it cannot end during the scenario
+                settle (200);
                 const int opensBefore = virtualDac->opens;
                 const double posBefore = app.engine().getPositionSeconds();
                 app.requestQuit();          // what systemRequestedQuit (close button / Cmd+Q / Alt+F4) calls; the test app has no controller there
@@ -2404,6 +2406,11 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 settle (300);
                 const bool kept = quits == 2 && ! app.isQuitDialogOpen() && app.engine().getState() == nx::PlaybackEngine::State::Playing
                                   && virtualDac->opens == opensBefore && virtualDac->isRunning() && app.engine().getPositionSeconds() > posBefore;
+                juce::String kdiag;
+                kdiag << " kept: q" << quits << (app.isQuitDialogOpen() ? " ouverte" : "") << " état " << (int) app.engine().getState()
+                      << " ouvertures " << opensBefore << "->" << virtualDac->opens << (virtualDac->isRunning() ? " DAC actif" : " DAC arrêté")
+                      << " position " << juce::String (posBefore, 2) << "->" << juce::String (app.engine().getPositionSeconds(), 2)
+                      << " / " << juce::String (app.engine().getDurationSeconds(), 2);
                 if (app.engine().getState() != nx::PlaybackEngine::State::Playing) { app.engine().play(); settle (300); }   // the short test track may have ended
                 const int stateBeforeQuit = (int) app.engine().getState();
                 app.requestQuit();
@@ -2423,7 +2430,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          "confirmation à la fermeture : désactivée par défaut, sans boîte en pause / option coupée ; Annuler (vrai clic) : lecture continue, DAC non touché ; Quitter (vrai clic) : une fermeture ["_t
                              + juce::String ((int) offByDefault) + juce::String ((int) playing) + juce::String ((int) offQuits) + juce::String ((int) pausedQuits)
                              + juce::String ((int) oneDialog) + juce::String ((int) cancelClicked) + juce::String ((int) kept) + juce::String ((int) quitClicked)
-                             + juce::String ((int) quitOnce) + "] quits " + juce::String (quits) + ", état " + juce::String (stateBeforeQuit) + qdiag);
+                             + juce::String ((int) quitOnce) + "] quits " + juce::String (quits) + ", état " + juce::String (stateBeforeQuit) + qdiag + kdiag);
             }
 
             if (! wasOnDesktop) main->removeFromDesktop();
