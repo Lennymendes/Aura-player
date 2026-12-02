@@ -23,7 +23,7 @@ NX_TEST_SECTION (131, "Intégrations : Discord Rich Presence (IPC local, activit
         ck (presenceFormat (flac) == "FLAC 24/192" && presenceFormat (dsd) == "DSD256" && presenceFormat (mp3) == "MP3",
             "Discord : variable {format} (FLAC 24/192, DSD256, MP3)"_t, presenceFormat (flac) + " | " + presenceFormat (dsd) + " | " + presenceFormat (mp3));
         PresenceInfo i; i.title = "T"; i.artist = "A"; i.album = "Al"; i.format = "DSD256"; i.dac = "KA17";
-        ck (expandPresenceTemplate ("{title} · {artist}  ({format} sur {dac})", i) == juce::String::fromUTF8 ("T · A (DSD256 sur KA17)")
+        ck (expandPresenceTemplate (juce::String::fromUTF8 ("{title} · {artist}  ({format} sur {dac})"), i) == juce::String::fromUTF8 ("T · A (DSD256 sur KA17)")
                 && expandPresenceTemplate (juce::String::repeatedString ("x", 300), i).length() == 128,
             "Discord : variables des modèles remplacées, 128 caractères au plus"_t);
         DiscordConfig c; c.timestamps = "elapsed";
@@ -76,7 +76,7 @@ NX_TEST_SECTION (131, "Intégrations : Discord Rich Presence (IPC local, activit
     // pause
     info.playing = false; in.update (cfg, info);
     ckc (waitFor ([&] { return ! activities().empty(); }, 1000), "pause : activité renvoyée");
-    if (! activities().empty()) { auto a = activities().back()["args"]["activity"]; ckc (! a.hasProperty ("timestamps") && a["assets"]["small_image"].toString() == "pause : activité renvoyée", "pause : horodatage retiré, icône pause", juce::JSON::toString (a, true)); }
+    if (! activities().empty()) { auto a = activities().back()["args"]["activity"]; ckc (! a.hasProperty ("timestamps") && a["assets"]["small_image"].toString() == "pause", "pause : horodatage retiré, icône pause", juce::JSON::toString (a, true)); }
     // stop
     server.clearFrames(); info.hasTrack = false; in.update (cfg, info);
     ckc (waitFor ([&] { return ! activities().empty(); }, 1000), "arrêt : activité renvoyée");
