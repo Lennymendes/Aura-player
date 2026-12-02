@@ -277,6 +277,7 @@ juce::String PlaybackEngine::getLastError() const
 void PlaybackEngine::setQueue (std::vector<PlayableItem> items, int startIndex, bool startPlaying)
 {
     queue = std::move (items);
+    stopAfterIndex = -1;
     for (auto& l : liveTp) l.index = -1;     // a measurement of the old queue never lands on the new one
     for (auto& l : liveComfort) l.index = -1;
     const int first = queue.empty() ? 0 : juce::jlimit (0, (int) queue.size() - 1, startIndex);
@@ -306,6 +307,7 @@ void PlaybackEngine::appendToQueue (std::vector<PlayableItem> items)
 void PlaybackEngine::playIndex (int index, double startSeconds)
 {
     if (index < 0 || index >= (int) queue.size()) return;
+    stopAfterIndex = -1;
     state = State::Playing;
     requestFlushStart (index, startSeconds);
     if (onStateChanged) onStateChanged();
@@ -331,6 +333,7 @@ void PlaybackEngine::togglePlayPause()
 void PlaybackEngine::stop()
 {
     state = State::Stopped;
+    stopAfterIndex = -1;
     // let the audio thread fade the music out (10 ms) before the ring is dropped and the device closed
     if (deviceRunning && backend->isRealtime())
         for (const auto t0 = juce::Time::getMillisecondCounter(); ! xfSilent.load() && juce::Time::getMillisecondCounter() - t0 < 40;)
@@ -367,6 +370,7 @@ int PlaybackEngine::nextLocked (int index, bool userAction)
 {
     const int n = (int) decoderQueue.size();
     if (n == 0) return -1;
+    if (! userAction && index == stopAfterIndex.load()) return -1;     // sleep timer: the queue ends after this track
     if (repeatMode == Repeat::One && ! userAction) return index;
     if (! shuffleOn) return index + 1 < n ? index + 1 : (repeatMode != Repeat::Off ? 0 : -1);
     const auto it = std::find (playOrder.begin(), playOrder.end(), index);
@@ -1450,7 +1454,7 @@ void PlaybackEngine::renderInt (int32_t* const* out, int numCh, int numFrames) n
         else
         {
             const auto* src = reinterpret_cast<const int32_t*> (rtBytes.data());
-            const double targetGain = (isFixedVolume() ? 1.0 : volume.load())
+            const double targetGain = (isFixedVolume() ? 1.0 : volume.load() * sleepFade.load (std::memory_order_relaxed))
                                       * (currentEvent.truePeakInAudio ? tpGainFor (currentEvent.itemIndex, currentEvent.truePeakDb) : 1.0);
             if (activeChain != nullptr) activeChain->setTrackComfort (comfortFor (currentEvent.itemIndex, currentEvent.pcmSource, currentEvent.comfortDb));
             const bool dspOn = activeChain != nullptr && activeChain->isActive();

@@ -1729,6 +1729,37 @@ namespace
         b->onClick = std::move (fn);
         return b;
     }
+
+    // Réglages › Audio › Minuterie de veille: time left / target, and the cancel button (refreshed every second)
+    struct SleepStatus : juce::Component, private juce::Timer
+    {
+        explicit SleepStatus (AppContext& c) : ctx (c)
+        {
+            setTitle ("État"_t);
+            cancel.onClick = [this] { ctx.sleepTimer().cancel(); timerCallback(); };
+            addAndMakeVisible (label);
+            addAndMakeVisible (cancel);
+            startTimer (250);
+            timerCallback();
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            cancel.setBounds (r.removeFromRight (110).reduced (0, 2));
+            label.setBounds (r.withTrimmedRight (8));
+        }
+        void timerCallback() override
+        {
+            const auto& s = ctx.sleepTimer();
+            const auto text = s.isActive() ? s.statusText() : juce::String ("Désactivée"_t);
+            if (label.getText() != text) label.setText (text, juce::dontSendNotification);
+            label.setColour (juce::Label::textColourId, s.isActive() ? ctx.theme().accent() : ctx.theme().textDim());
+            cancel.setEnabled (s.isActive());
+        }
+        AppContext& ctx;
+        juce::Label label;
+        juce::TextButton cancel { "Annuler"_t };
+    };
 }
 
 void SettingsPage::refresh()
@@ -1824,6 +1855,16 @@ void SettingsPage::buildAudio()
                         "à 100 % (bit-perfect) : réglez le niveau avec un contrôle analogique externe."_t);
             }
         }
+    }
+
+    section ("Minuterie de veille"_t);
+    {
+        auto* b = makeButton ("Régler…"_t, nullptr);
+        b->onClick = [this, b] { ctx.showSleepTimerMenu (b); };
+        row ("Arrêter la lecture après"_t, b, 36,
+             "15 / 30 / 45 min, 1 h, une heure précise, la fin du morceau ou de l'album. En PCM avec le volume d'Aura : fondu de 5 s. "
+             "En DSD / DoP ou en volume fixe (bit-perfect) : arrêt net, sans traitement du signal. Le volume n'est jamais modifié."_t);
+        row ("État"_t, new SleepStatus (ctx), 36);
     }
 
     section ("DSD");

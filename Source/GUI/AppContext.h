@@ -5,6 +5,7 @@
 #include "../Core/Perf.h"
 #include "../Library/Library.h"
 #include "../Engine/PlaybackEngine.h"
+#include "SleepTimer.h"
 #include "../Ext/ThemeEngine.h"
 #include "../DSP/HeadphoneEq.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -158,6 +159,12 @@ public:
     virtual void showDetails (const std::vector<TrackInfo>& tracks, const juce::String& albumTitle = {}) = 0;
     /** Studio View (DR, True Peak, Faux Hi-Res, live spectrum) and Tag & Cover Doctor (Extensions). */
     virtual void showStudioView() = 0;
+    /** Sleep timer (Réglages › Audio, moon of the player bar). */
+    virtual SleepTimer& sleepTimer() = 0;
+    /** The sleep timer menu: 15 / 30 / 45 min, 1 h, end of track / album, a clock time, cancel. */
+    virtual void showSleepTimerMenu (juce::Component* anchor) = 0;
+    /** The "Choisir l'heure" dialog (hours / minutes). */
+    virtual void chooseSleepTime() = 0;
     virtual void showTagDoctor() = 0;
     /** Paroles › Modifier (sync false) / Synchronisation (true): the editor of the current track's .lrc. */
     virtual void showLyricsEditor (bool sync) = 0;

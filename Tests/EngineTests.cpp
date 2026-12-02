@@ -21,6 +21,7 @@
 #include <complex>
 #include "../Source/Engine/PlaybackEngine.h"
 #include "../Source/Output/CaptureBackend.h"
+#include "../Source/GUI/SleepTimer.h"
 #include "../Source/Core/AudioLog.h"
 #include "../Source/Audio/SacdIso.h"
 #include "SacdFixture.h"
@@ -3150,5 +3151,217 @@ NX_TEST_SECTION (126, "Studio View & Tag & Cover Doctor : faux Hi-Res, spectre e
         t.check (url.startsWith ("https://itunes.apple.com/search?") && url.contains ("entity=album") && url.contains ("Daft")
                      && art == "https://is1-ssl.mzstatic.com/image/thumb/x/1200x1200bb.jpg" && nx::doctor::itunesArtworkFromJson ("{\"results\":[]}").isEmpty(),
                  "pochette en ligne (option) : requête iTunes Search, illustration 1200 × 1200 px extraite de la réponse"_t);
+    }
+}
+
+//==============================================================================
+NX_TEST_SECTION (130, "Minuterie de veille : fondu PCM (volume intact), arrêt DSD sans traitement, fin du morceau / de l'album")
+{
+    const int rate = 44100;
+    auto wav = [&] (const juce::String& name, double seconds, uint32_t seed)
+    {
+        auto f = t.tempDir.getChildFile ("sleep_" + name + ".wav");
+        const auto pcm = randomPcm ((int) (seconds * rate), 2, 16, seed);
+        writeWav (f, &pcm, nullptr, 2, rate, 16, 16, false);
+        return f;
+    };
+    // one block of 1024 frames through the fake DAC (the decoder given time to keep up)
+    auto pumpBlock = [] (EngineRig& rig)
+    {
+        rig.engine->serviceMessageThread();
+        for (int w = 0; w < 200 && ! rig.cap->isRunning(); ++w) { juce::Thread::sleep (1); rig.engine->serviceMessageThread(); }
+        if (! rig.cap->isRunning()) return false;
+        for (int w = 0; w < 4000 && rig.engine->isDecoderBusy() && rig.engine->getBufferedBytes() < (1u << 19); ++w) juce::Thread::sleep (1);
+        rig.cap->pump (1024);
+        return true;
+    };
+    auto lastRms = [] (const std::vector<int32_t>& v, int frames)
+    {
+        double s = 0;
+        const size_t n = juce::jmin (v.size() / 2, (size_t) frames);
+        for (size_t i = v.size() / 2 - n; i < v.size() / 2; ++i) { const double x = v[i * 2] / 2147483648.0; s += x * x; }
+        return n == 0 ? 0.0 : std::sqrt (s / (double) n);
+    };
+    juce::int64 clock = 0;
+    const auto long30 = wav ("long", 30.0, 11);
+
+    // 1. PCM + software volume: 5 s fade, stop, the user volume untouched, the next start at full level
+    {
+        EngineRig rig;
+        rig.cap->renderFlag = &nxtest_countAllocations;
+        nxtest_allocationCount = 0;
+        rig.engine->setFixedVolume (false);
+        rig.engine->setVolume (0.8);
+        nx::SleepTimer sleep (*rig.engine);
+        sleep.now = [&] { return clock; };
+        int fired = 0;
+        sleep.onFired = [&] { ++fired; };
+        rig.engine->setQueue ({ EngineRig::item (long30) }, 0, true);
+        clock = 0;
+        sleep.startMinutes (1);
+        for (int i = 0; i < 20; ++i) pumpBlock (rig);
+        const double before = lastRms (rig.cap->capturedInt, 4096);
+        bool decreasing = true, faded = false;
+        double prev = before * 1.05, minFade = 1.0;
+        for (clock = 55000; clock <= 59900; clock += 100)
+        {
+            sleep.tick();
+            for (int b = 0; b < 4; ++b) pumpBlock (rig);
+            const double r = lastRms (rig.cap->capturedInt, 1024);
+            decreasing = decreasing && r <= prev * 1.08;   // noise: one block may sit a little above the last
+            prev = r;
+            faded = faded || sleep.isFading();
+            minFade = juce::jmin (minFade, rig.engine->getSleepFade());
+        }
+        const double end = lastRms (rig.cap->capturedInt, 1024);
+        clock = 60000;
+        sleep.tick();
+        rig.engine->serviceMessageThread();
+        const bool stopped = rig.engine->getState() == nx::PlaybackEngine::State::Stopped && ! sleep.isActive() && fired == 1;
+        const bool volumeKept = std::abs (rig.engine->getVolume() - 0.8) < 1e-9 && rig.engine->getSleepFade() == 1.0;
+        rig.engine->play();
+        for (int i = 0; i < 12; ++i) pumpBlock (rig);
+        const double restart = lastRms (rig.cap->capturedInt, 4096);
+        const auto allocs = nxtest_allocationCount.load();
+        t.check (faded && decreasing && minFade < 0.01 && end < before * 0.1 && stopped && volumeKept && restart > before * 0.9 && allocs == 0,
+                 "minuterie, PCM + volume logiciel : fondu de 5 s (niveau "_t + juce::String (before, 3) + " -> " + juce::String (end, 4)
+                     + "), arrêt, volume utilisateur inchangé (80 %), relance au niveau plein (" + juce::String (restart, 3) + ")");
+
+        // 2. a user Stop during the fade, then a cancel during the fade: the level comes back at once
+        clock = 0;
+        sleep.startMinutes (1);
+        clock = 57500;
+        sleep.tick();
+        const bool fadingNow = sleep.isFading() && rig.engine->getSleepFade() < 0.5;
+        rig.engine->stop();
+        sleep.tick();
+        const bool stopCancels = ! sleep.isActive() && rig.engine->getSleepFade() == 1.0;
+        rig.engine->play();
+        for (int i = 0; i < 8; ++i) pumpBlock (rig);
+        clock = 0;
+        sleep.startMinutes (1);
+        clock = 58500;
+        sleep.tick();
+        for (int i = 0; i < 6; ++i) pumpBlock (rig);
+        const double dipped = lastRms (rig.cap->capturedInt, 1024);
+        sleep.cancel();
+        for (int i = 0; i < 6; ++i) pumpBlock (rig);
+        const double back = lastRms (rig.cap->capturedInt, 2048);
+        t.check (fadingNow && stopCancels && dipped < before * 0.3 && back > before * 0.9 && ! sleep.isActive() && rig.engine->getState() == nx::PlaybackEngine::State::Playing,
+                 "minuterie : Stop pendant le fondu = fondu annulé ; annulation pendant le fondu = niveau normal rétabli ("_t
+                     + juce::String (dipped, 3) + " -> " + juce::String (back, 3) + "), la lecture continue");
+        rig.engine->stop();
+    }
+
+    // 3. fixed volume (bit-perfect): no fade at all, the samples stay identical up to the stop
+    {
+        EngineRig rig;
+        rig.engine->setFixedVolume (true);
+        nx::SleepTimer sleep (*rig.engine);
+        sleep.now = [&] { return clock; };
+        rig.engine->setQueue ({ EngineRig::item (long30) }, 0, true);
+        clock = 0;
+        sleep.startMinutes (1);
+        clock = 57000;
+        sleep.tick();
+        for (int i = 0; i < 30; ++i) { pumpBlock (rig); sleep.tick(); }
+        const bool noFade = ! sleep.isFading() && rig.engine->getSleepFade() == 1.0;
+        const auto src = randomPcm (30 * rate, 2, 16, 11);
+        const auto& got = rig.cap->capturedInt;
+        const bool identical = got.size() > 1000 && got.size() <= src.size() && std::equal (got.begin(), got.end(), src.begin());
+        clock = 60000;
+        sleep.tick();
+        rig.engine->serviceMessageThread();
+        t.check (noFade && identical && rig.engine->getState() == nx::PlaybackEngine::State::Stopped,
+                 "minuterie, volume fixe : aucun fondu, échantillons identiques jusqu'à l'arrêt ("_t + juce::String ((int) got.size() / 2) + " trames)");
+    }
+
+    // 4. DSD native: no gain on the stream (bytes identical), a plain stop, the DAC released
+    {
+        auto f = t.tempDir.getChildFile ("sleep_dsd.dsf");
+        const auto dsd = dsdSine (2822400.0, 3.0, 2, 1000.0, 0.5);
+        writeDsf (f, dsd, 2, 2822400.0, true);
+        EngineRig rig ([] (nx::CaptureBackend& c) { c.capabilities.nativeDsdRates = { 2822400.0 }; });
+        rig.engine->setFixedVolume (false);
+        rig.engine->setVolume (0.5);
+        nx::SleepTimer sleep (*rig.engine);
+        sleep.now = [&] { return clock; };
+        rig.engine->setQueue ({ EngineRig::item (f) }, 0, true);
+        clock = 0;
+        sleep.startMinutes (1);
+        clock = 57000;
+        for (int i = 0; i < 60; ++i) { pumpBlock (rig); sleep.tick(); }
+        const bool noFade = ! sleep.isFading() && rig.engine->getSleepFade() == 1.0;
+        const auto got = rig.cap->capturedDsd;
+        const bool identical = got.size() > 10000 && got.size() <= dsd.size() && std::equal (got.begin(), got.end(), dsd.begin());
+        clock = 60000;
+        sleep.tick();
+        for (int i = 0; i < 200 && rig.cap->isRunning(); ++i) { rig.engine->serviceMessageThread(); juce::Thread::sleep (1); }
+        t.check (rig.cap->config.wire == nx::WireFormat::NativeDsd && noFade && identical && rig.engine->getState() == nx::PlaybackEngine::State::Stopped
+                     && ! rig.cap->isRunning() && ! sleep.isActive(),
+                 "minuterie, DSD natif : aucun gain sur le flux ("_t + juce::String ((int) got.size()) + " octets identiques), arrêt net, DAC libéré");
+    }
+
+    // 5. end of track / end of album: the queue ends exactly there (repeat on), a manual change cancels it
+    {
+        const auto shortB = wav ("b", 1.0, 12), shortC = wav ("c", 1.0, 13);
+        const int framesA = 30 * rate, framesB = rate;
+        const juce::String albums[] = { "X", "X", "Y" };
+        auto run = [&] (bool album)
+        {
+            EngineRig rig;
+            nx::SleepTimer sleep (*rig.engine);
+            sleep.albumOf = [&] (int i) { return i >= 0 && i < 3 ? albums[i] : juce::String(); };
+            rig.engine->setRepeat (nx::PlaybackEngine::Repeat::All);
+            // track A is longer than the 8 MB ring: the decoder cannot reach its end before the timer is set
+            rig.engine->setQueue ({ EngineRig::item (long30), EngineRig::item (shortB), EngineRig::item (shortC) }, 0, true);
+            if (album) sleep.startEndOfAlbum(); else sleep.startEndOfTrack();
+            const int target = rig.engine->getStopAfterIndex();
+            rig.runToEnd (1024, 120.0, [&] (int) { sleep.tick(); });
+            sleep.tick();
+            // the expected tracks bit for bit, then only silence: nothing of the next track
+            auto expected = randomPcm (framesA, 2, 16, 11);
+            if (album) { const auto b = randomPcm (framesB, 2, 16, 12); expected.insert (expected.end(), b.begin(), b.end()); }
+            const auto& got = rig.cap->capturedInt;
+            bool exact = got.size() >= expected.size() && std::equal (expected.begin(), expected.end(), got.begin());
+            for (size_t i = expected.size(); exact && i < got.size(); ++i) exact = got[i] == 0;
+            return std::make_tuple (exact ? (int) expected.size() / 2 : -1, target, sleep.isActive());
+        };
+        const auto [fTrack, tTrack, activeTrack] = run (false);
+        const auto [fAlbum, tAlbum, activeAlbum] = run (true);
+        t.check (fTrack == framesA && tTrack == 0 && ! activeTrack && fAlbum == framesA + framesB && tAlbum == 1 && ! activeAlbum,
+                 "minuterie, fin du morceau / de l'album : arrêt exact ("_t + juce::String (fTrack) + " / " + juce::String (fAlbum)
+                     + " trames), même en répétition, rien de la piste suivante");
+
+        // another track started by hand, or a new queue: the old target is dropped
+        EngineRig rig;
+        nx::SleepTimer sleep (*rig.engine);
+        rig.engine->setQueue ({ EngineRig::item (long30), EngineRig::item (shortB), EngineRig::item (shortC) }, 0, true);
+        sleep.startEndOfTrack();
+        const bool armed = sleep.isActive() && rig.engine->getStopAfterIndex() == 0;
+        rig.engine->playIndex (2);
+        sleep.tick();
+        const bool byPlay = ! sleep.isActive() && rig.engine->getStopAfterIndex() == -1;
+        sleep.startEndOfTrack();
+        rig.engine->setQueue ({ EngineRig::item (shortB) }, 0, true);
+        sleep.tick();
+        const bool byQueue = ! sleep.isActive() && rig.engine->getStopAfterIndex() == -1;
+        rig.engine->stop();
+        t.check (armed && byPlay && byQueue, "minuterie, fin du morceau : un autre morceau lancé à la main ou une nouvelle file annule la cible"_t);
+
+        // set too late (the decoder already queued the next track): stop as the next one starts
+        EngineRig late;
+        nx::SleepTimer lateSleep (*late.engine);
+        late.engine->onTrackChanged = [&] { lateSleep.trackChanged(); };
+        late.engine->setQueue ({ EngineRig::item (shortB), EngineRig::item (long30) }, 0, true);
+        for (int i = 0; i < 8; ++i) pumpBlock (late);
+        lateSleep.startEndOfTrack();
+        late.runToEnd (1024, 60.0, [&] (int) { lateSleep.tick(); });
+        const auto& lg = late.cap->capturedInt;
+        int lastSound = -1;
+        for (int i = (int) lg.size() - 1; i >= 0; --i) if (lg[(size_t) i] != 0) { lastSound = i / 2; break; }
+        const int over = lastSound + 1 - framesB;
+        t.check (over >= 0 && over <= 4096 && ! lateSleep.isActive(),
+                 "minuterie, fin du morceau réglée trop tard : arrêt au début du suivant (" + juce::String (over) + " trames de trop)");
     }
 }

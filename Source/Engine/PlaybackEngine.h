@@ -132,6 +132,14 @@ public:
     /** Volume held at 100 %: by the user (bit-perfect) or by the device profile (RME DSD Direct safety). */
     bool isFixedVolume() const noexcept { return fixedVolume.load() || profileLocksVolume.load(); }
     bool isVolumeLockedByProfile() const noexcept { return profileLocksVolume.load(); }
+    /** Sleep timer fade, 0..1, multiplied into the PCM software gain only (never the user volume, never DSD / fixed
+        volume). The audio thread glides to it like the volume; 1 = no effect. */
+    void setSleepFade (double gain) noexcept { sleepFade = juce::jlimit (0.0, 1.0, gain); }
+    double getSleepFade() const noexcept { return sleepFade.load(); }
+    /** Sleep timer "end of track / album": the queue ends after this index (-1 = off), whatever the repeat mode.
+        Cleared by setQueue, playIndex (a track started by the user, next / previous) and stop. */
+    void setStopAfterIndex (int index) noexcept { stopAfterIndex = index; }
+    int getStopAfterIndex() const noexcept { return stopAfterIndex.load(); }
     void setDspChain (std::unique_ptr<DspChain> chain);
     /** A second instance of the same chain, for the decoder thread: it processes the DXD signal before the DSD
         modulator (PCM -> DSD, DSD -> DXD -> DSD). Never shared with the audio thread's chain. */
@@ -399,6 +407,8 @@ private:
     std::atomic<bool> trackChangedFlag { false }, endedFlag { false }, pathChangedFlag { false };
     std::atomic<double> volume { 1.0 };
     std::atomic<bool> fixedVolume { true };
+    std::atomic<double> sleepFade { 1.0 };
+    std::atomic<int> stopAfterIndex { -1 };
     std::atomic<bool> profileLocksVolume { false };
     std::atomic<DspChain*> pendingChain { nullptr };
     SpscRing<DspChain*> retiredChains { 16 };

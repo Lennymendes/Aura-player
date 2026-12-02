@@ -187,6 +187,10 @@ AppController::AppController (Options options)
     }
     if (studio->anyActive() || e9dsState->enabled.load()) applyStudioTools(); else rebuildDspChain();
 
+    sleep = std::make_unique<SleepTimer> (*eng);
+    sleep->albumOf = [this] (int i) { return i >= 0 && i < (int) queueTracks.size() ? queueTracks[(size_t) i].albumKey() : juce::String(); };
+    sleep->onFired = [this] { showMessage ("Minuterie de veille : lecture arrêtée"_t); };
+
     // Engine notifications (message thread)
     eng->onTrackChanged = [this] { onTrackChanged(); };
     eng->onStateChanged = [this] { if (auto* m = getMainComponent()) m->stateChanged(); updateSystemNowPlaying (true); };
@@ -1003,6 +1007,7 @@ void AppController::updateSystemNowPlaying (bool force)
 
 void AppController::onTrackChanged()
 {
+    sleep->trackChanged();
     if (mediaControls != nullptr && nowPlayingArtworkSent.isNotEmpty())
     {
         const auto* t = currentTrack();
@@ -1051,6 +1056,7 @@ void AppController::timerCallback()
     const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
     const double dt = juce::jlimit (0.001, 0.2, now - lastFrame);
     lastFrame = now;
+    sleep->tick();
     const bool playing = eng->getState() == PlaybackEngine::State::Playing;
     const bool visualisers = ! perf::streamer();          // Streamer mode: no FFT / VU for visualisers that are off
     if (visualisers) audioAnalyzer->update (dt, playing);
@@ -1319,6 +1325,43 @@ void AppController::showArtwork (const juce::String& key, const juce::String& ti
 }
 
 void AppController::showStudioView() { if (auto* m = getMainComponent()) m->showStudioView(); }
+
+void AppController::showSleepTimerMenu (juce::Component* anchor)
+{
+    juce::PopupMenu m;
+    if (sleep->isActive())
+    {
+        m.addSectionHeader (sleep->statusText());
+        m.addItem ("Annuler la minuterie"_t, [this] { sleep->cancel(); });
+        m.addSeparator();
+    }
+    for (const int min : { 15, 30, 45, 60 })
+        m.addItem (min < 60 ? juce::String (min) + " min" : juce::String ("1 h"), [this, min] { sleep->startMinutes (min); });
+    const bool track = eng->getCurrentIndex() >= 0 && ! externalPlaying;
+    m.addItem ("Fin du morceau"_t, track, sleep->getMode() == SleepTimer::Mode::EndOfTrack, [this] { sleep->startEndOfTrack(); });
+    m.addItem ("Fin de l'album"_t, track, sleep->getMode() == SleepTimer::Mode::EndOfAlbum, [this] { sleep->startEndOfAlbum(); });
+    m.addItem ("Choisir l'heure…"_t, [this] { chooseSleepTime(); });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (anchor));
+}
+
+void AppController::chooseSleepTime()
+{
+    auto* w = new juce::AlertWindow ("Choisir l'heure"_t, "La lecture s'arrête à cette heure (demain si elle est déjà passée)."_t, juce::MessageBoxIconType::NoIcon);
+    juce::StringArray hours, minutes;
+    for (int h = 0; h < 24; ++h) hours.add (juce::String::formatted ("%02d", h));
+    for (int mn = 0; mn < 60; mn += 5) minutes.add (juce::String::formatted ("%02d", mn));
+    const auto in1h = juce::Time::getCurrentTime() + juce::RelativeTime::hours (1);
+    w->addComboBox ("h", hours, "Heure"_t);
+    w->addComboBox ("m", minutes, "Minutes"_t);
+    w->getComboBoxComponent ("h")->setSelectedItemIndex (in1h.getHours(), juce::dontSendNotification);
+    w->getComboBoxComponent ("m")->setSelectedItemIndex (in1h.getMinutes() / 5, juce::dontSendNotification);
+    w->addButton ("Valider"_t, 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Annuler"_t, 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int result)
+    {
+        if (result == 1) sleep->startAt (w->getComboBoxComponent ("h")->getSelectedItemIndex(), w->getComboBoxComponent ("m")->getSelectedItemIndex() * 5);
+    }), true);
+}
 void AppController::showTagDoctor() { if (auto* m = getMainComponent()) m->showTagDoctor(); }
 void AppController::showLyricsEditor (bool sync) { if (auto* m = getMainComponent()) m->showLyricsEditor (sync); }
 

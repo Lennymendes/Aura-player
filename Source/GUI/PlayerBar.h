@@ -66,7 +66,7 @@ public:
     float getUiScale() const noexcept { return uiScale; }
     ArtworkView& getArtwork() noexcept { return artwork; }
 
-    IconButton lyricsButton, queueButton, studioButton, studioViewButton, immersiveButton;
+    IconButton lyricsButton, queueButton, studioButton, studioViewButton, immersiveButton, sleepButton;
     DeviceChip deviceChip;
     IconButton favButton;                     // heart of the track being played (follows the library: syncTransportButtons)
     IconButton shuffleButton, repeatButton;   // follow the engine's shuffle / repeat state (syncTransportButtons)

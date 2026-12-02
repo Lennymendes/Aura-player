@@ -596,7 +596,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                         const bool edge = floating ? pl.getX() > 0 && pl.getRight() < main->getWidth() : pl.getX() == 0 && pl.getRight() == main->getWidth();
                         // left to right: artwork, title, heart | buttons right to left: studio view, AURA DSP, lyrics, queue, immersive
                         juce::Array<juce::Rectangle<int>> row { pl.getArtwork().getBounds(), pl.getTextBounds(), pl.favButton.getBounds() };
-                        for (auto* c : std::initializer_list<juce::Component*> { &pl.studioViewButton, &pl.studioButton, &pl.lyricsButton, &pl.queueButton, &pl.immersiveButton })
+                        for (auto* c : std::initializer_list<juce::Component*> { &pl.sleepButton, &pl.studioViewButton, &pl.studioButton, &pl.lyricsButton, &pl.queueButton, &pl.immersiveButton })
                             row.add (c->getBounds());
                         bool ok = edge && pl.getVolumeBounds().getWidth() >= 60 && pl.getTextBounds().getWidth() >= 100 && pl.getArtwork().getWidth() > 30;
                         for (int a = 0; a < row.size(); ++a)
@@ -2293,6 +2293,61 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                              + juce::String ((int) listBack) + "]");
                 for (auto id : madeFavourite) app.library().setFavourite (id, false);
                 app.settings().set ("favouritesView", "list");
+            }
+
+            // 5. sleep timer: the moon of the player bar (real click opens its menu), its state in Réglages › Audio, cancel
+            {
+                auto& sleep = app.sleepTimer();
+                sleep.cancel();
+                auto& moon = main->getPlayer().sleepButton;
+                const bool moonHit = realClick (moon) == &moon;
+                const bool menuShown = juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
+                juce::PopupMenu::dismissAllActiveMenus();
+                settle (100);
+                sleep.startMinutes (30);
+                main->getPlayer().syncTransportButtons();
+                const bool moonLit = moon.active && moon.getTooltip().contains (nx::tr ("Arrêt dans"));
+                sw.open ("audio");
+                settle (150);
+                juce::Component* status = nullptr;
+                for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == nx::tr ("État")) status = c;
+                juce::Label* label = nullptr;
+                juce::TextButton* cancel = nullptr;
+                if (status != nullptr)
+                    for (auto* c : status->getChildren())
+                    {
+                        if (auto* l = dynamic_cast<juce::Label*> (c)) label = l;
+                        if (auto* b = dynamic_cast<juce::TextButton*> (c)) cancel = b;
+                    }
+                if (status != nullptr) sw.getPage().setScrollY (juce::jmax (0, status->getY() - 120));
+                settle (300);
+                const bool shown = label != nullptr && label->getText().startsWith (nx::tr ("Arrêt dans")) && label->getText().contains (":");
+                const bool cancelHit = cancel != nullptr && cancel->isShowing() && realClick (*cancel) == cancel;
+                const bool cancelled = ! sleep.isActive() && label != nullptr && label->getText() == nx::tr ("Désactivée");
+                main->getPlayer().syncTransportButtons();
+                // "Choisir l'heure": an hour already gone today means tomorrow
+                app.chooseSleepTime();
+                settle (100);
+                auto* alert = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                const int pastHour = (juce::Time::getCurrentTime().getHours() + 23) % 24;
+                if (alert != nullptr)
+                {
+                    alert->getComboBoxComponent ("h")->setSelectedItemIndex (pastHour);
+                    alert->getComboBoxComponent ("m")->setSelectedItemIndex (0);
+                    for (auto* c : alert->getChildren())
+                        if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == nx::tr ("Valider")) b->triggerClick();
+                }
+                settle (150);
+                const double left = sleep.secondsLeft();
+                const bool tomorrow = sleep.getMode() == nx::SleepTimer::Mode::Clock && left > 22.0 * 3600.0 && left <= 24.0 * 3600.0
+                                      && sleep.getDeadline().getHours() == pastHour && sleep.getDeadline().getMinutes() == 0;
+                sleep.cancel();
+                main->getPlayer().syncTransportButtons();
+                t.check (moonHit && menuShown && moonLit && shown && cancelHit && cancelled && tomorrow && ! moon.active,
+                         "minuterie de veille : lune de la barre (vrai clic, menu), état dans les Réglages et bouton Annuler (vrai clic), heure passée = demain ["_t
+                             + juce::String ((int) moonHit) + juce::String ((int) menuShown) + juce::String ((int) moonLit) + juce::String ((int) shown)
+                             + juce::String ((int) cancelHit) + juce::String ((int) cancelled) + juce::String ((int) tomorrow) + "] "
+                             + (label != nullptr ? label->getText() : juce::String ("-")));
             }
 
             if (! wasOnDesktop) main->removeFromDesktop();

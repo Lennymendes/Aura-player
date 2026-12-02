@@ -104,7 +104,7 @@ inline juce::String formatTime (double seconds)
 enum class Icon { Play, Pause, Next, Previous, Shuffle, Repeat, Volume, VolumeMute, Lyrics, Queue, Mini, Home, Search, Clock,
                   Album, Artist, Song, Playlist, Folder, Network, Cloud, Settings, Heart, Plus, Close, Expand, Signal, Theme, Plugin,
                   ChevronLeft, ChevronRight, SidebarToggle, Grid, Download, Trash,
-                  Phone, Studio, Fullscreen, Lock, FolderPlus, HeartOutline, Check, Globe, Waveform, ChevronDown, Library, Edit, List, GridView, Bolt, Headphones, Discord, Info, Meter };
+                  Phone, Studio, Fullscreen, Lock, FolderPlus, HeartOutline, Check, Globe, Waveform, ChevronDown, Library, Edit, List, GridView, Bolt, Headphones, Discord, Info, Meter, Moon };
 
 inline juce::Path iconPath (Icon icon)
 {
@@ -182,6 +182,9 @@ inline juce::Path iconPath (Icon icon)
                                  p.cubicTo (12.5f, 6.5f, 13.5f, 5.3f, 15, 5); p.cubicTo (21, 4, 22, 13, 12, 20); p.closeSubPath(); break;
         case Icon::Check:    p.startNewSubPath (5, 12.5f); p.lineTo (10, 17.5f); p.lineTo (19, 6.5f); break;
         case Icon::Globe:    p.addEllipse (3.5f, 3.5f, 17, 17); p.addEllipse (8.5f, 3.5f, 7, 17); p.startNewSubPath (3.5f, 12); p.lineTo (20.5f, 12); break;
+        case Icon::Moon:     // sleep timer: a crescent
+                             p.addCentredArc (12, 12, 8.5f, 8.5f, 0, 0.42f, 0.42f - 4.7f, true);
+                             p.quadraticTo (11.0f, 10.5f, 15.6f, 4.2f); p.closeSubPath(); break;
         case Icon::Meter:    // VU meter (Studio View): its window, the scale and the needle; distinct from the EQ sliders
                              p.addRoundedRectangle (3, 5, 18, 14, 3);
                              p.addCentredArc (12, 18, 8, 8, 0, -1.0f, 1.0f, true);

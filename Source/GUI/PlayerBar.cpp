@@ -15,6 +15,7 @@ PlayerBar::PlayerBar (AppContext& c)
       studioButton (style::Icon::Studio, "AURA DSP : égaliseurs casque et paramétrique, crossfeed, headroom, mono / Mid / Side, phase"_t, c),
       studioViewButton (style::Icon::Meter, "Studio View : DR, True Peak, Hi-Res, spectre en direct"_t, c),
       immersiveButton (style::Icon::Fullscreen, "Vue immersive (F)"_t, c),
+      sleepButton (style::Icon::Moon, "Minuterie de veille"_t, c),
       deviceChip (c),
       ctx (c), artwork (c, 128),
       favButton (style::Icon::Heart, "Ajouter aux favoris / retirer"_t, c),
@@ -32,8 +33,9 @@ PlayerBar::PlayerBar (AppContext& c)
     artwork.shadow = false;
     playButton.primary = true;
     for (auto* b : { &favButton, &shuffleButton, &prevButton, &playButton, &nextButton, &repeatButton, &lyricsButton, &queueButton, &miniButton, &volumeButton,
-                     &studioButton, &studioViewButton, &immersiveButton, &waveButton })
+                     &studioButton, &studioViewButton, &immersiveButton, &sleepButton, &waveButton })
         addAndMakeVisible (b);
+    sleepButton.onClick = [this] { ctx.showSleepTimerMenu (&sleepButton); };
     waveButton.onClick = [this] { setWaveformShown (! waveButton.active); };
     favButton.onClick = [this] { ctx.toggleCurrentFavourite(); syncTransportButtons(); };
     ctx.trackAnalyzer().addChangeListener (this);
@@ -140,6 +142,10 @@ void PlayerBar::syncTransportButtons()
     const bool on = rep != PlaybackEngine::Repeat::Off, one = rep == PlaybackEngine::Repeat::One;
     if (shuffleButton.active != sh) { shuffleButton.active = sh; shuffleButton.repaint(); }
     if (repeatButton.active != on || repeatButton.one != one) { repeatButton.active = on; repeatButton.one = one; repeatButton.repaint(); }
+    // moon: accent while the sleep timer runs, the time left in its tooltip
+    const auto& sleep = ctx.sleepTimer();
+    if (sleepButton.active != sleep.isActive()) { sleepButton.active = sleep.isActive(); sleepButton.repaint(); }
+    sleepButton.setTooltip (sleep.isActive() ? "Minuterie de veille : "_t + sleep.statusText() : juce::String ("Minuterie de veille"_t));
     const auto* t = ctx.currentTrack();
     const bool fav = t != nullptr && t->favourite;
     favButton.setVisible (t != nullptr);
@@ -262,6 +268,7 @@ void PlayerBar::resized()
     lyricsButton.setBounds (right.removeFromRight (ib));
     studioButton.setBounds (right.removeFromRight (ib));
     studioViewButton.setBounds (right.removeFromRight (ib));
+    sleepButton.setBounds (right.removeFromRight (ib));
     volumeButton.setBounds (right.removeFromLeft (ib));
     volume.setBounds (right.reduced (4, 0));
     volumeLock.setBounds (volumeButton.getBounds().getUnion (volume.getBounds()));
@@ -276,7 +283,7 @@ void PlayerBar::setUiScale (float s)
     deviceChip.uiScale = s;
     volumeLock.setFont (style::font (12.0f * s, true));
     const float glyph = 0.62f * (1.0f + (s - 1.0f) * 0.6f);       // icons grow a little more than the bar itself
-    for (auto* b : { &lyricsButton, &queueButton, &studioButton, &studioViewButton, &immersiveButton, &miniButton, &volumeButton, &shuffleButton, &repeatButton, &prevButton, &nextButton })
+    for (auto* b : { &lyricsButton, &queueButton, &studioButton, &studioViewButton, &immersiveButton, &sleepButton, &miniButton, &volumeButton, &shuffleButton, &repeatButton, &prevButton, &nextButton })
         b->glyph = glyph;
     resized();
     repaint();

@@ -141,6 +141,9 @@ public:
     void showArtwork (const juce::String& artworkKey, const juce::String& title, const juce::String& subtitle) override;
     void showDetails (const std::vector<TrackInfo>& tracks, const juce::String& albumTitle) override;
     void showStudioView() override;
+    SleepTimer& sleepTimer() override { return *sleep; }
+    void showSleepTimerMenu (juce::Component* anchor) override;
+    void chooseSleepTime() override;
     void showTagDoctor() override;
     void showLyricsEditor (bool sync) override;
     void reloadLyrics() override { if (const auto* t = currentTrack()) loadLyrics (*t); }
@@ -210,6 +213,7 @@ private:
     std::unique_ptr<CredentialStore> credentials;
     std::unique_ptr<UnifiedMediaProvider> unified;
     std::unique_ptr<PlaybackEngine> eng;
+    std::unique_ptr<SleepTimer> sleep;
     std::unique_ptr<AudioAnalyzer> audioAnalyzer;
     std::unique_ptr<ArtworkCache> artworkCache;
     std::unique_ptr<DownloadManager> downloadManager;
