@@ -1057,6 +1057,9 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         tr.codec = "WAV"; tr.sampleRate = 96000.0; tr.bitsPerSample = 24; tr.channels = 2; tr.duration = 4.0; tr.fileSize = wide.getSize();
         std::optional<nx::TrackInfo> previous;
         if (const auto* c = app.currentTrack()) previous = *c;
+        // the 4 s track repeats: on a slow runner it used to end (and its live spectrum with it) before the analysis was done
+        const auto repeatBefore = app.engine().getRepeat();
+        app.engine().setRepeat (nx::PlaybackEngine::Repeat::One);
         app.playTracks ({ tr }, 0);
         const bool toolsShown = shownInMain (&market.studioViewTool) && shownInMain (&market.doctorTool);
         market.studioViewTool.triggerClick();
@@ -1067,6 +1070,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         const auto lines = sv.metricLines().joinIntoString ("\n");
         const bool measures = sv.isVisible() && lines.contains ("Dynamic Range|DR") && lines.contains ("dBTP") && lines.contains ("Hi-Res|" + nx::hires::verdictName (nx::hires::Real));
         const bool live = sv.showsHiResMark() && sv.spectrogramColumns() > 0;
+        app.engine().setRepeat (repeatBefore);
         shoot ("48_studio_view");
         main->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
         const bool esc = ! sv.isVisible();
@@ -2470,6 +2474,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 settle (100);
                 const bool closed = ! dc.isVisible();
                 // 7 tabs: every label fits its tab, the last tab above the version line, in French and in English, at 1280 x 720
+                const auto blockBounds = main->getBounds();
                 main->setSize (1280, 720);
                 settle (150);
                 bool tabsFit = true;
@@ -2489,8 +2494,8 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 }
                 app.setLanguage ("fr");
                 app.settings().set ("discord", juce::var (new juce::DynamicObject()));
-                main->setSize (oldBounds.getWidth(), oldBounds.getHeight());
-                settle (100);
+                main->setBounds (blockBounds);       // exactly as before: the clicks that follow go through this window
+                settle (300);
                 t.check (offNoThread && noIdNoThread && clicked && opened && savedOk && preview && closed && tabsFit,
                          "Réglages › Intégrations : Discord désactivé par défaut (aucun fil), sans Client ID rien ne s'ouvre, « Personnaliser » (vrai clic) enregistre et prévisualise, 7 onglets lisibles à 1280 px FR / EN ["_t
                              + juce::String ((int) offNoThread) + juce::String ((int) noIdNoThread) + juce::String ((int) clicked) + juce::String ((int) opened)
