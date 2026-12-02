@@ -3362,6 +3362,6 @@ NX_TEST_SECTION (130, "Minuterie de veille : fondu PCM (volume intact), arrêt D
         for (int i = (int) lg.size() - 1; i >= 0; --i) if (lg[(size_t) i] != 0) { lastSound = i / 2; break; }
         const int over = lastSound + 1 - framesB;
         t.check (over >= 0 && over <= 4096 && ! lateSleep.isActive(),
-                 "minuterie, fin du morceau réglée trop tard : arrêt au début du suivant (" + juce::String (over) + " trames de trop)");
+                 "minuterie, fin du morceau réglée trop tard : arrêt au début du suivant ("_t + juce::String (over) + " trames de trop)");
     }
 }

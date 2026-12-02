@@ -2307,6 +2307,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 sleep.startMinutes (30);
                 main->getPlayer().syncTransportButtons();
                 const bool moonLit = moon.active && moon.getTooltip().contains (nx::tr ("Arrêt dans"));
+                juce::String diag = "{" + juce::String ((int) sleep.isActive()) + juce::String ((int) moon.active) + " " + moon.getTooltip() + " | ";
                 sw.open ("audio");
                 settle (150);
                 juce::Component* status = nullptr;
@@ -2319,6 +2320,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                         if (auto* l = dynamic_cast<juce::Label*> (c)) label = l;
                         if (auto* b = dynamic_cast<juce::TextButton*> (c)) cancel = b;
                     }
+                diag << sw.getPage().getTab() << " " << sw.getPage().content().getNumChildComponents() << " " << (status != nullptr ? "row" : "no-row") << "}";
                 if (status != nullptr) sw.getPage().setScrollY (juce::jmax (0, status->getY() - 120));
                 settle (300);
                 const bool shown = label != nullptr && label->getText().startsWith (nx::tr ("Arrêt dans")) && label->getText().contains (":");
@@ -2347,7 +2349,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          "minuterie de veille : lune de la barre (vrai clic, menu), état dans les Réglages et bouton Annuler (vrai clic), heure passée = demain ["_t
                              + juce::String ((int) moonHit) + juce::String ((int) menuShown) + juce::String ((int) moonLit) + juce::String ((int) shown)
                              + juce::String ((int) cancelHit) + juce::String ((int) cancelled) + juce::String ((int) tomorrow) + "] "
-                             + (label != nullptr ? label->getText() : juce::String ("-")));
+                             + (label != nullptr ? label->getText() : juce::String ("-")) + " " + diag);
             }
 
             if (! wasOnDesktop) main->removeFromDesktop();
