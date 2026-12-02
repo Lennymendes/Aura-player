@@ -1787,6 +1787,67 @@ namespace
         juce::TextButton button;
     };
 
+    // Last.fm / Libre.fm: Se connecter (approval in the browser) -> Annuler while waiting -> Se déconnecter
+    struct WebSignInRow : juce::Component, private juce::Timer
+    {
+        WebSignInRow (AppContext& c, juce::String svc) : ctx (c), service (std::move (svc))
+        {
+            setTitle ("Compte"_t);
+            button.onClick = [this]
+            {
+                if (ctx.scrobblerWaiting (service)) ctx.cancelScrobblerSignIn (service);
+                else if (ctx.scrobblerConnected (service)) ctx.disconnectScrobbler (service);
+                else ctx.connectScrobbler (service, {});
+                timerCallback();
+            };
+            addAndMakeVisible (button);
+            startTimer (300);
+            timerCallback();
+        }
+        void resized() override { button.setBounds (getLocalBounds().removeFromRight (180).reduced (0, 2)); }
+        void timerCallback() override
+        {
+            const auto text = ctx.scrobblerWaiting (service) ? "Annuler"_t : ctx.scrobblerConnected (service) ? "Se déconnecter"_t : "Se connecter"_t;
+            if (button.getButtonText() != text) button.setButtonText (text);
+            button.setEnabled (ctx.scrobblerHasApiKey (service) || ctx.scrobblerWaiting (service));
+        }
+        AppContext& ctx;
+        juce::String service;
+        juce::TextButton button;
+    };
+
+    // Last.fm: a personal API key + secret (last.fm/api/account/create), replacing the built-in one
+    struct ApiKeyRow : juce::Component
+    {
+        ApiKeyRow (AppContext& c, juce::String svc) : ctx (c), service (std::move (svc))
+        {
+            setTitle ("Utiliser ma propre clé API"_t);
+            key.setTextToShowWhenEmpty ("Clé API"_t, ctx.theme().textDim());
+            secret.setTextToShowWhenEmpty ("Secret partagé"_t, ctx.theme().textDim());
+            secret.setPasswordCharacter ((juce::juce_wchar) 0x2022);
+            save.onClick = [this]
+            {
+                if (key.getText().trim().isEmpty() || secret.getText().trim().isEmpty()) return;
+                ctx.setScrobblerApiKey (service, key.getText(), secret.getText());
+                key.clear();
+                secret.clear();
+            };
+            for (auto* k : std::initializer_list<juce::Component*> { &key, &secret, &save }) addAndMakeVisible (k);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            save.setBounds (r.removeFromRight (130).reduced (0, 2));
+            r.removeFromRight (8);
+            key.setBounds (r.removeFromLeft (r.getWidth() / 2 - 4).reduced (0, 2));
+            secret.setBounds (r.withTrimmedLeft (8).reduced (0, 2));
+        }
+        AppContext& ctx;
+        juce::String service;
+        juce::TextEditor key, secret;
+        juce::TextButton save { "Enregistrer"_t };
+    };
+
     // Réglages › Audio › Minuterie de veille: time left / target, and the cancel button (refreshed every second)
     struct SleepStatus : juce::Component, private juce::Timer
     {
@@ -2305,6 +2366,27 @@ void SettingsPage::buildIntegrations()
     row ("Jeton utilisateur (listenbrainz.org › Paramètres)"_t, new TokenRow (ctx, "listenbrainz"), 36,
          "Le jeton est vérifié auprès de ListenBrainz, puis gardé dans accounts.json (lisible par vous seul). Il n'apparaît jamais dans les journaux ni dans les diagnostics exportés."_t);
     row ("État"_t, new LiveStatus (ctx, [this] { return ctx.scrobbleStatus ("listenbrainz"); }), 36);
+
+    for (auto [id, title] : { std::pair<const char*, const char*> { "lastfm", "Last.fm" }, { "librefm", "Libre.fm" } })
+    {
+        const juce::String svc (id), name (title);
+        section (name);
+        row ("Envoyer mes écoutes à "_t + name, makeToggle ((bool) scrobble.getProperty (svc, {}).getProperty ("enabled", false), [this, svc] (bool v)
+        {
+            auto s = ctx.settings().get ("scrobble");
+            if (! s.isObject()) s = juce::var (new juce::DynamicObject());
+            auto o = s.getProperty (svc, {});
+            if (! o.isObject()) { o = juce::var (new juce::DynamicObject()); s.getDynamicObject()->setProperty (svc, o); }
+            o.getDynamicObject()->setProperty ("enabled", v);
+            ctx.settings().set ("scrobble", s);
+        }), 36, "Mêmes règles que ListenBrainz : « En cours d'écoute », puis une écoute enregistrée à la moitié du morceau ou à 4 minutes, file d'attente hors ligne."_t);
+        row ("Compte"_t, new WebSignInRow (ctx, svc), 36,
+             "« Se connecter » ouvre votre navigateur : autorisez Aura sur le site, Aura le détecte tout seul. La clé de session est gardée dans accounts.json (lisible par vous seul), jamais dans les journaux."_t);
+        row ("État"_t, new LiveStatus (ctx, [this, svc] { return ctx.scrobbleStatus (svc); }), 36);
+        if (svc == "lastfm")
+            row ("Utiliser ma propre clé API"_t, new ApiKeyRow (ctx, svc), 36,
+                 "Facultatif si cette version en contient une. Créez-la sur last.fm/api/account/create (nom de l'application : Aura), puis collez la clé et le secret partagé."_t);
+    }
 }
 
 void SettingsPage::buildTools()

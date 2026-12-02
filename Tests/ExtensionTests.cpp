@@ -2561,6 +2561,80 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                              + app.scrobbleStatus ("listenbrainz") + " / " + juce::String (net->calls.load()) + " requêtes");
             }
 
+            // 9. Last.fm: no built-in key -> said so, button off; personal key (real click); browser sign-in (real clicks) and Annuler
+            {
+                struct Net { juce::CriticalSection lock; int sessions = 0; bool approve = true; };
+                auto net = std::make_shared<Net>();
+                app.integrationsTransport = [net] (const juce::String&, const juce::URL& u, const juce::StringPairArray&, const juce::String&)
+                {
+                    nx::HttpResponse r;
+                    r.status = 200;
+                    const auto method = u.getParameterValues()[u.getParameterNames().indexOf ("method")];
+                    const juce::ScopedLock l (net->lock);
+                    if (method == "auth.getToken") r.body = R"(<lfm status="ok"><token>UI-TOKEN-1</token></lfm>)";
+                    else if (method == "auth.getSession")
+                        r.body = ++net->sessions >= 3 && net->approve ? juce::String (R"(<lfm status="ok"><session><name>aura-lfm</name><key>SK-UI-0123456789</key></session></lfm>)")
+                                                                      : juce::String (R"(<lfm status="failed"><error code="14">Unauthorized Token</error></lfm>)");
+                    else r.body = R"(<lfm status="ok"/>)";
+                    return r;
+                };
+                juce::String opened;
+                app.openBrowser = [&opened] (const juce::URL& u) { opened = u.toString (true); };
+                app.signInPollMs = 60;
+                const bool builtInKey = app.scrobblerHasApiKey ("lastfm");
+                sw.open ("integrations");
+                settle (200);
+                auto find = [&] (const juce::String& title) -> juce::Component* { for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == title) return c; return nullptr; };
+                auto childOf = [] (juce::Component* row, int index) -> juce::Component* { return row != nullptr && index < row->getNumChildComponents() ? row->getChildComponent (index) : nullptr; };
+                // the first "Compte" row is Last.fm (Libre.fm comes after)
+                juce::Array<juce::Component*> accounts;
+                for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == "Compte"_t) accounts.add (c);
+                auto* lastfmButton = dynamic_cast<juce::TextButton*> (childOf (accounts[0], 0));
+                const bool missingSaid = builtInKey || (app.scrobbleStatus ("lastfm").contains ("last.fm/api") && lastfmButton != nullptr && ! lastfmButton->isEnabled());
+                auto* keyRow = find ("Utiliser ma propre clé API"_t);
+                auto* keyEd = dynamic_cast<juce::TextEditor*> (childOf (keyRow, 0));
+                auto* secretEd = dynamic_cast<juce::TextEditor*> (childOf (keyRow, 1));
+                auto* saveB = dynamic_cast<juce::TextButton*> (childOf (keyRow, 2));
+                if (keyRow != nullptr) sw.getPage().setScrollY (juce::jmax (0, keyRow->getY() - 260));
+                settle (200);
+                if (keyEd != nullptr) keyEd->setText ("PERSONAL-KEY-0123456789", false);
+                if (secretEd != nullptr) secretEd->setText ("PERSONAL-SECRET-0123456789", false);
+                const bool keySaved = saveB != nullptr && realClick (*saveB) == saveB && app.scrobblerHasApiKey ("lastfm");
+                settle (400);
+                const bool signInClicked = lastfmButton != nullptr && lastfmButton->isEnabled() && realClick (*lastfmButton) == lastfmButton;
+                settle (100);
+                const bool waiting = app.scrobblerWaiting ("lastfm") && app.scrobbleStatus ("lastfm") == "En attente du navigateur…"_t && lastfmButton->getButtonText() == "Annuler"_t;
+                for (int i = 0; i < 80 && ! app.scrobblerConnected ("lastfm"); ++i) settle (50);
+                const bool connected = app.scrobblerConnected ("lastfm") && app.scrobbleStatus ("lastfm").contains ("aura-lfm") && opened.contains ("last.fm/api/auth")
+                                       && opened.contains ("UI-TOKEN-1") && opened.contains ("PERSONAL-KEY-0123456789");
+                settle (400);
+                // sign out, then a sign-in the user never approves: Annuler stops it
+                const bool signedOut = realClick (*lastfmButton) == lastfmButton && ! app.scrobblerConnected ("lastfm");
+                { const juce::ScopedLock l (net->lock); net->approve = false; net->sessions = 0; }
+                settle (400);
+                realClick (*lastfmButton);
+                settle (300);
+                const bool waiting2 = app.scrobblerWaiting ("lastfm");
+                settle (400);
+                const bool cancelHit = lastfmButton->getButtonText() == "Annuler"_t && realClick (*lastfmButton) == lastfmButton;
+                int polls;
+                { const juce::ScopedLock l (net->lock); polls = net->sessions; }
+                settle (600);
+                int pollsLater;
+                { const juce::ScopedLock l (net->lock); pollsLater = net->sessions; }
+                const bool cancelled = ! app.scrobblerWaiting ("lastfm") && ! app.scrobblerConnected ("lastfm") && app.scrobbleStatus ("lastfm") == "Connexion annulée"_t && pollsLater <= polls + 1;
+                const bool libreReady = app.scrobblerHasApiKey ("librefm");
+                app.disconnectScrobbler ("lastfm");
+                app.integrationsTransport = nx::defaultHttpTransport();
+                app.openBrowser = [] (const juce::URL& u) { u.launchInDefaultBrowser(); };
+                app.signInPollMs = 3000;
+                t.check (missingSaid && keySaved && signInClicked && waiting && connected && signedOut && waiting2 && cancelHit && cancelled && libreReady,
+                         "Last.fm : sans clé intégrée c'est dit, clé personnelle (vrai clic), connexion par le navigateur et « Annuler » (vrais clics), Libre.fm prêt sans clé ["_t
+                             + juce::String ((int) missingSaid) + juce::String ((int) keySaved) + juce::String ((int) signInClicked) + juce::String ((int) waiting)
+                             + juce::String ((int) connected) + juce::String ((int) signedOut) + juce::String ((int) waiting2) + juce::String ((int) cancelHit)
+                             + juce::String ((int) cancelled) + juce::String ((int) libreReady) + "] " + app.scrobbleStatus ("lastfm") + " | " + opened);
+            }
+
             if (! wasOnDesktop) main->removeFromDesktop();
             main->setBounds (oldBounds);
             app.navigate ({ nx::PageId::Settings, "interface" });

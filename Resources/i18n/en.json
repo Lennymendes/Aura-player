@@ -1399,5 +1399,18 @@
  "Envoyer mes écoutes à ListenBrainz": "Send my listens to ListenBrainz",
  "« En cours d'écoute » au début de chaque morceau, puis l'écoute est enregistrée une fois, dès la moitié du morceau ou 4 minutes réellement écoutées (pauses et sauts non comptés, morceaux de moins de 30 s ignorés). Hors ligne, les écoutes attendent sur cet ordinateur et partent dès que le réseau revient.": "\"Now playing\" at the start of each track, then the listen is recorded once, as soon as half the track or 4 minutes have really been listened to (pauses and skips not counted, tracks under 30 s ignored). Offline, listens wait on this computer and are sent as soon as the network is back.",
  "Jeton utilisateur (listenbrainz.org › Paramètres)": "User token (listenbrainz.org › Settings)",
- "Le jeton est vérifié auprès de ListenBrainz, puis gardé dans accounts.json (lisible par vous seul). Il n'apparaît jamais dans les journaux ni dans les diagnostics exportés.": "The token is checked with ListenBrainz, then kept in accounts.json (readable by you only). It never appears in the logs or in exported diagnostics."
+ "Le jeton est vérifié auprès de ListenBrainz, puis gardé dans accounts.json (lisible par vous seul). Il n'apparaît jamais dans les journaux ni dans les diagnostics exportés.": "The token is checked with ListenBrainz, then kept in accounts.json (readable by you only). It never appears in the logs or in exported diagnostics.",
+ "Connexion annulée": "Sign-in cancelled",
+ "Aucune clé API Last.fm dans cette version : renseignez votre clé personnelle ci-dessous (last.fm/api/account/create)": "No Last.fm API key in this build: enter your personal key below (last.fm/api/account/create)",
+ "En attente du navigateur…": "Waiting for the browser…",
+ "connexion impossible (clé API refusée ou service injoignable)": "cannot sign in (API key refused or service unreachable)",
+ "délai dépassé, recommencez": "timed out, try again",
+ "Compte": "Account",
+ "Utiliser ma propre clé API": "Use my own API key",
+ "Clé API": "API key",
+ "Secret partagé": "Shared secret",
+ "Envoyer mes écoutes à ": "Send my listens to ",
+ "Mêmes règles que ListenBrainz : « En cours d'écoute », puis une écoute enregistrée à la moitié du morceau ou à 4 minutes, file d'attente hors ligne.": "Same rules as ListenBrainz: \"Now playing\", then a listen recorded at half the track or at 4 minutes, offline queue.",
+ "« Se connecter » ouvre votre navigateur : autorisez Aura sur le site, Aura le détecte tout seul. La clé de session est gardée dans accounts.json (lisible par vous seul), jamais dans les journaux.": "\"Sign in\" opens your browser: allow Aura on the site, Aura notices it by itself. The session key is kept in accounts.json (readable by you only), never in the logs.",
+ "Facultatif si cette version en contient une. Créez-la sur last.fm/api/account/create (nom de l'application : Aura), puis collez la clé et le secret partagé.": "Optional if this build includes one. Create it on last.fm/api/account/create (application name: Aura), then paste the key and the shared secret."
 }

@@ -369,3 +369,107 @@ NX_TEST_SECTION (132, "Intégrations : scrobbling (règles 50 % / 4 min, ListenB
             "jetons masqués dans audio.log, le résumé et le zip de diagnostic (••••4321)");
     }
 }
+
+//==============================================================================
+NX_TEST_SECTION (133, "Intégrations : Last.fm et Libre.fm (signature, connexion par le navigateur, envois par lots)")
+{
+    auto ck = [&] (bool ok, const char* name, const juce::String& extra = {}) { t.check (ok, juce::String::fromUTF8 (name) + (extra.isNotEmpty() ? " " + extra.substring (0, 400) : juce::String())); };
+    using AS = AudioScrobblerService;
+
+    // the documented signature: md5 ("api_key" xxxxxxxxxx "method" auth.getSession "token" yyyyyy + secret)
+    {
+        juce::StringPairArray p;
+        p.set ("token", "yyyyyy");
+        p.set ("method", "auth.getSession");
+        p.set ("api_key", "xxxxxxxxxx");
+        p.set ("format", "json");
+        ck (AS::signature (p, "ilovecher") == "b87d61da3cda91a8b6746c4aef55d6f8", "Last.fm : signature api_sig (paramètres triés, format exclu, secret à la fin)");
+    }
+    // answers -> results
+    {
+        auto r = [] (int status, const char* body) { HttpResponse h; h.status = status; h.body = body; return AS::resultOf (h).kind; };
+        ck (r (200, R"(<lfm status="ok"><scrobbles accepted="1"/></lfm>)") == ScrobbleResult::Ok
+                && r (403, R"(<lfm status="failed"><error code="9">Invalid session key</error></lfm>)") == ScrobbleResult::AuthLost
+                && r (200, R"(<lfm status="failed"><error code="11">Service Offline</error></lfm>)") == ScrobbleResult::Retry
+                && r (200, R"(<lfm status="failed"><error code="29">Rate limit</error></lfm>)") == ScrobbleResult::Retry
+                && r (400, R"(<lfm status="failed"><error code="6">Invalid parameters</error></lfm>)") == ScrobbleResult::Drop
+                && r (0, "") == ScrobbleResult::Retry && r (503, "") == ScrobbleResult::Retry,
+            "Last.fm : réponses (ok ; session invalide = reconnexion ; 11 / 29 / hors ligne / 503 = réessai ; 6 = abandon)");
+    }
+    // the requests: signed POST, endpoints, batches of 50 at most
+    {
+        struct Seen { juce::String url, body; };
+        auto seen = std::make_shared<std::vector<Seen>>();
+        HttpTransport http = [seen] (const juce::String&, const juce::URL& u, const juce::StringPairArray&, const juce::String& body)
+        {
+            seen->push_back ({ u.toString (false), body });
+            HttpResponse r;
+            r.status = 200;
+            r.body = R"(<lfm status="ok"><scrobbles/></lfm>)";
+            return r;
+        };
+        auto form = [] (const juce::String& body)
+        {
+            juce::StringPairArray p;
+            for (auto& kv : juce::StringArray::fromTokens (body, "&", {}))
+                p.set (juce::URL::removeEscapeChars (kv.upToFirstOccurrenceOf ("=", false, false)), juce::URL::removeEscapeChars (kv.fromFirstOccurrenceOf ("=", false, false).replace ("+", " ")));
+            return p;
+        };
+        AS lastfm (AS::lastfm(), "KEY0123456789", "SECRET0123456789", "SESSION0123456789", http);
+        ScrobbleTrack tk;
+        tk.title = "Blue in Green"; tk.artist = "Miles Davis"; tk.album = "Kind of Blue"; tk.duration = 337.4; tk.timestamp = 1700000000; tk.trackNumber = 3;
+        const auto ok = lastfm.scrobble ({ tk }).kind == ScrobbleResult::Ok;
+        auto p = form (seen->back().body);
+        const auto sig = p["api_sig"];
+        p.remove ("api_sig");
+        ck (ok && seen->back().url == "https://ws.audioscrobbler.com/2.0/" && p["method"] == "track.scrobble" && p["artist[0]"] == "Miles Davis"
+                && p["track[0]"] == "Blue in Green" && p["timestamp[0]"] == "1700000000" && p["duration[0]"] == "337" && p["sk"] == "SESSION0123456789"
+                && sig == AS::signature (p, "SECRET0123456789"),
+            "Last.fm : track.scrobble signé (artist[0], track[0], timestamp[0], sk, api_sig)", seen->back().body);
+        lastfm.nowPlaying (tk);
+        AS libre (AS::librefm(), "KEY", "SECRET", "SK", http);
+        libre.nowPlaying (tk);
+        ck (form (seen->at (1).body)["method"] == "track.updateNowPlaying" && seen->back().url == "https://libre.fm/2.0/",
+            "Last.fm / Libre.fm : En cours d'écoute (track.updateNowPlaying), chacun vers son adresse");
+
+        // 120 listens waiting: sent 50 + 50 + 20
+        const auto f = t.tempDir.getChildFile ("lastfm-queue.json");
+        {
+            ScrobbleQueue q (f);
+            for (int i = 0; i < 120; ++i) { tk.timestamp = 1700000000 + i; q.add ("lastfm", tk, 1700000000000LL + 200000); }
+            q.save();
+        }
+        seen->clear();
+        Scrobbler sc (f);
+        sc.transport = http;
+        ScrobbleConfig cfg;
+        cfg.lastfm = { true, "SESSION0123456789", "user", "KEY0123456789", "SECRET0123456789" };
+        PresenceInfo idle;
+        for (int i = 0; i < 5; ++i) sc.tick (cfg, idle, 1700000000000LL + 300000 + i * 500);
+        std::vector<int> sizes;
+        for (auto& s : *seen) { int n = 0; while (form (s.body).containsKey ("artist[" + juce::String (n) + "]")) ++n; sizes.push_back (n); }
+        ck (sizes == std::vector<int> { 50, 50, 20 } && sc.pendingCount ("lastfm") == 0, "Last.fm : file d'attente envoyée par lots de 50 au plus (50 + 50 + 20)");
+    }
+    // sign-in: token, approval page, session (pending until the user approves)
+    {
+        auto calls = std::make_shared<int> (0);
+        HttpTransport http = [calls] (const juce::String&, const juce::URL& u, const juce::StringPairArray&, const juce::String&)
+        {
+            HttpResponse r;
+            r.status = 200;
+            const auto method = u.getParameterValues()[u.getParameterNames().indexOf ("method")];
+            if (method == "auth.getToken") r.body = R"(<lfm status="ok"><token>TOKEN42</token></lfm>)";
+            else if (++*calls < 3) r.body = R"(<lfm status="failed"><error code="14">Unauthorized Token</error></lfm>)";
+            else r.body = R"(<lfm status="ok"><session><name>aura-user</name><key>SK-0123456789abcdef</key><subscriber>0</subscriber></session></lfm>)";
+            return r;
+        };
+        const auto tok = AS::getToken (AS::lastfm(), "K", "S", http);
+        const auto url = AS::authorizeUrl (AS::lastfm(), "K", tok).toString (true);
+        const auto s1 = AS::getSession (AS::lastfm(), "K", "S", tok, http);
+        AS::getSession (AS::lastfm(), "K", "S", tok, http);
+        const auto s3 = AS::getSession (AS::lastfm(), "K", "S", tok, http);
+        ck (tok == "TOKEN42" && url.startsWith ("https://www.last.fm/api/auth/") && url.contains ("token=TOKEN42") && url.contains ("api_key=K")
+                && ! s1.ok && s1.pending && s3.ok && s3.user == "aura-user" && s3.key == "SK-0123456789abcdef",
+            "Last.fm : connexion par le navigateur (jeton, page d'autorisation, session en attente puis accordée)", url);
+    }
+}

@@ -1,6 +1,7 @@
 // Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
 #include "Scrobbling.h"
 #include "../Core/AudioLog.h"
+#include <juce_cryptography/juce_cryptography.h>
 
 namespace nx
 {
@@ -203,12 +204,139 @@ ListenBrainzService::Validation ListenBrainzService::validate (const juce::Strin
 }
 
 //==============================================================================
+AudioScrobblerService::Endpoints AudioScrobblerService::lastfm()  { return { "lastfm", "Last.fm", "https://ws.audioscrobbler.com/2.0/", "https://www.last.fm/api/auth/" }; }
+AudioScrobblerService::Endpoints AudioScrobblerService::librefm() { return { "librefm", "Libre.fm", "https://libre.fm/2.0/", "https://libre.fm/api/auth/" }; }
+
+AudioScrobblerService::AudioScrobblerService (Endpoints ep, juce::String key, juce::String secret, juce::String sk, HttpTransport http)
+    : endpoints (std::move (ep)), apiKey (std::move (key)), apiSecret (std::move (secret)), session (std::move (sk))
+{
+    transport = std::move (http);
+}
+
+juce::String AudioScrobblerService::signature (const juce::StringPairArray& params, const juce::String& secret)
+{
+    auto keys = params.getAllKeys();
+    keys.sort (false);                                  // byte order, as the API asks
+    juce::String s;
+    for (auto& k : keys)
+        if (k != "format" && k != "callback") s << k << params[k];
+    s << secret;
+    return juce::MD5 (s.toUTF8()).toHexString();
+}
+
+ScrobbleResult AudioScrobblerService::resultOf (const HttpResponse& r)
+{
+    ScrobbleResult res;
+    if (r.status == 0) { res.kind = ScrobbleResult::Retry; res.message = "hors ligne"; return res; }
+    const auto xml = juce::parseXML (r.body);
+    if (xml != nullptr && xml->getStringAttribute ("status") == "ok") { res.kind = ScrobbleResult::Ok; return res; }
+    const auto* err = xml != nullptr ? xml->getChildByName ("error") : nullptr;
+    const int code = err != nullptr ? err->getIntAttribute ("code") : 0;
+    res.message = code != 0 ? "erreur " + juce::String (code) : "HTTP " + juce::String (r.status);
+    if (code == 9 || code == 4 || code == 10 || code == 26) res.kind = ScrobbleResult::AuthLost;   // session / key no longer valid
+    else if (code == 11 || code == 16 || code == 29 || (code == 0 && (r.status >= 500 || r.status == 429))) res.kind = ScrobbleResult::Retry;
+    else if (code == 0 && r.ok()) res.kind = ScrobbleResult::Retry;                                  // an answer we cannot read
+    else res.kind = ScrobbleResult::Drop;
+    return res;
+}
+
+HttpResponse AudioScrobblerService::call (juce::StringPairArray params) const
+{
+    params.set ("api_key", apiKey);
+    params.set ("sk", session);
+    params.set ("api_sig", signature (params, apiSecret));
+    juce::StringPairArray headers;
+    headers.set ("Content-Type", "application/x-www-form-urlencoded");
+    return transport ("POST", juce::URL (endpoints.api), headers, formEncode (params));
+}
+
+ScrobbleResult AudioScrobblerService::nowPlaying (const ScrobbleTrack& t)
+{
+    juce::StringPairArray p;
+    p.set ("method", "track.updateNowPlaying");
+    p.set ("artist", t.artist);
+    p.set ("track", t.title);
+    if (t.album.isNotEmpty()) p.set ("album", t.album);
+    if (t.albumArtist.isNotEmpty()) p.set ("albumArtist", t.albumArtist);
+    if (t.duration > 0.0) p.set ("duration", juce::String (juce::roundToInt (t.duration)));
+    if (t.trackNumber > 0) p.set ("trackNumber", juce::String (t.trackNumber));
+    return resultOf (call (p));
+}
+
+ScrobbleResult AudioScrobblerService::scrobble (const std::vector<ScrobbleTrack>& batch)
+{
+    juce::StringPairArray p;
+    p.set ("method", "track.scrobble");
+    for (size_t i = 0; i < batch.size(); ++i)
+    {
+        const auto& t = batch[i];
+        const auto n = "[" + juce::String ((int) i) + "]";
+        p.set ("artist" + n, t.artist);
+        p.set ("track" + n, t.title);
+        p.set ("timestamp" + n, juce::String (t.timestamp));
+        if (t.album.isNotEmpty()) p.set ("album" + n, t.album);
+        if (t.albumArtist.isNotEmpty()) p.set ("albumArtist" + n, t.albumArtist);
+        if (t.duration > 0.0) p.set ("duration" + n, juce::String (juce::roundToInt (t.duration)));
+        if (t.trackNumber > 0) p.set ("trackNumber" + n, juce::String (t.trackNumber));
+    }
+    return resultOf (call (p));
+}
+
+juce::String AudioScrobblerService::getToken (const Endpoints& ep, const juce::String& key, const juce::String& secret, const HttpTransport& http)
+{
+    juce::StringPairArray p;
+    p.set ("method", "auth.getToken");
+    p.set ("api_key", key);
+    p.set ("api_sig", signature (p, secret));
+    const auto r = http ("GET", juce::URL (ep.api).withParameter ("method", p["method"]).withParameter ("api_key", key).withParameter ("api_sig", p["api_sig"]), {}, {});
+    if (const auto xml = juce::parseXML (r.body); xml != nullptr && xml->getStringAttribute ("status") == "ok")
+        if (const auto* tok = xml->getChildByName ("token")) return tok->getAllSubText().trim();
+    return {};
+}
+
+juce::URL AudioScrobblerService::authorizeUrl (const Endpoints& ep, const juce::String& key, const juce::String& token)
+{
+    return juce::URL (ep.authPage).withParameter ("api_key", key).withParameter ("token", token);
+}
+
+AudioScrobblerService::Session AudioScrobblerService::getSession (const Endpoints& ep, const juce::String& key, const juce::String& secret,
+                                                                  const juce::String& token, const HttpTransport& http)
+{
+    juce::StringPairArray p;
+    p.set ("method", "auth.getSession");
+    p.set ("api_key", key);
+    p.set ("token", token);
+    p.set ("api_sig", signature (p, secret));
+    const auto r = http ("GET", juce::URL (ep.api).withParameter ("method", p["method"]).withParameter ("api_key", key)
+                                                  .withParameter ("token", token).withParameter ("api_sig", p["api_sig"]), {}, {});
+    Session s;
+    s.reachable = r.status != 0;
+    const auto xml = juce::parseXML (r.body);
+    if (xml == nullptr) return s;
+    if (xml->getStringAttribute ("status") == "ok")
+        if (const auto* session = xml->getChildByName ("session"))
+        {
+            s.user = session->getChildElementAllSubText ("name", {}).trim();
+            s.key = session->getChildElementAllSubText ("key", {}).trim();
+            s.ok = s.key.isNotEmpty();
+        }
+    if (const auto* err = xml->getChildByName ("error")) s.pending = err->getIntAttribute ("code") == 14;   // not approved yet
+    return s;
+}
+
+//==============================================================================
 void Scrobbler::rebuild (const ScrobbleConfig& cfg)
 {
     services.clear();
     if (cfg.listenbrainz.usable()) services.push_back (std::make_unique<ListenBrainzService> (cfg.listenbrainz.token, transport));
+    if (cfg.lastfm.usable())
+        services.push_back (std::make_unique<AudioScrobblerService> (AudioScrobblerService::lastfm(), cfg.lastfm.apiKey, cfg.lastfm.apiSecret, cfg.lastfm.token, transport));
+    if (cfg.librefm.usable())
+        services.push_back (std::make_unique<AudioScrobblerService> (AudioScrobblerService::librefm(), cfg.librefm.apiKey, cfg.librefm.apiSecret, cfg.librefm.token, transport));
     const juce::ScopedLock l (statusLock);
     if (! (cfg.listenbrainz == current.listenbrainz)) lost["listenbrainz"] = false;     // a new token: try again
+    if (! (cfg.lastfm == current.lastfm)) lost["lastfm"] = false;
+    if (! (cfg.librefm == current.librefm)) lost["librefm"] = false;
     current = cfg;
     built = true;
 }

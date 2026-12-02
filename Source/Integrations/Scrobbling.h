@@ -105,17 +105,52 @@ private:
     juce::String token;
 };
 
+/** Last.fm and Libre.fm: the AudioScrobbler 2.0 API (signed calls, XML answers). Desktop sign-in: auth.getToken,
+    the user approves Aura in the browser, then auth.getSession (polled) gives the session key. */
+class AudioScrobblerService final : public ScrobbleService
+{
+public:
+    struct Endpoints { juce::String id, name, api, authPage; };
+    static Endpoints lastfm();
+    static Endpoints librefm();
+
+    AudioScrobblerService (Endpoints ep, juce::String apiKey, juce::String apiSecret, juce::String sessionKey, HttpTransport http);
+    juce::String id() const override { return endpoints.id; }
+    juce::String name() const override { return endpoints.name; }
+    int maxBatch() const override { return 50; }
+    ScrobbleResult nowPlaying (const ScrobbleTrack& t) override;
+    ScrobbleResult scrobble (const std::vector<ScrobbleTrack>& batch) override;
+
+    /** md5 of the sorted name + value pairs (format and callback left out) followed by the secret. */
+    static juce::String signature (const juce::StringPairArray& params, const juce::String& secret);
+    /** The answer: Ok, or the error code mapped (9 invalid session -> AuthLost; 11, 16, 29 -> Retry; others -> Drop). */
+    static ScrobbleResult resultOf (const HttpResponse& r);
+
+    // sign-in (blocking: never on the UI thread)
+    static juce::String getToken (const Endpoints& ep, const juce::String& key, const juce::String& secret, const HttpTransport& http);
+    static juce::URL authorizeUrl (const Endpoints& ep, const juce::String& key, const juce::String& token);
+    struct Session { bool ok = false, pending = false, reachable = true; juce::String user, key; };
+    /** pending: the user has not approved yet (error 14). */
+    static Session getSession (const Endpoints& ep, const juce::String& key, const juce::String& secret, const juce::String& token, const HttpTransport& http);
+
+private:
+    HttpResponse call (juce::StringPairArray params) const;
+    Endpoints endpoints;
+    juce::String apiKey, apiSecret, session;
+};
+
 struct ScrobbleConfig
 {
     struct Account
     {
         bool enabled = false;
-        juce::String token, user;            // ListenBrainz user token / Last.fm session key
+        juce::String token, user;            // ListenBrainz user token / Last.fm, Libre.fm session key
+        juce::String apiKey, apiSecret;      // Last.fm, Libre.fm
         bool operator== (const Account&) const = default;
         bool usable() const { return enabled && token.isNotEmpty(); }
     };
-    Account listenbrainz;
-    bool any() const { return listenbrainz.usable(); }
+    Account listenbrainz, lastfm, librefm;
+    bool any() const { return listenbrainz.usable() || lastfm.usable() || librefm.usable(); }
     bool operator== (const ScrobbleConfig&) const = default;
 };
 
