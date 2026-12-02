@@ -25,6 +25,7 @@ juce::String CredentialStore::builtIn (const juce::String& provider, const juce:
         { { "tidal",   "client_secret" }, NX_BUILTIN_TIDAL_CLIENT_SECRET },
         { { "qobuz",   "app_id" },        NX_BUILTIN_QOBUZ_APP_ID },
         { { "qobuz",   "app_secret" },    NX_BUILTIN_QOBUZ_APP_SECRET },
+        { { "discord", "client_id" },     NX_BUILTIN_DISCORD_CLIENT_ID },
     };
     const auto it = defaults.find ({ provider, key });
     return it != defaults.end() ? juce::String (it->second) : juce::String();

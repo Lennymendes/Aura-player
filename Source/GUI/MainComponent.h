@@ -19,6 +19,7 @@
 #include "StudioView.h"
 #include "TagDoctor.h"
 #include "LyricsEditor.h"
+#include "DiscordCustomizer.h"
 
 namespace nx
 {
@@ -128,6 +129,7 @@ public:
     StudioView studioView;
     TagDoctor tagDoctor;
     LyricsEditor lyricsEditor;
+    DiscordCustomizer discordCustomizer;
     int playerHeight() const;
     /** Wide screens: 1 up to 1600 px of window width, then rising to 104 / 84 at 2560 px (the bar, its icons and texts). */
     float playerScale() const;
@@ -147,6 +149,8 @@ public:
     void showTagDoctor() { tagDoctor.setBounds (getLocalBounds()); tagDoctor.open(); }
     void showLyricsEditor (bool sync) { lyricsEditor.setBounds (getLocalBounds()); lyricsEditor.open (sync); }
     LyricsEditor& getLyricsEditor() { return lyricsEditor; }
+    void showDiscordCustomizer() { discordCustomizer.setBounds (getLocalBounds()); discordCustomizer.open(); }
+    DiscordCustomizer& getDiscordCustomizer() { return discordCustomizer; }
     StudioView& getStudioView() { return studioView; }
     TagDoctor& getTagDoctor() { return tagDoctor; }
     ArtworkViewer& getArtworkViewer() { return artworkViewer; }

@@ -89,7 +89,7 @@ void SettingsWindow::paint (juce::Graphics& g)
 
     const auto ids = SettingsPage::tabIds();
     const auto labels = SettingsPage::tabLabels();
-    const style::Icon icons[] = { style::Icon::Signal, style::Icon::Library, style::Icon::Theme, style::Icon::Phone, style::Icon::Studio, style::Icon::Plugin };
+    const style::Icon icons[] = { style::Icon::Signal, style::Icon::Library, style::Icon::Theme, style::Icon::Phone, style::Icon::Globe, style::Icon::Studio, style::Icon::Plugin };
     for (int i = 0; i < ids.size(); ++i)
     {
         auto r = tabBounds (i).toFloat();
@@ -104,7 +104,7 @@ void SettingsWindow::paint (juce::Graphics& g)
             g.setColour (t.accent());
             g.fillRoundedRectangle (r.getX(), r.getY() + 9.0f, 3.0f, r.getHeight() - 18.0f, 1.5f);
         }
-        style::drawIcon (g, icons[juce::jmin (i, 5)], r.removeFromLeft (40.0f).withSizeKeepingCentre (18, 18), on ? t.accent() : t.textCol().withAlpha (0.75f));
+        style::drawIcon (g, icons[juce::jmin (i, 6)], r.removeFromLeft (40.0f).withSizeKeepingCentre (18, 18), on ? t.accent() : t.textCol().withAlpha (0.75f));
         g.setColour (on ? t.textCol() : t.textCol().withAlpha (0.82f));
         g.setFont (style::font (14.0f, on));
         g.drawText (labels[i], r, juce::Justification::centredLeft, true);

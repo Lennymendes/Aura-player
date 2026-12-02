@@ -2432,6 +2432,71 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                              + juce::String ((int) quitOnce) + "] quits " + juce::String (quits) + ", état " + juce::String (stateBeforeQuit) + qdiag + kdiag);
             }
 
+            // 7. Réglages › Intégrations › Discord: off by default (no thread), the customisation panel (real click), the tab bar
+            {
+                settle (700);
+                const bool offNoThread = ! (bool) app.settings().get ("discord").getProperty ("enabled", false) && app.getIntegrations() == nullptr && ! app.integrationsRunning();
+                // without a Client ID, switching it on still opens nothing
+                bool noIdNoThread = true;
+                if (app.discordClientId().isEmpty())
+                {
+                    app.settings().set ("discord", juce::JSON::parse ("{\"enabled\": true}"));
+                    settle (700);
+                    noIdNoThread = app.getIntegrations() == nullptr && app.discordStatus().contains ("accounts.json");
+                    app.settings().set ("discord", juce::var (new juce::DynamicObject()));
+                    settle (700);
+                }
+                sw.open ("integrations");
+                settle (200);
+                juce::TextButton* customise = nullptr;
+                for (auto* c : sw.getPage().content().getChildren())
+                    if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Personnaliser…"_t) customise = b;
+                const bool clicked = customise != nullptr && realClick (*customise) == customise;
+                auto& dc = main->getDiscordCustomizer();
+                const bool opened = dc.isVisible();
+                dc.details.setText ("{title} - {format}", true);
+                dc.state.setText ("{artist} sur {dac}", true);
+                dc.timestamps.setSelectedItemIndex (1, juce::sendNotificationSync);
+                settle (100);
+                const auto saved = app.settings().get ("discord");
+                const auto info = app.currentPresence();
+                const auto lines = dc.previewLines();
+                const bool savedOk = saved.getProperty ("details", {}).toString() == "{title} - {format}" && saved.getProperty ("timestamps", {}).toString() == "elapsed"
+                                     && ! (bool) saved.getProperty ("enabled", false);
+                const bool preview = lines.size() >= 3 && (info.hasTrack ? lines[1] == info.title + " - " + info.format : lines[1].contains (" - FLAC 24/192"));
+                shoot ("71_discord_personnaliser");
+                main->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                settle (100);
+                const bool closed = ! dc.isVisible();
+                // 7 tabs: every label fits its tab, the last tab above the version line, in French and in English, at 1280 x 720
+                main->setSize (1280, 720);
+                settle (150);
+                bool tabsFit = true;
+                juce::String tabsDiag;
+                for (const char* lang : { "fr", "en" })
+                {
+                    app.setLanguage (lang);
+                    settle (100);
+                    const auto labels = nx::SettingsPage::tabLabels();
+                    for (int i = 0; i < labels.size(); ++i)
+                    {
+                        const auto w = juce::GlyphArrangement::getStringWidth (nx::style::font (14.0f, true), labels[i]);
+                        if (w > (float) sw.tabBounds (i).getWidth() - 44.0f) { tabsFit = false; tabsDiag << labels[i] << " "; }
+                    }
+                    if (sw.tabBounds (labels.size() - 1).getBottom() > sw.panelBounds().getBottom() - 40) { tabsFit = false; tabsDiag << "bas "; }
+                    if (labels.size() != 7) tabsFit = false;
+                }
+                app.setLanguage ("fr");
+                app.settings().set ("discord", juce::var (new juce::DynamicObject()));
+                main->setSize (oldBounds.getWidth(), oldBounds.getHeight());
+                settle (100);
+                t.check (offNoThread && noIdNoThread && clicked && opened && savedOk && preview && closed && tabsFit,
+                         "Réglages › Intégrations : Discord désactivé par défaut (aucun fil), sans Client ID rien ne s'ouvre, « Personnaliser » (vrai clic) enregistre et prévisualise, 7 onglets lisibles à 1280 px FR / EN ["_t
+                             + juce::String ((int) offNoThread) + juce::String ((int) noIdNoThread) + juce::String ((int) clicked) + juce::String ((int) opened)
+                             + juce::String ((int) savedOk) + juce::String ((int) preview) + juce::String ((int) closed) + juce::String ((int) tabsFit) + "] "
+                             + lines.joinIntoString (" | ") + " " + tabsDiag);
+            }
+
             if (! wasOnDesktop) main->removeFromDesktop();
             main->setBounds (oldBounds);
             app.navigate ({ nx::PageId::Settings, "interface" });

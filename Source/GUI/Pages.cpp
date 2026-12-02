@@ -1612,10 +1612,10 @@ void SettingsPage::explain (const juce::String& id)
     layoutRows.back().info = b;
 }
 
-juce::StringArray SettingsPage::tabIds() { return { "audio", "bibliotheque", "interface", "remote", "outils", "apropos" }; }
+juce::StringArray SettingsPage::tabIds() { return { "audio", "bibliotheque", "interface", "remote", "integrations", "outils", "apropos" }; }
 juce::StringArray SettingsPage::tabLabels()
 {
-    return { "Audio & Système"_t, "Bibliothèque & NAS"_t, "Interface"_t, "Aura Remote", "Outils Studio"_t, "À propos"_t };
+    return { "Audio & Système"_t, "Bibliothèque & NAS"_t, "Interface"_t, "Aura Remote", "Intégrations"_t, "Outils Studio"_t, "À propos"_t };
 }
 
 namespace
@@ -1730,6 +1730,24 @@ namespace
         return b;
     }
 
+    // a line of text refreshed twice a second (connection states)
+    struct LiveStatus : juce::Label, private juce::Timer
+    {
+        LiveStatus (AppContext& c, std::function<juce::String()> f) : ctx (c), fetch (std::move (f))
+        {
+            setTitle ("État"_t);
+            startTimer (500);
+            timerCallback();
+        }
+        void timerCallback() override
+        {
+            if (const auto s = fetch(); s != getText()) setText (s, juce::dontSendNotification);
+            setColour (juce::Label::textColourId, ctx.theme().textDim());
+        }
+        AppContext& ctx;
+        std::function<juce::String()> fetch;
+    };
+
     // Réglages › Audio › Minuterie de veille: time left / target, and the cancel button (refreshed every second)
     struct SleepStatus : juce::Component, private juce::Timer
     {
@@ -1772,6 +1790,7 @@ void SettingsPage::refresh()
     else if (tab == "bibliotheque") buildLibrary();
     else if (tab == "interface") buildInterface();
     else if (tab == "remote") buildRemote();
+    else if (tab == "integrations") buildIntegrations();
     else if (tab == "outils") buildTools();
     else buildAbout();
     layoutContent (getWidth() - viewport.getScrollBarThickness());
@@ -2215,6 +2234,22 @@ void SettingsPage::buildRemote()
         fullRow (makeRemotePanel (ctx).release(), RemotePanelHeight);
         row ("Régénérer le lien et le QR code (révoque les appareils déjà connectés)"_t, makeButton ("Nouveau code"_t, [this] { ctx.remote().regenerateToken(); refresh(); }));
     }
+}
+
+void SettingsPage::buildIntegrations()
+{
+    section ("Discord");
+    const auto discord = ctx.settings().get ("discord");
+    row ("Discord Rich Presence"_t, makeToggle ((bool) discord.getProperty ("enabled", false), [this] (bool v)
+    {
+        auto d = ctx.settings().get ("discord");
+        if (! d.isObject()) d = juce::var (new juce::DynamicObject());
+        d.getDynamicObject()->setProperty ("enabled", v);
+        ctx.settings().set ("discord", d);
+    }), 36, "Affiche dans votre statut Discord ce que vous écoutez (« Écoute Aura »). Connexion locale au logiciel Discord de cet ordinateur : "
+            "Aura n'envoie rien sur Internet (sauf les pochettes en ligne, désactivées par défaut)."_t);
+    row ("État"_t, new LiveStatus (ctx, [this] { return ctx.discordStatus(); }), 36);
+    row ("Texte, horodatage, album, pochettes"_t, makeButton ("Personnaliser…"_t, [this] { ctx.showDiscordCustomizer(); }), 36);
 }
 
 void SettingsPage::buildTools()

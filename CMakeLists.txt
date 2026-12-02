@@ -141,7 +141,7 @@ target_compile_definitions(NXPlayer PRIVATE NX_ENABLE_STREAMING=$<IF:$<BOOL:${NX
 
 # Built-in service credentials (optional). Given as -D options or environment variables (CI: repository
 # secrets), compiled into the app so users only sign in with their own account. Empty = the source page asks.
-foreach(_cred NX_SPOTIFY_CLIENT_ID NX_TIDAL_CLIENT_ID NX_TIDAL_CLIENT_SECRET NX_QOBUZ_APP_ID NX_QOBUZ_APP_SECRET)
+foreach(_cred NX_SPOTIFY_CLIENT_ID NX_TIDAL_CLIENT_ID NX_TIDAL_CLIENT_SECRET NX_QOBUZ_APP_ID NX_QOBUZ_APP_SECRET NX_DISCORD_CLIENT_ID)
     set(${_cred} "" CACHE STRING "Identifiant intégré (facultatif)")
     if("${${_cred}}" STREQUAL "" AND DEFINED ENV{${_cred}})
         set(${_cred} "$ENV{${_cred}}")
@@ -158,6 +158,7 @@ file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/nx_builtin_credenti
 #define NX_BUILTIN_TIDAL_CLIENT_SECRET "@NX_TIDAL_CLIENT_SECRET_VALUE@"
 #define NX_BUILTIN_QOBUZ_APP_ID        "@NX_QOBUZ_APP_ID_VALUE@"
 #define NX_BUILTIN_QOBUZ_APP_SECRET    "@NX_QOBUZ_APP_SECRET_VALUE@"
+#define NX_BUILTIN_DISCORD_CLIENT_ID   "@NX_DISCORD_CLIENT_ID_VALUE@"
 ]] @ONLY)
 target_include_directories(NXPlayer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 

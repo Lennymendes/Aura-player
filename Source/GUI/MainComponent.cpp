@@ -196,7 +196,7 @@ MainComponent::MainComponent (AppContext& c)
       remoteButton (style::Icon::Phone, "Aura Remote : piloter depuis le téléphone (QR code)"_t, c),
       settingsButton (style::Icon::Settings, "Réglages (Cmd/Ctrl + ,)"_t, c),
       streamerButton (style::Icon::Bolt, "Mode Streamer / Gaming : interface au repos (OBS, jeu), audio inchangé"_t, c),
-      audioStatus (c), auraDsp (c), artworkViewer (c), detailsSheet (c), studioView (c), tagDoctor (c), lyricsEditor (c),
+      audioStatus (c), auraDsp (c), artworkViewer (c), detailsSheet (c), studioView (c), tagDoctor (c), lyricsEditor (c), discordCustomizer (c),
       ctx (c), listing (c), nowPlaying (c), sourcePage (c), marketplace (c), queue (c), toast (c),
       settingsWindow (c), immersive (c), onboarding (c)
 {
@@ -239,6 +239,7 @@ MainComponent::MainComponent (AppContext& c)
     addChildComponent (studioView);
     addChildComponent (tagDoctor);
     addChildComponent (lyricsEditor);
+    addChildComponent (discordCustomizer);
     addChildComponent (onboarding);
     addChildComponent (toast);
     settingsWindow.onClose = [this] { grabKeyboardFocus(); };
@@ -425,7 +426,7 @@ void MainComponent::resized()
     if (queueVisible) r.removeFromRight (margin);
 
     for (auto* p : std::initializer_list<juce::Component*> { &listing, &nowPlaying, &sourcePage, &marketplace }) p->setBounds (r);
-    for (auto* o : std::initializer_list<juce::Component*> { &settingsWindow, &auraDsp, &immersive, &onboarding, &artworkViewer, &detailsSheet, &studioView, &tagDoctor, &lyricsEditor }) o->setBounds (getLocalBounds());
+    for (auto* o : std::initializer_list<juce::Component*> { &settingsWindow, &auraDsp, &immersive, &onboarding, &artworkViewer, &detailsSheet, &studioView, &tagDoctor, &lyricsEditor, &discordCustomizer }) o->setBounds (getLocalBounds());
     placeToast();
 }
 
@@ -997,6 +998,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
         else if (studioView.isVisible()) studioView.close();
         else if (tagDoctor.isVisible()) tagDoctor.close();
         else if (lyricsEditor.isVisible()) lyricsEditor.close();
+        else if (discordCustomizer.isVisible()) discordCustomizer.close();
         else if (auraDsp.isVisible()) auraDsp.close();
         else if (settingsWindow.isVisible()) settingsWindow.close();
         else if (immersive.isVisible()) setImmersive (false);

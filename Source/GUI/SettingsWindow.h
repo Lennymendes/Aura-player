@@ -24,9 +24,10 @@ public:
     SettingsPage& getPage() { return page; }
     std::function<void()> onClose;
 
-private:
     juce::Rectangle<int> panelBounds() const;
     juce::Rectangle<int> tabBounds (int i) const;
+
+private:
     AppContext& ctx;
     SettingsPage page;
     IconButton closeButton;

@@ -6,6 +6,7 @@
 #include "../Library/Library.h"
 #include "../Engine/PlaybackEngine.h"
 #include "SleepTimer.h"
+#include "../Integrations/DiscordPresence.h"
 #include "../Ext/ThemeEngine.h"
 #include "../DSP/HeadphoneEq.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -165,6 +166,13 @@ public:
     virtual void showSleepTimerMenu (juce::Component* anchor) = 0;
     /** The "Choisir l'heure" dialog (hours / minutes). */
     virtual void chooseSleepTime() = 0;
+    /** Discord Rich Presence (Réglages › Intégrations): what is playing as the presence sees it, the Client ID
+        (built in, or accounts.json › discord › client_id), the connection state, the customisation panel. */
+    virtual PresenceInfo currentPresence() = 0;
+    virtual juce::String discordClientId() = 0;
+    virtual juce::String discordStatus() = 0;
+    virtual bool integrationsRunning() = 0;
+    virtual void showDiscordCustomizer() = 0;
     virtual void showTagDoctor() = 0;
     /** Paroles › Modifier (sync false) / Synchronisation (true): the editor of the current track's .lrc. */
     virtual void showLyricsEditor (bool sync) = 0;

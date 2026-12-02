@@ -14,6 +14,7 @@ env:
   NX_TIDAL_CLIENT_SECRET: ${{ secrets.NX_TIDAL_CLIENT_SECRET }}
   NX_QOBUZ_APP_ID: ${{ secrets.NX_QOBUZ_APP_ID }}
   NX_QOBUZ_APP_SECRET: ${{ secrets.NX_QOBUZ_APP_SECRET }}
+  NX_DISCORD_CLIENT_ID: ${{ secrets.NX_DISCORD_CLIENT_ID || vars.NX_DISCORD_CLIENT_ID }}
 
 jobs:
   linux:

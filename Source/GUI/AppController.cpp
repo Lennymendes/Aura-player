@@ -429,6 +429,7 @@ AppController::~AppController()
     remoteServer->stop();
     sleepBlocker.setActive (false);
     mediaControls.reset();
+    stopIntegrations();
     for (int i = 0; i < 400 && nasDiscoveryRunning.load(); ++i) juce::Thread::sleep (10);   // the NAS thread uses the providers
     if (mainWindow) appSettings.set ("windowBounds", mainWindow->getWindowStateAsString());
     eng->stop();
@@ -1057,6 +1058,7 @@ void AppController::timerCallback()
     const double dt = juce::jlimit (0.001, 0.2, now - lastFrame);
     lastFrame = now;
     sleep->tick();
+    pushIntegrations();
     const bool playing = eng->getState() == PlaybackEngine::State::Playing;
     const bool visualisers = ! perf::streamer();          // Streamer mode: no FFT / VU for visualisers that are off
     if (visualisers) audioAnalyzer->update (dt, playing);
@@ -1325,6 +1327,62 @@ void AppController::showArtwork (const juce::String& key, const juce::String& ti
 }
 
 void AppController::showStudioView() { if (auto* m = getMainComponent()) m->showStudioView(); }
+
+//==============================================================================
+PresenceInfo AppController::currentPresence()
+{
+    PresenceInfo p;
+    const auto st = eng->getState();
+    const auto* t = currentTrack();
+    if (t == nullptr || st == PlaybackEngine::State::Stopped) return p;
+    p.hasTrack = true;
+    p.playing = st == PlaybackEngine::State::Playing || st == PlaybackEngine::State::Buffering;
+    p.title = t->title;
+    p.artist = t->displayArtist();
+    p.album = t->album;
+    p.format = presenceFormat (*t);
+    p.dac = eng->getOutputStatus().deviceName;
+    p.duration = t->duration;
+    p.position = externalPlaying ? 0.0 : eng->getPositionSeconds();
+    if (t->source == "local") p.localFile = t->uri;
+    return p;
+}
+
+juce::String AppController::discordStatus()
+{
+    if (discordClientId().isEmpty()) return "Aucun identifiant d'application Discord (Client ID) dans cette version : voir accounts.json"_t;
+    if (! (bool) appSettings.get ("discord").getProperty ("enabled", false)) return "Désactivé"_t;
+    return integrations != nullptr ? integrations->discordStatus() : juce::String ("Démarrage…"_t);
+}
+
+void AppController::showDiscordCustomizer() { if (auto* m = getMainComponent()) m->showDiscordCustomizer(); }
+
+void AppController::pushIntegrations()
+{
+    const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    if (now - lastIntegrationsPush < 0.5) return;
+    lastIntegrationsPush = now;
+    auto cfg = DiscordConfig::fromVar (appSettings.get ("discord"));
+    cfg.clientId = discordClientId();
+    // switched off (the default) or no Client ID: no thread, no socket
+    if (! cfg.enabled || cfg.clientId.isEmpty()) { stopIntegrations(); return; }
+    if (integrations == nullptr)
+    {
+        integrations = std::make_unique<Integrations> (dataDir);
+        integrations->start();
+    }
+    integrations->update (cfg, currentPresence());
+}
+
+void AppController::stopIntegrations()
+{
+    if (integrations == nullptr) return;
+    if (integrations->shutdown (2000)) { integrations.reset(); return; }
+    // shortcut: a request still running after 2 s (cover lookup, 10 s at most) is left to finish on its own; the object
+    // is not deleted under it. Cancellable requests if this shows up in the logs.
+    audioLog (juce::String::fromUTF8 ("Intégrations : arrêt différé (requête en cours)"));
+    juce::ignoreUnused (integrations.release());
+}
 
 void AppController::showSleepTimerMenu (juce::Component* anchor)
 {

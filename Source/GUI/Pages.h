@@ -179,6 +179,7 @@ private:
     void buildLibrary();
     void buildInterface();
     void buildRemote();
+    void buildIntegrations();
     void buildTools();
     void buildAbout();
 };

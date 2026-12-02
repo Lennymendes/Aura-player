@@ -10,6 +10,7 @@
 #include "../Core/Links.h"
 
 #include "AppContext.h"
+#include "../Integrations/Integrations.h"
 #include "../DSP/E9ds.h"
 #include "../DSP/StageAir.h"
 #include "Waveform.h"
@@ -147,6 +148,12 @@ public:
     /** Close button / Cmd+Q / Alt+F4: with "confirmQuit" on and music playing, an Annuler / Quitter dialog (one at a
         time); otherwise quits at once. Quitter runs the usual shutdown (windows hidden, then the DAC released). */
     void requestQuit();
+    PresenceInfo currentPresence() override;
+    juce::String discordClientId() override { return credentials->get ("discord", "client_id"); }
+    juce::String discordStatus() override;
+    bool integrationsRunning() override { return integrations != nullptr && integrations->isRunning(); }
+    void showDiscordCustomizer() override;
+    Integrations* getIntegrations() noexcept { return integrations.get(); }   // tests
     bool isQuitDialogOpen() const noexcept { return quitDialog; }
     /** Tests: replaces JUCEApplication::quit(). */
     std::function<void()> quitHook;
@@ -220,6 +227,10 @@ private:
     std::unique_ptr<UnifiedMediaProvider> unified;
     std::unique_ptr<PlaybackEngine> eng;
     std::unique_ptr<SleepTimer> sleep;
+    std::unique_ptr<Integrations> integrations;      // only while an integration is on
+    double lastIntegrationsPush = 0.0;
+    void pushIntegrations();
+    void stopIntegrations();
     bool quitDialog = false;
     std::unique_ptr<AudioAnalyzer> audioAnalyzer;
     std::unique_ptr<ArtworkCache> artworkCache;
