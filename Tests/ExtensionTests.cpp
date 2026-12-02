@@ -2394,7 +2394,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 app.engine().seek (0.0);                               // the whole track ahead: it cannot end during the scenario
                 settle (200);
                 const int opensBefore = virtualDac->opens;
-                const double posBefore = app.engine().getPositionSeconds();
+                const auto blocksBefore = app.engine().getStats().callbacks.load();   // blocks rendered: the music goes on
                 app.requestQuit();          // what systemRequestedQuit (close button / Cmd+Q / Alt+F4) calls; the test app has no controller there
                 settle (100);
                 const int modals = juce::ModalComponentManager::getInstance()->getNumModalComponents();
@@ -2405,12 +2405,11 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 const bool cancelClicked = cancelB != nullptr && clickIn (*cancelB);
                 settle (300);
                 const bool kept = quits == 2 && ! app.isQuitDialogOpen() && app.engine().getState() == nx::PlaybackEngine::State::Playing
-                                  && virtualDac->opens == opensBefore && virtualDac->isRunning() && app.engine().getPositionSeconds() > posBefore;
+                                  && virtualDac->opens == opensBefore && virtualDac->isRunning() && app.engine().getStats().callbacks.load() > blocksBefore;
                 juce::String kdiag;
                 kdiag << " kept: q" << quits << (app.isQuitDialogOpen() ? " ouverte" : "") << " état " << (int) app.engine().getState()
                       << " ouvertures " << opensBefore << "->" << virtualDac->opens << (virtualDac->isRunning() ? " DAC actif" : " DAC arrêté")
-                      << " position " << juce::String (posBefore, 2) << "->" << juce::String (app.engine().getPositionSeconds(), 2)
-                      << " / " << juce::String (app.engine().getDurationSeconds(), 2);
+                      << " blocs " << (int) blocksBefore << "->" << (int) app.engine().getStats().callbacks.load();
                 if (app.engine().getState() != nx::PlaybackEngine::State::Playing) { app.engine().play(); settle (300); }   // the short test track may have ended
                 const int stateBeforeQuit = (int) app.engine().getState();
                 app.requestQuit();
