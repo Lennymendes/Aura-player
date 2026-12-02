@@ -3,6 +3,7 @@
 #include "Http.h"
 #include <map>
 #include <nx_builtin_credentials.h>
+#include "../Core/Secrets.h"
 #if JUCE_LINUX || JUCE_MAC
  #include <sys/stat.h>
 #endif
@@ -11,10 +12,24 @@ namespace nx
 {
 
 //==============================================================================
+namespace
+{
+    // tokens, secrets, session keys: masked in every log (Secrets.h)
+    void registerIfSecret (const juce::String& key, const juce::var& value)
+    {
+        const auto k = key.toLowerCase();
+        if (k.contains ("token") || k.contains ("secret") || k.contains ("session") || k.contains ("key") || k.contains ("password"))
+            secrets::registerSecret (value.toString());
+    }
+}
+
 CredentialStore::CredentialStore (juce::File f) : file (std::move (f))
 {
     root = juce::JSON::parse (file);
     if (! root.isObject()) root = juce::var (new juce::DynamicObject());
+    for (auto& provider : root.getDynamicObject()->getProperties())
+        if (auto* o = provider.value.getDynamicObject())
+            for (auto& p : o->getProperties()) registerIfSecret (p.name.toString(), p.value);
 }
 
 juce::String CredentialStore::builtIn (const juce::String& provider, const juce::String& key)
@@ -43,6 +58,7 @@ juce::String CredentialStore::get (const juce::String& provider, const juce::Str
 
 void CredentialStore::set (const juce::String& provider, const juce::String& key, const juce::String& value)
 {
+    registerIfSecret (key, value);
     {
         const juce::ScopedLock l (lock);
         auto* obj = root.getDynamicObject();

@@ -1009,6 +1009,7 @@ void AppController::updateSystemNowPlaying (bool force)
 void AppController::onTrackChanged()
 {
     sleep->trackChanged();
+    ++playbackSerial;
     if (mediaControls != nullptr && nowPlayingArtworkSent.isNotEmpty())
     {
         const auto* t = currentTrack();
@@ -1340,6 +1341,9 @@ PresenceInfo AppController::currentPresence()
     p.title = t->title;
     p.artist = t->displayArtist();
     p.album = t->album;
+    p.albumArtist = t->albumArtist;
+    p.trackNumber = t->trackNumber;
+    p.serial = playbackSerial;
     p.format = presenceFormat (*t);
     p.dac = eng->getOutputStatus().deviceName;
     p.duration = t->duration;
@@ -1364,14 +1368,74 @@ void AppController::pushIntegrations()
     lastIntegrationsPush = now;
     auto cfg = DiscordConfig::fromVar (appSettings.get ("discord"));
     cfg.clientId = discordClientId();
-    // switched off (the default) or no Client ID: no thread, no socket
-    if (! cfg.enabled || cfg.clientId.isEmpty()) { stopIntegrations(); return; }
+    if (cfg.clientId.isEmpty()) cfg.enabled = false;
+    const auto scrobble = scrobbleConfig();
+    // everything switched off (the default), or no Client ID / token: no thread, no socket, no request
+    if (! cfg.enabled && ! scrobble.any()) { stopIntegrations(); return; }
     if (integrations == nullptr)
     {
         integrations = std::make_unique<Integrations> (dataDir);
+        integrations->discord.covers.transport = integrationsTransport;
+        integrations->scrobbler.transport = integrationsTransport;
         integrations->start();
     }
-    integrations->update (cfg, currentPresence());
+    integrations->update (cfg, scrobble, currentPresence());
+}
+
+ScrobbleConfig AppController::scrobbleConfig()
+{
+    ScrobbleConfig c;
+    const auto s = appSettings.get ("scrobble");
+    c.listenbrainz.enabled = (bool) s.getProperty ("listenbrainz", {}).getProperty ("enabled", false);
+    c.listenbrainz.token = credentials->get ("listenbrainz", "token");
+    c.listenbrainz.user = credentials->get ("listenbrainz", "user");
+    return c;
+}
+
+juce::String AppController::scrobbleStatus (const juce::String& service)
+{
+    if (const auto it = scrobbleMessages.find (service); it != scrobbleMessages.end() && it->second.isNotEmpty()) return it->second;
+    const auto cfg = scrobbleConfig();
+    const auto& a = cfg.listenbrainz;
+    juce::ignoreUnused (service);
+    if (a.token.isEmpty()) return "Non connecté"_t;
+    juce::String s = "Connecté : "_t + a.user;
+    if (integrations != nullptr && integrations->scrobbler.authLost (service)) return "Jeton refusé par le service : reconnectez-vous"_t;
+    if (! a.enabled) s << " " << "(envoi désactivé)"_t;
+    if (integrations != nullptr)
+        if (const int n = integrations->scrobbler.pendingCount (service); n > 0) s << juce::String::fromUTF8 (" \xc2\xb7 ") << n << " " << "en attente d'envoi"_t;
+    return s;
+}
+
+void AppController::connectScrobbler (const juce::String& service, const juce::String& token)
+{
+    const auto t = token.trim();
+    if (service != "listenbrainz" || t.isEmpty()) return;
+    secrets::registerSecret (t);
+    scrobbleMessages[service] = "Vérification du jeton…"_t;
+    std::weak_ptr<int> weak = alive;
+    juce::Thread::launch ([this, weak, t, service, http = integrationsTransport]
+    {
+        const auto v = ListenBrainzService::validate (t, http);
+        juce::MessageManager::callAsync ([this, weak, t, service, v]
+        {
+            if (weak.expired()) return;
+            if (v.valid)
+            {
+                credentials->set (service, "token", t);
+                credentials->set (service, "user", v.user);
+                scrobbleMessages.erase (service);
+                audioLog ("ListenBrainz : " + juce::String::fromUTF8 ("connecté (") + v.user + ")");
+            }
+            else scrobbleMessages[service] = v.reachable ? "Jeton refusé par ListenBrainz"_t : "ListenBrainz injoignable : réessayez plus tard"_t;
+        });
+    });
+}
+
+void AppController::disconnectScrobbler (const juce::String& service)
+{
+    credentials->clear (service);
+    scrobbleMessages.erase (service);
 }
 
 void AppController::stopIntegrations()

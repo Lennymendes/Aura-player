@@ -2497,6 +2497,70 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                              + lines.joinIntoString (" | ") + " " + tabsDiag);
             }
 
+            // 8. ListenBrainz: off by default (not one request while playing), token checked (real click), Now Playing sent with it, never in audio.log
+            {
+                struct Net { std::atomic<int> calls { 0 }; juce::CriticalSection lock; juce::StringArray urls, auths; };
+                auto net = std::make_shared<Net>();
+                app.integrationsTransport = [net] (const juce::String&, const juce::URL& url, const juce::StringPairArray& headers, const juce::String&)
+                {
+                    ++net->calls;
+                    {
+                        const juce::ScopedLock l (net->lock);
+                        net->urls.add (url.toString (false));
+                        net->auths.add (headers["Authorization"]);
+                    }
+                    nx::HttpResponse r;
+                    r.status = 200;
+                    r.body = url.toString (false).endsWith ("/validate-token") ? juce::String (R"({"valid": true, "user_name": "aura-test"})") : juce::String ("{}");
+                    return r;
+                };
+                const auto token = juce::String ("lb-UI-TEST-TOKEN-1122334455");
+                app.engine().play();
+                settle (1500);
+                const bool silent = net->calls.load() == 0 && app.getIntegrations() == nullptr;
+                sw.open ("integrations");
+                settle (200);
+                juce::TextEditor* editor = nullptr;
+                juce::TextButton* connect = nullptr;
+                for (auto* c : sw.getPage().content().getChildren())
+                    if (c->getTitle() == "Jeton utilisateur"_t)
+                        for (auto* k : c->getChildren())
+                        {
+                            if (auto* e = dynamic_cast<juce::TextEditor*> (k)) editor = e;
+                            if (auto* b = dynamic_cast<juce::TextButton*> (k)) connect = b;
+                        }
+                if (connect != nullptr) sw.getPage().setScrollY (juce::jmax (0, connect->getParentComponent()->getY() - 120));
+                settle (200);
+                if (editor != nullptr) editor->setText (token, false);
+                const bool clicked = connect != nullptr && realClick (*connect) == connect;
+                for (int i = 0; i < 60 && ! app.scrobblerConnected ("listenbrainz"); ++i) settle (50);
+                const bool connected = app.scrobblerConnected ("listenbrainz") && app.scrobbleStatus ("listenbrainz").contains ("aura-test");
+                auto on = juce::JSON::parse (R"({"listenbrainz": {"enabled": true}})");
+                app.settings().set ("scrobble", on);
+                bool nowPlaying = false;
+                for (int i = 0; i < 80 && ! nowPlaying; ++i)
+                {
+                    settle (50);
+                    const juce::ScopedLock l (net->lock);
+                    for (int k = 0; k < net->urls.size(); ++k)
+                        if (net->urls[k].endsWith ("/1/submit-listens") && net->auths[k] == "Token " + token) nowPlaying = true;
+                }
+                const bool notLogged = ! nx::audioLogFile().loadFileAsString().contains (token);
+                settle (600);
+                const bool disconnectHit = connect != nullptr && connect->getButtonText() == "Se déconnecter"_t && realClick (*connect) == connect;
+                settle (200);
+                const bool signedOut = ! app.scrobblerConnected ("listenbrainz") && app.scrobbleStatus ("listenbrainz") == "Non connecté"_t;
+                app.settings().set ("scrobble", juce::var (new juce::DynamicObject()));
+                settle (800);
+                const bool stopped = app.getIntegrations() == nullptr;
+                app.integrationsTransport = nx::defaultHttpTransport();
+                t.check (silent && clicked && connected && nowPlaying && notLogged && disconnectHit && signedOut && stopped,
+                         "ListenBrainz : désactivé = aucune requête pendant la lecture ; jeton vérifié (vrai clic), « En cours d'écoute » envoyé, jeton absent d'audio.log, déconnexion ["_t
+                             + juce::String ((int) silent) + juce::String ((int) clicked) + juce::String ((int) connected) + juce::String ((int) nowPlaying)
+                             + juce::String ((int) notLogged) + juce::String ((int) disconnectHit) + juce::String ((int) signedOut) + juce::String ((int) stopped) + "] "
+                             + app.scrobbleStatus ("listenbrainz") + " / " + juce::String (net->calls.load()) + " requêtes");
+            }
+
             if (! wasOnDesktop) main->removeFromDesktop();
             main->setBounds (oldBounds);
             app.navigate ({ nx::PageId::Settings, "interface" });

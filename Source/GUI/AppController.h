@@ -154,6 +154,13 @@ public:
     bool integrationsRunning() override { return integrations != nullptr && integrations->isRunning(); }
     void showDiscordCustomizer() override;
     Integrations* getIntegrations() noexcept { return integrations.get(); }   // tests
+    juce::String scrobbleStatus (const juce::String& service) override;
+    void connectScrobbler (const juce::String& service, const juce::String& token) override;
+    void disconnectScrobbler (const juce::String& service) override;
+    bool scrobblerConnected (const juce::String& service) override { return credentials->get (service, "token").isNotEmpty(); }
+    ScrobbleConfig scrobbleConfig();
+    /** Tests: every HTTP request of the integrations (artwork, scrobbling, token checks) goes through this. */
+    HttpTransport integrationsTransport = defaultHttpTransport();
     bool isQuitDialogOpen() const noexcept { return quitDialog; }
     /** Tests: replaces JUCEApplication::quit(). */
     std::function<void()> quitHook;
@@ -229,6 +236,8 @@ private:
     std::unique_ptr<SleepTimer> sleep;
     std::unique_ptr<Integrations> integrations;      // only while an integration is on
     double lastIntegrationsPush = 0.0;
+    int playbackSerial = 0;
+    std::map<juce::String, juce::String> scrobbleMessages;     // "Vérification du jeton…", "Jeton refusé"...
     void pushIntegrations();
     void stopIntegrations();
     bool quitDialog = false;

@@ -37,6 +37,9 @@ struct PresenceInfo
     bool hasTrack = false, playing = false;
     juce::String title, artist, album, format, dac;
     juce::String localFile;                      // local audio file (its MusicBrainz album id, read on the integrations thread)
+    juce::String albumArtist;
+    int trackNumber = 0;
+    int serial = 0;                              // + 1 at each engine track change (a new playback, for scrobbling)
     double duration = 0.0, position = 0.0;       // seconds
     bool operator== (const PresenceInfo&) const = default;
 };

@@ -57,9 +57,15 @@ inline juce::Time lastCrashTime()
 inline juce::File exportZip (const juce::String& summary, const juce::File& folder)
 {
     juce::ZipFile::Builder zip;
-    zip.addEntry (new juce::MemoryInputStream (summary.toRawUTF8(), summary.getNumBytesAsUTF8(), true), 9, "diagnostic.txt", juce::Time::getCurrentTime());
+    // service tokens masked again here (a log written by an older version, a token pasted in a path...)
+    auto addText = [&zip] (const juce::String& text, const juce::String& name, juce::Time when)
+    {
+        const auto clean = secrets::redact (text);
+        zip.addEntry (new juce::MemoryInputStream (clean.toRawUTF8(), clean.getNumBytesAsUTF8(), true), 9, name, when);
+    };
+    addText (summary, "diagnostic.txt", juce::Time::getCurrentTime());
     for (auto& f : { audioLogFile(), crashLogFile() })
-        if (f.existsAsFile()) zip.addFile (f, 9, f.getFileName());
+        if (f.existsAsFile()) addText (f.loadFileAsString(), f.getFileName(), f.getLastModificationTime());
     for (auto& f : systemCrashReports())
         zip.addFile (f, 9, "macOS/" + f.getFileName());
 

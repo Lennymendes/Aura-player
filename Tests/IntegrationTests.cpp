@@ -5,6 +5,8 @@
 #include "TestFramework.h"
 #include "../Source/Integrations/Integrations.h"
 #include "../Source/Library/Library.h"
+#include "../Source/Providers/MediaProvider.h"
+#include "../Source/Core/Diagnostics.h"
 
 using namespace nxtest;
 using namespace nx;
@@ -121,5 +123,249 @@ NX_TEST_SECTION (131, "Intégrations : Discord Rich Presence (IPC local, activit
         ckc (calls == 1, "pochettes : cache sur disque");
         cf2.transport = [&] (const juce::String&, const juce::URL&, const juce::StringPairArray&, const juce::String&) { ++calls; return HttpResponse(); };
         ckc (cf2.find ("A", "B", {}, 5000).isEmpty() && calls == 2 && cf2.find ("A", "B", {}, 5000).isEmpty() && calls == 3, "pochettes : hors ligne, pas mémorisé");
+    }
+}
+
+//==============================================================================
+NX_TEST_SECTION (132, "Intégrations : scrobbling (règles 50 % / 4 min, ListenBrainz, file hors ligne, jetons masqués)")
+{
+    auto ck = [&] (bool ok, const char* name, const juce::String& extra = {}) { t.check (ok, juce::String::fromUTF8 (name) + (extra.isNotEmpty() ? " " + extra.substring (0, 400) : juce::String())); };
+    auto playing = [] (const juce::String& title, double duration)
+    {
+        PresenceInfo p;
+        p.hasTrack = p.playing = true;
+        p.title = title; p.artist = "Artiste"; p.album = "Album"; p.duration = duration;
+        return p;
+    };
+    // runs the tracker for `seconds` in 0.5 s steps, the position following; returns the events
+    auto run = [] (ScrobbleTracker& tr, PresenceInfo& p, juce::int64& now, double seconds, bool advance = true)
+    {
+        std::vector<ScrobbleTracker::Event> all;
+        for (double s = 0; s < seconds - 1e-9; s += 0.5)
+        {
+            now += 500;
+            if (advance && p.playing) p.position += 0.5;
+            for (auto& e : tr.update (p, now)) all.push_back (e);
+        }
+        return all;
+    };
+    auto count = [] (const std::vector<ScrobbleTracker::Event>& ev, ScrobbleTracker::Event::Kind k) { int n = 0; for (auto& e : ev) if (e.kind == k) ++n; return n; };
+    using K = ScrobbleTracker::Event;
+
+    // 1. the rules
+    {
+        ScrobbleTracker tr;
+        juce::int64 now = 1700000000000;
+        auto p = playing ("A", 200.0);
+        auto first = tr.update (p, now);
+        const auto before = run (tr, p, now, 99.0);
+        const auto at = run (tr, p, now, 1.0);
+        const auto after = run (tr, p, now, 100.0);
+        ck (count (first, K::NowPlaying) == 1 && count (before, K::Scrobble) == 0 && count (at, K::Scrobble) == 1 && count (after, K::Scrobble) == 0
+                && ! at.empty() && at.back().track.timestamp == 1700000000,
+            "scrobbling : Now Playing au début, scrobble à 50 % (100 s sur 200), une seule fois, horodaté au début de l'écoute");
+
+        ScrobbleTracker tp;
+        now = 0;
+        auto q = playing ("B", 200.0);
+        tp.update (q, now);
+        auto e1 = run (tp, q, now, 60.0);
+        q.playing = false;
+        auto e2 = run (tp, q, now, 300.0);
+        q.playing = true;
+        auto e3 = run (tp, q, now, 39.0);
+        auto e4 = run (tp, q, now, 1.5);           // + the 0.5 s step of the resume (the clock counts between two playing snapshots)
+        ck (count (e1, K::Scrobble) + count (e2, K::Scrobble) + count (e3, K::Scrobble) == 0 && count (e4, K::Scrobble) == 1,
+            "scrobbling : 5 min de pause ne comptent pas (scrobble à 100 s réellement écoutées)");
+
+        ScrobbleTracker ts;
+        now = 0;
+        auto s = playing ("C", 200.0);
+        ts.update (s, now);
+        run (ts, s, now, 10.0);
+        s.position = 150.0;                                   // seek forward
+        auto es = run (ts, s, now, 5.0);
+        s.position = 2.0;                                     // seek back to the start: still the same playback
+        auto eb = run (ts, s, now, 5.0);
+        ck (count (es, K::Scrobble) == 0 && count (eb, K::NowPlaying) == 0 && std::abs (ts.listenedSeconds() - 20.0) < 0.01,
+            "scrobbling : les sauts (seek) n'ajoutent rien, revenir au début n'est pas une nouvelle écoute", juce::String (ts.listenedSeconds()));
+
+        ScrobbleTracker tl;
+        now = 0;
+        auto l = playing ("D", 600.0);
+        tl.update (l, now);
+        auto el1 = run (tl, l, now, 239.5);
+        auto el2 = run (tl, l, now, 0.5);
+        ScrobbleTracker tsh;
+        auto sh = playing ("E", 25.0);
+        tsh.update (sh, now);
+        auto esh = run (tsh, sh, now, 25.0);
+        ck (count (el1, K::Scrobble) == 0 && count (el2, K::Scrobble) == 1 && count (esh, K::Scrobble) == 0,
+            "scrobbling : 4 min suffisent pour un long morceau, un morceau de moins de 30 s n'est jamais scrobblé");
+
+        ScrobbleTracker tre;
+        now = 0;
+        auto r = playing ("F", 40.0);
+        tre.update (r, now);
+        auto er1 = run (tre, r, now, 39.5);
+        r.position = 0.0;                                     // repeat one: the track starts again
+        auto er2 = run (tre, r, now, 20.5);
+        auto ser = playing ("F", 40.0);
+        ser.serial = 7;                                       // a track change from the engine (same track queued twice)
+        auto er3 = tre.update (ser, now + 500);
+        ck (count (er1, K::Scrobble) == 1 && count (er2, K::NowPlaying) == 1 && count (er2, K::Scrobble) == 1 && count (er3, K::NowPlaying) == 1,
+            "scrobbling : répétition d'un morceau ou même morceau relancé = nouvelle écoute");
+    }
+
+    // 2. ListenBrainz: the requests (fake transport, no Internet)
+    {
+        ScrobbleTrack tk;
+        tk.title = "So What"; tk.artist = "Miles Davis"; tk.album = "Kind of Blue"; tk.duration = 562.0; tk.trackNumber = 1; tk.timestamp = 1700000000;
+        const auto single = juce::JSON::parse (ListenBrainzService::payload ("single", { tk }));
+        const auto now = juce::JSON::parse (ListenBrainzService::payload ("playing_now", { tk }));
+        const auto l = single["payload"][0];
+        ck (single["listen_type"].toString() == "single" && (juce::int64) l["listened_at"] == 1700000000 && l["track_metadata"]["artist_name"].toString() == "Miles Davis"
+                && l["track_metadata"]["release_name"].toString() == "Kind of Blue" && (juce::int64) l["track_metadata"]["additional_info"]["duration_ms"] == 562000
+                && ! now["payload"][0].hasProperty ("listened_at") && now["listen_type"].toString() == "playing_now",
+            "ListenBrainz : format submit-listens (single, playing_now sans horodatage)");
+
+        int calls = 0;
+        juce::String auth;
+        auto http = [&] (int status, juce::String body) -> HttpTransport
+        {
+            return [&calls, &auth, status, body] (const juce::String&, const juce::URL& u, const juce::StringPairArray& h, const juce::String&)
+            {
+                ++calls;
+                auth = h["Authorization"];
+                HttpResponse r;
+                r.status = status;
+                r.body = u.toString (false).endsWith ("/validate-token") ? body : juce::String ("{}");
+                return r;
+            };
+        };
+        const auto ok = ListenBrainzService::validate ("tok-1234567890", http (200, R"({"valid": true, "user_name": "lenny"})"));
+        const auto bad = ListenBrainzService::validate ("tok-1234567890", http (401, R"({"valid": false})"));
+        const auto off = ListenBrainzService::validate ("tok-1234567890", http (0, {}));
+        ck (ok.valid && ok.user == "lenny" && auth == "Token tok-1234567890" && ! bad.valid && bad.reachable && ! off.valid && ! off.reachable && calls == 3,
+            "ListenBrainz : validation du jeton (valide, refusé, injoignable)");
+    }
+
+    // 3. offline queue, retries, restart, refused token, cap, zero request when off
+    {
+        const auto token = juce::String ("lb-SECRET-TOKEN-0123456789");
+        secrets::registerSecret (token);
+        const auto queueFile = t.tempDir.getChildFile ("scrobbles-pending.json");
+        queueFile.deleteFile();
+        struct Net { int status = 0; std::vector<juce::String> bodies; std::vector<juce::String> auths; };
+        auto net = std::make_shared<Net>();
+        auto transport = [net] (const juce::String&, const juce::URL&, const juce::StringPairArray& h, const juce::String& body)
+        {
+            net->bodies.push_back (body);
+            net->auths.push_back (h["Authorization"]);
+            HttpResponse r;
+            r.status = net->status;
+            return r;
+        };
+        ScrobbleConfig cfg;
+        cfg.listenbrainz = { true, token, "lenny" };
+        juce::int64 now = 1700000000000;
+        auto feed = [&] (Scrobbler& s, PresenceInfo& p, double seconds)
+        {
+            for (double x = 0; x < seconds - 1e-9; x += 0.5) { now += 500; p.position += p.playing ? 0.5 : 0.0; s.tick (cfg, p, now); }
+        };
+        {
+            Scrobbler sc (queueFile);
+            sc.transport = transport;
+            sc.retryMs = 1000;
+            for (int k = 0; k < 3; ++k)          // three tracks listened offline
+            {
+                auto p = playing ("Hors ligne " + juce::String (k), 60.0);
+                p.serial = k;
+                feed (sc, p, 31.0);
+            }
+            const auto onDisk = queueFile.loadFileAsString();
+            const int tried = (int) net->bodies.size();
+            ck (sc.pendingCount ("listenbrainz") == 3 && queueFile.existsAsFile() && ! onDisk.contains (token) && onDisk.contains ("Hors ligne 2") && tried >= 4,
+                "file hors ligne : 3 écoutes gardées sur disque (sans le jeton), réessais espacés", juce::String (sc.pendingCount ("listenbrainz")) + " / " + juce::String (tried));
+        }
+        // Aura restarts, the network is back: one "import" request with the 3 listens, then the file is gone
+        net->status = 200;
+        net->bodies.clear();
+        {
+            Scrobbler sc (queueFile);
+            sc.transport = transport;
+            PresenceInfo idle;
+            sc.tick (cfg, idle, now += 500);
+            const auto sent = net->bodies.empty() ? juce::var() : juce::JSON::parse (net->bodies.back());
+            ck (sent["listen_type"].toString() == "import" && sent["payload"].size() == 3 && sc.pendingCount ("listenbrainz") == 0 && ! queueFile.existsAsFile()
+                    && ! net->auths.empty() && net->auths.back() == "Token " + token,
+                "file hors ligne : au redémarrage avec le réseau, les 3 écoutes partent en un envoi et la file est vidée");
+
+            // a refused token: kept, nothing more sent until the token changes
+            net->status = 401;
+            auto p = playing ("Refus", 60.0);
+            p.serial = 10;
+            feed (sc, p, 31.0);
+            const auto after401 = net->bodies.size();
+            feed (sc, p, 10.0);
+            const bool stopped = net->bodies.size() == after401 && sc.authLost ("listenbrainz") && sc.pendingCount ("listenbrainz") == 1;
+            net->status = 200;
+            cfg.listenbrainz.token = "lb-NEW-TOKEN-0123456789";
+            secrets::registerSecret (cfg.listenbrainz.token);
+            feed (sc, p, 1.0);
+            ck (stopped && ! sc.authLost ("listenbrainz") && sc.pendingCount ("listenbrainz") == 0,
+                "jeton refusé (401) : écoute gardée, plus de requête ; nouveau jeton : envoyée");
+
+            // a listen the server refuses (400): dropped, not retried forever
+            net->status = 400;
+            auto d = playing ("Refusée", 60.0);
+            d.serial = 11;
+            feed (sc, d, 31.0);
+            ck (sc.pendingCount ("listenbrainz") == 0, "écoute refusée par le service (400) : retirée de la file");
+        }
+        // cap and age
+        {
+            const auto f2 = t.tempDir.getChildFile ("cap.json");
+            ScrobbleQueue q (f2);
+            ScrobbleTrack tk;
+            tk.title = "x";
+            for (int i = 0; i < 1005; ++i) { tk.timestamp = 1700000000 + i; q.add ("listenbrainz", tk, 1700000000000LL + 2000000); }
+            tk.timestamp = 1700000000 - 15 * 24 * 3600;
+            q.add ("lastfm", tk, 1700000000000LL);
+            tk.timestamp = 1700000000;
+            q.add ("lastfm", tk, 1700000000000LL);
+            ck (q.size ("listenbrainz") == 1000 && q.peek ("listenbrainz", 1)[0].timestamp == 1700000005 && q.size ("lastfm") == 1,
+                "file hors ligne : 1000 écoutes au plus par service (les plus anciennes partent), plus de 14 jours retirées pour Last.fm / Libre.fm");
+        }
+        // switched off: not one request
+        {
+            net->bodies.clear();
+            Scrobbler sc (t.tempDir.getChildFile ("off.json"));
+            sc.transport = transport;
+            ScrobbleConfig off;
+            off.listenbrainz = { false, token, "lenny" };
+            auto p = playing ("Off", 60.0);
+            for (int i = 0; i < 200; ++i) { p.position += 0.5; sc.tick (off, p, now += 500); }
+            ScrobbleConfig noToken;
+            noToken.listenbrainz.enabled = true;
+            for (int i = 0; i < 200; ++i) { p.position += 0.5; sc.tick (noToken, p, now += 500); }
+            ck (net->bodies.empty(), "scrobbling désactivé ou sans jeton : aucune requête");
+        }
+    }
+
+    // 4. tokens masked: audio.log, the diagnostic summary and the exported zip
+    {
+        const auto token = juce::String ("lb-LEAK-CHECK-TOKEN-987654321");
+        CredentialStore store (t.tempDir.getChildFile ("accounts-test.json"));
+        store.set ("listenbrainz", "token", token);               // registered as a secret on the way
+        audioLog ("test : jeton " + token + " dans une ligne de journal");
+        const auto log = audioLogFile().loadFileAsString();
+        const auto zip = diagnostics::exportZip ("résumé avec " + token, t.tempDir.getChildFile ("zip"));
+        bool zipClean = zip.existsAsFile();
+        juce::ZipFile z (zip);
+        for (int i = 0; zipClean && i < z.getNumEntries(); ++i)
+            if (std::unique_ptr<juce::InputStream> in (z.createStreamForEntry (i)); in != nullptr) zipClean = ! in->readEntireStreamAsString().contains (token);
+        ck (! log.contains (token) && log.contains (secrets::mask (token)) && zipClean && z.getNumEntries() >= 2 && secrets::redact ("x " + token).endsWith ("4321"),
+            "jetons masqués dans audio.log, le résumé et le zip de diagnostic (••••4321)");
     }
 }

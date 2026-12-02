@@ -1384,5 +1384,20 @@
  "Discord n'est pas lancé (nouvel essai toutes les 15 s)": "Discord is not running (trying again every 15 s)",
  "Connexion à Discord…": "Connecting to Discord…",
  "Connecté à Discord": "Connected to Discord",
- "Identifiant d'application refusé par Discord (Client ID)": "Application ID refused by Discord (Client ID)"
+ "Identifiant d'application refusé par Discord (Client ID)": "Application ID refused by Discord (Client ID)",
+ "Connecté : ": "Connected: ",
+ "Jeton refusé par le service : reconnectez-vous": "Token refused by the service: sign in again",
+ "(envoi désactivé)": "(sending off)",
+ "en attente d'envoi": "waiting to be sent",
+ "Vérification du jeton…": "Checking the token…",
+ "Jeton refusé par ListenBrainz": "Token refused by ListenBrainz",
+ "ListenBrainz injoignable : réessayez plus tard": "ListenBrainz unreachable: try again later",
+ "Jeton utilisateur": "User token",
+ "Collez votre jeton utilisateur": "Paste your user token",
+ "Se déconnecter": "Sign out",
+ "Se connecter": "Sign in",
+ "Envoyer mes écoutes à ListenBrainz": "Send my listens to ListenBrainz",
+ "« En cours d'écoute » au début de chaque morceau, puis l'écoute est enregistrée une fois, dès la moitié du morceau ou 4 minutes réellement écoutées (pauses et sauts non comptés, morceaux de moins de 30 s ignorés). Hors ligne, les écoutes attendent sur cet ordinateur et partent dès que le réseau revient.": "\"Now playing\" at the start of each track, then the listen is recorded once, as soon as half the track or 4 minutes have really been listened to (pauses and skips not counted, tracks under 30 s ignored). Offline, listens wait on this computer and are sent as soon as the network is back.",
+ "Jeton utilisateur (listenbrainz.org › Paramètres)": "User token (listenbrainz.org › Settings)",
+ "Le jeton est vérifié auprès de ListenBrainz, puis gardé dans accounts.json (lisible par vous seul). Il n'apparaît jamais dans les journaux ni dans les diagnostics exportés.": "The token is checked with ListenBrainz, then kept in accounts.json (readable by you only). It never appears in the logs or in exported diagnostics."
 }

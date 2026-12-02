@@ -173,6 +173,12 @@ public:
     virtual juce::String discordStatus() = 0;
     virtual bool integrationsRunning() = 0;
     virtual void showDiscordCustomizer() = 0;
+    /** Scrobbling ("listenbrainz"): its status line, checking a user token (off the UI thread; the result updates the
+        status), signing out. */
+    virtual juce::String scrobbleStatus (const juce::String& service) = 0;
+    virtual void connectScrobbler (const juce::String& service, const juce::String& token) = 0;
+    virtual void disconnectScrobbler (const juce::String& service) = 0;
+    virtual bool scrobblerConnected (const juce::String& service) = 0;
     virtual void showTagDoctor() = 0;
     /** Paroles › Modifier (sync false) / Synchronisation (true): the editor of the current track's .lrc. */
     virtual void showLyricsEditor (bool sync) = 0;

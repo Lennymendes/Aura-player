@@ -1748,6 +1748,45 @@ namespace
         std::function<juce::String()> fetch;
     };
 
+    // Réglages › Intégrations: a user token (hidden while typed) and Se connecter, or Se déconnecter once connected
+    struct TokenRow : juce::Component, private juce::Timer
+    {
+        TokenRow (AppContext& c, juce::String svc) : ctx (c), service (std::move (svc))
+        {
+            setTitle ("Jeton utilisateur"_t);
+            editor.setPasswordCharacter ((juce::juce_wchar) 0x2022);
+            editor.setTextToShowWhenEmpty ("Collez votre jeton utilisateur"_t, ctx.theme().textDim());
+            editor.onReturnKey = [this] { button.triggerClick(); };
+            button.onClick = [this]
+            {
+                if (ctx.scrobblerConnected (service)) ctx.disconnectScrobbler (service);
+                else if (editor.getText().trim().isNotEmpty()) { ctx.connectScrobbler (service, editor.getText()); editor.clear(); }
+                timerCallback();
+            };
+            addAndMakeVisible (editor);
+            addAndMakeVisible (button);
+            startTimer (500);
+            timerCallback();
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            button.setBounds (r.removeFromRight (150).reduced (0, 2));
+            editor.setBounds (r.withTrimmedRight (8).reduced (0, 2));
+        }
+        void timerCallback() override
+        {
+            const bool on = ctx.scrobblerConnected (service);
+            editor.setVisible (! on);
+            const auto text = on ? "Se déconnecter"_t : "Se connecter"_t;
+            if (button.getButtonText() != text) button.setButtonText (text);
+        }
+        AppContext& ctx;
+        juce::String service;
+        juce::TextEditor editor;
+        juce::TextButton button;
+    };
+
     // Réglages › Audio › Minuterie de veille: time left / target, and the cancel button (refreshed every second)
     struct SleepStatus : juce::Component, private juce::Timer
     {
@@ -2250,6 +2289,22 @@ void SettingsPage::buildIntegrations()
             "Aura n'envoie rien sur Internet (sauf les pochettes en ligne, désactivées par défaut)."_t);
     row ("État"_t, new LiveStatus (ctx, [this] { return ctx.discordStatus(); }), 36);
     row ("Texte, horodatage, album, pochettes"_t, makeButton ("Personnaliser…"_t, [this] { ctx.showDiscordCustomizer(); }), 36);
+
+    section ("ListenBrainz");
+    const auto scrobble = ctx.settings().get ("scrobble");
+    row ("Envoyer mes écoutes à ListenBrainz"_t, makeToggle ((bool) scrobble.getProperty ("listenbrainz", {}).getProperty ("enabled", false), [this] (bool v)
+    {
+        auto s = ctx.settings().get ("scrobble");
+        if (! s.isObject()) s = juce::var (new juce::DynamicObject());
+        auto lb = s.getProperty ("listenbrainz", {});
+        if (! lb.isObject()) { lb = juce::var (new juce::DynamicObject()); s.getDynamicObject()->setProperty ("listenbrainz", lb); }
+        lb.getDynamicObject()->setProperty ("enabled", v);
+        ctx.settings().set ("scrobble", s);
+    }), 36, "« En cours d'écoute » au début de chaque morceau, puis l'écoute est enregistrée une fois, dès la moitié du morceau ou 4 minutes réellement écoutées "
+            "(pauses et sauts non comptés, morceaux de moins de 30 s ignorés). Hors ligne, les écoutes attendent sur cet ordinateur et partent dès que le réseau revient."_t);
+    row ("Jeton utilisateur (listenbrainz.org › Paramètres)"_t, new TokenRow (ctx, "listenbrainz"), 36,
+         "Le jeton est vérifié auprès de ListenBrainz, puis gardé dans accounts.json (lisible par vous seul). Il n'apparaît jamais dans les journaux ni dans les diagnostics exportés."_t);
+    row ("État"_t, new LiveStatus (ctx, [this] { return ctx.scrobbleStatus ("listenbrainz"); }), 36);
 }
 
 void SettingsPage::buildTools()
