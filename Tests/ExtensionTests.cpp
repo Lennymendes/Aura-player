@@ -2520,17 +2520,25 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 const bool silent = net->calls.load() == 0 && app.getIntegrations() == nullptr;
                 sw.open ("integrations");
                 settle (200);
+                // looked up again before each use: the page can be rebuilt meanwhile (macOS), old pointers would be stale
                 juce::TextEditor* editor = nullptr;
                 juce::TextButton* connect = nullptr;
-                for (auto* c : sw.getPage().content().getChildren())
-                    if (c->getTitle() == "Jeton utilisateur"_t)
-                        for (auto* k : c->getChildren())
-                        {
-                            if (auto* e = dynamic_cast<juce::TextEditor*> (k)) editor = e;
-                            if (auto* b = dynamic_cast<juce::TextButton*> (k)) connect = b;
-                        }
+                auto findLb = [&]
+                {
+                    editor = nullptr;
+                    connect = nullptr;
+                    for (auto* c : sw.getPage().content().getChildren())
+                        if (c->getTitle() == "Jeton utilisateur"_t)
+                            for (auto* k : c->getChildren())
+                            {
+                                if (auto* e = dynamic_cast<juce::TextEditor*> (k)) editor = e;
+                                if (auto* b = dynamic_cast<juce::TextButton*> (k)) connect = b;
+                            }
+                };
+                findLb();
                 if (connect != nullptr) sw.getPage().setScrollY (juce::jmax (0, connect->getParentComponent()->getY() - 120));
                 settle (200);
+                findLb();
                 if (editor != nullptr) editor->setText (token, false);
                 juce::String lbDiag;
                 lbDiag << " avant clic : éditeur " << (editor != nullptr ? juce::String (editor->getText().length()) + (editor->isShowing() ? " visible" : " caché") : juce::String ("absent"))
@@ -2552,6 +2560,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 }
                 const bool notLogged = ! nx::audioLogFile().loadFileAsString().contains (token);
                 settle (600);
+                findLb();
                 const bool disconnectHit = connect != nullptr && connect->getButtonText() == "Se déconnecter"_t && realClick (*connect) == connect;
                 settle (200);
                 const bool signedOut = ! app.scrobblerConnected ("listenbrainz") && app.scrobbleStatus ("listenbrainz") == "Non connecté"_t;
@@ -2592,36 +2601,52 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 auto find = [&] (const juce::String& title) -> juce::Component* { for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == title) return c; return nullptr; };
                 auto childOf = [] (juce::Component* row, int index) -> juce::Component* { return row != nullptr && index < row->getNumChildComponents() ? row->getChildComponent (index) : nullptr; };
                 // the first "Compte" row is Last.fm (Libre.fm comes after)
-                juce::Array<juce::Component*> accounts;
-                for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == "Compte"_t) accounts.add (c);
-                auto* lastfmButton = dynamic_cast<juce::TextButton*> (childOf (accounts[0], 0));
+                // looked up again before each use (the page can be rebuilt meanwhile)
+                juce::TextButton* lastfmButton = nullptr;
+                juce::TextEditor *keyEd = nullptr, *secretEd = nullptr;
+                juce::TextButton* saveB = nullptr;
+                auto findLfm = [&]
+                {
+                    juce::Array<juce::Component*> accounts;
+                    for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == "Compte"_t) accounts.add (c);
+                    lastfmButton = dynamic_cast<juce::TextButton*> (childOf (accounts[0], 0));
+                    auto* keyRow = find ("Utiliser ma propre clé API"_t);
+                    keyEd = dynamic_cast<juce::TextEditor*> (childOf (keyRow, 0));
+                    secretEd = dynamic_cast<juce::TextEditor*> (childOf (keyRow, 1));
+                    saveB = dynamic_cast<juce::TextButton*> (childOf (keyRow, 2));
+                    return keyRow;
+                };
+                findLfm();
                 const bool missingSaid = builtInKey || (app.scrobbleStatus ("lastfm").contains ("last.fm/api") && lastfmButton != nullptr && ! lastfmButton->isEnabled());
-                auto* keyRow = find ("Utiliser ma propre clé API"_t);
-                auto* keyEd = dynamic_cast<juce::TextEditor*> (childOf (keyRow, 0));
-                auto* secretEd = dynamic_cast<juce::TextEditor*> (childOf (keyRow, 1));
-                auto* saveB = dynamic_cast<juce::TextButton*> (childOf (keyRow, 2));
-                if (keyRow != nullptr) sw.getPage().setScrollY (juce::jmax (0, keyRow->getY() - 260));
+                if (auto* keyRow = findLfm()) sw.getPage().setScrollY (juce::jmax (0, keyRow->getY() - 260));
                 settle (200);
+                findLfm();
                 if (keyEd != nullptr) keyEd->setText ("PERSONAL-KEY-0123456789", false);
                 if (secretEd != nullptr) secretEd->setText ("PERSONAL-SECRET-0123456789", false);
                 const bool keySaved = saveB != nullptr && realClick (*saveB) == saveB && app.scrobblerHasApiKey ("lastfm");
                 settle (400);
+                findLfm();
                 const bool signInClicked = lastfmButton != nullptr && lastfmButton->isEnabled() && realClick (*lastfmButton) == lastfmButton;
                 settle (100);
-                const bool waiting = app.scrobblerWaiting ("lastfm") && app.scrobbleStatus ("lastfm") == "En attente du navigateur…"_t && lastfmButton->getButtonText() == "Annuler"_t;
+                findLfm();
+                const bool waiting = app.scrobblerWaiting ("lastfm") && app.scrobbleStatus ("lastfm") == "En attente du navigateur…"_t && lastfmButton != nullptr && lastfmButton->getButtonText() == "Annuler"_t;
                 for (int i = 0; i < 80 && ! app.scrobblerConnected ("lastfm"); ++i) settle (50);
+                findLfm();
                 const bool connected = app.scrobblerConnected ("lastfm") && app.scrobbleStatus ("lastfm").contains ("aura-lfm") && opened.contains ("last.fm/api/auth")
                                        && opened.contains ("UI-TOKEN-1") && opened.contains ("PERSONAL-KEY-0123456789");
                 settle (400);
+                findLfm();
                 // sign out, then a sign-in the user never approves: Annuler stops it
-                const bool signedOut = realClick (*lastfmButton) == lastfmButton && ! app.scrobblerConnected ("lastfm");
+                const bool signedOut = lastfmButton != nullptr && realClick (*lastfmButton) == lastfmButton && ! app.scrobblerConnected ("lastfm");
                 { const juce::ScopedLock l (net->lock); net->approve = false; net->sessions = 0; }
                 settle (400);
-                realClick (*lastfmButton);
+                findLfm();
+                if (lastfmButton != nullptr) realClick (*lastfmButton);
                 settle (300);
                 const bool waiting2 = app.scrobblerWaiting ("lastfm");
                 settle (400);
-                const bool cancelHit = lastfmButton->getButtonText() == "Annuler"_t && realClick (*lastfmButton) == lastfmButton;
+                findLfm();
+                const bool cancelHit = lastfmButton != nullptr && lastfmButton->getButtonText() == "Annuler"_t && realClick (*lastfmButton) == lastfmButton;
                 int polls;
                 { const juce::ScopedLock l (net->lock); polls = net->sessions; }
                 settle (600);
