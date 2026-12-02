@@ -2664,11 +2664,11 @@ NX_TEST_SECTION (123, "E9DS avec la conversion PCM -> DSD (XZ Automatic, DSD128 
         rig.engine->setQueue ({ EngineRig::item (f) }, 0, true);
         rig.runToEnd (1024, 60.0, [&] (int block)
         {
+            // the meter holds the last block the decoder processed, ahead of playback (it may have reached the end of
+            // the file already): the largest value seen while playing
+            r.meter = juce::jmax (r.meter, e9->reductionDb.load());
             if (block == 300)
-            {
                 for (auto& nd : rig.engine->getSignalPath().nodes) if (nd.stage == "DSP") r.dsp = nd.title;
-                r.meter = e9->reductionDb.load();
-            }
         }, 1u << 16);
         r.rate = rig.cap->config.sampleRate;
         r.low = level (rig.cap->capturedDsd, r.rate, 1000.0);
