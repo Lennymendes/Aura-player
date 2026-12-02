@@ -2532,7 +2532,12 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 if (connect != nullptr) sw.getPage().setScrollY (juce::jmax (0, connect->getParentComponent()->getY() - 120));
                 settle (200);
                 if (editor != nullptr) editor->setText (token, false);
+                juce::String lbDiag;
+                lbDiag << " avant clic : éditeur " << (editor != nullptr ? juce::String (editor->getText().length()) + (editor->isShowing() ? " visible" : " caché") : juce::String ("absent"))
+                       << ", bouton « " << (connect != nullptr ? connect->getButtonText() : juce::String()) << " », connecté " << (int) app.scrobblerConnected ("listenbrainz")
+                       << ", modales " << juce::ModalComponentManager::getInstance()->getNumModalComponents();
                 const bool clicked = connect != nullptr && realClick (*connect) == connect;
+                lbDiag << " ; après clic : " << app.scrobbleStatus ("listenbrainz") << ", éditeur " << (editor != nullptr ? editor->getText().length() : -1);
                 for (int i = 0; i < 60 && ! app.scrobblerConnected ("listenbrainz"); ++i) settle (50);
                 const bool connected = app.scrobblerConnected ("listenbrainz") && app.scrobbleStatus ("listenbrainz").contains ("aura-test");
                 auto on = juce::JSON::parse (R"({"listenbrainz": {"enabled": true}})");
@@ -2558,7 +2563,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          "ListenBrainz : désactivé = aucune requête pendant la lecture ; jeton vérifié (vrai clic), « En cours d'écoute » envoyé, jeton absent d'audio.log, déconnexion ["_t
                              + juce::String ((int) silent) + juce::String ((int) clicked) + juce::String ((int) connected) + juce::String ((int) nowPlaying)
                              + juce::String ((int) notLogged) + juce::String ((int) disconnectHit) + juce::String ((int) signedOut) + juce::String ((int) stopped) + "] "
-                             + app.scrobbleStatus ("listenbrainz") + " / " + juce::String (net->calls.load()) + " requêtes");
+                             + app.scrobbleStatus ("listenbrainz") + " / " + juce::String (net->calls.load()) + " requêtes" + lbDiag);
             }
 
             // 9. Last.fm: no built-in key -> said so, button off; personal key (real click); browser sign-in (real clicks) and Annuler
