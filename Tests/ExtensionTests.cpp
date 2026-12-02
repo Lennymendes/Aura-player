@@ -2595,7 +2595,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                     const juce::ScopedLock l (net->lock);
                     if (method == "auth.getToken") r.body = R"(<lfm status="ok"><token>UI-TOKEN-1</token></lfm>)";
                     else if (method == "auth.getSession")
-                        r.body = ++net->sessions >= 3 && net->approve ? juce::String (R"(<lfm status="ok"><session><name>aura-lfm</name><key>SK-UI-0123456789</key></session></lfm>)")
+                        r.body = ++net->sessions >= 8 && net->approve ? juce::String (R"(<lfm status="ok"><session><name>aura-lfm</name><key>SK-UI-0123456789</key></session></lfm>)")
                                                                       : juce::String (R"(<lfm status="failed"><error code="14">Unauthorized Token</error></lfm>)");
                     else r.body = R"(<lfm status="ok"/>)";
                     return r;
@@ -2635,8 +2635,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 settle (400);
                 findLfm();
                 const bool signInClicked = lastfmButton != nullptr && lastfmButton->isEnabled() && realClick (*lastfmButton) == lastfmButton;
-                settle (100);
-                findLfm();
+                findLfm();                       // approval comes at the 8th poll (about 0,5 s): still waiting here
                 const bool waiting = app.scrobblerWaiting ("lastfm") && app.scrobbleStatus ("lastfm") == "En attente du navigateur…"_t && lastfmButton != nullptr && lastfmButton->getButtonText() == "Annuler"_t;
                 for (int i = 0; i < 80 && ! app.scrobblerConnected ("lastfm"); ++i) settle (50);
                 findLfm();
