@@ -2407,8 +2407,14 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 if (app.engine().getState() != nx::PlaybackEngine::State::Playing) { app.engine().play(); settle (300); }   // the short test track may have ended
                 const int stateBeforeQuit = (int) app.engine().getState();
                 app.requestQuit();
-                settle (100);
+                juce::String qdiag;
+                qdiag << " q0 " << quits << (app.isQuitDialogOpen() ? " ouverte" : " fermée");
                 auto* quitB = dialogButton ("Quitter"_t);
+                settle (100);
+                qdiag << " q1 " << quits << (app.isQuitDialogOpen() ? " ouverte" : " fermée") << " modal "
+                      << (juce::Component::getCurrentlyModalComponent() != nullptr ? typeid (*juce::Component::getCurrentlyModalComponent()).name() : "aucun")
+                      << (quitB != nullptr ? " bouton" : " sans bouton");
+                if (quitB == nullptr) quitB = dialogButton ("Quitter"_t);
                 const bool quitClicked = quitB != nullptr && clickIn (*quitB);
                 const bool quitOnce = quits == 3 && ! app.isQuitDialogOpen();
                 app.quitHook = nullptr;
@@ -2417,7 +2423,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          "confirmation à la fermeture : désactivée par défaut, sans boîte en pause / option coupée ; Annuler (vrai clic) : lecture continue, DAC non touché ; Quitter (vrai clic) : une fermeture ["_t
                              + juce::String ((int) offByDefault) + juce::String ((int) playing) + juce::String ((int) offQuits) + juce::String ((int) pausedQuits)
                              + juce::String ((int) oneDialog) + juce::String ((int) cancelClicked) + juce::String ((int) kept) + juce::String ((int) quitClicked)
-                             + juce::String ((int) quitOnce) + "] quits " + juce::String (quits) + ", état " + juce::String (stateBeforeQuit));
+                             + juce::String ((int) quitOnce) + "] quits " + juce::String (quits) + ", état " + juce::String (stateBeforeQuit) + qdiag);
             }
 
             if (! wasOnDesktop) main->removeFromDesktop();
