@@ -1843,6 +1843,15 @@ NX_TEST_SECTION (118, "Sous-étape G : modulateur PCM -> DSD (bruit dans la band
                         {
                             same = false;
                             diff << " " << ch << "c/" << order << "e/DSD" << multiple << "/s" << sig;
+                            if (sig == 0 && ch == 1)
+                            {
+                                // where: the noise shaper's design (prepare) or the loop (process)?
+                                size_t first = 0;
+                                while (first < oa.size() && oa[first] == ob[first]) ++first;
+                                int ntfSame = 0;
+                                for (double w : { 0.001, 0.01, 0.05, 0.2, 1.0, 3.0 }) ntfSame += a.ntfMagnitude (w) == b.ntfMagnitude (w) ? 1 : 0;
+                                diff << " [1er octet différent " << (int) first << ", NTF identique " << ntfSame << "/6, réinit. " << (int) a.loopResets << "/" << (int) b.loopResets << "]";
+                            }
                         }
                         compared += oa.size();
                     }
