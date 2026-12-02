@@ -2092,13 +2092,14 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             {
                 const auto p = main->getLocalPoint (&target, target.getLocalBounds().getCentre());
                 auto* hit = main->getComponentAt (p);
-                if (peer != nullptr)
+                // the window's current peer: changing the language rebuilds the native window on macOS
+                if (auto* current = main->getPeer())
                 {
                     const auto now = juce::Time::currentTimeMillis();
                     const auto mouse = juce::MouseInputSource::InputSourceType::mouse;
-                    peer->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, now);
-                    peer->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0.0f, now + 10);
-                    peer->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, now + 40);
+                    current->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, now);
+                    current->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0.0f, now + 10);
+                    current->handleMouseEvent (mouse, p.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, now + 40);
                 }
                 settle (150);                                     // the window's asynchronous focus hand-back runs here
                 return hit;
@@ -2543,7 +2544,9 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 juce::String lbDiag;
                 lbDiag << " avant clic : éditeur " << (editor != nullptr ? juce::String (editor->getText().length()) + (editor->isShowing() ? " visible" : " caché") : juce::String ("absent"))
                        << ", bouton « " << (connect != nullptr ? connect->getButtonText() : juce::String()) << " », connecté " << (int) app.scrobblerConnected ("listenbrainz")
-                       << ", modales " << juce::ModalComponentManager::getInstance()->getNumModalComponents();
+                       << ", modales " << juce::ModalComponentManager::getInstance()->getNumModalComponents()
+                       << (main->getPeer() == peer ? ", même fenêtre native" : ", fenêtre native recréée")
+                       << ", fenêtre au premier plan " << (int) (main->getPeer() != nullptr && main->getPeer()->isFocused());
                 const bool clicked = connect != nullptr && realClick (*connect) == connect;
                 lbDiag << " ; après clic : " << app.scrobbleStatus ("listenbrainz") << ", éditeur " << (editor != nullptr ? editor->getText().length() : -1);
                 for (int i = 0; i < 60 && ! app.scrobblerConnected ("listenbrainz"); ++i) settle (50);
