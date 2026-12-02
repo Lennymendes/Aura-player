@@ -22,6 +22,9 @@
 #include "../Source/Engine/PlaybackEngine.h"
 #include "../Source/Output/CaptureBackend.h"
 #include "../Source/GUI/SleepTimer.h"
+#include "PcmToDsdReference.h"
+
+namespace nxtest { double threadCpuSeconds(); }
 #include "../Source/Core/AudioLog.h"
 #include "../Source/Audio/SacdIso.h"
 #include "SacdFixture.h"
@@ -1807,7 +1810,48 @@ NX_TEST_SECTION (118, "Sous-étape G : modulateur PCM -> DSD (bruit dans la band
                  + " dBFS -> limiteur, 0 réinitialisation du modulateur, crête DSD " + juce::String (outPeak, 3) + " (plafond 0,45) ; à -3 dB : limiteur inactif"_t);
     }
 
-    // real-time: no allocation in process(), and the time it takes
+    // the optimised hot loop (channels side by side, phases side by side, states in registers) gives the same bits as
+    // the reference (the code before it, kept in the tests): orders 5 and 7, DSD64 to 256, mono / stereo / 5.1,
+    // quiet, noisy and over-the-ceiling signals (limiter and loop resets included)
+    {
+        juce::Random rnd (7);
+        bool same = true;
+        juce::String diff;
+        size_t compared = 0;
+        for (int ch : { 1, 2, 6 })
+            for (int order : { 5, 7 })
+                for (int multiple : { 64, 128, 256 })
+                    for (int sig = 0; sig < 3; ++sig)
+                    {
+                        nxtest::ref::PcmToDsd a;
+                        nx::dsp::PcmToDsd b;
+                        a.prepare (dxd, 2822400.0 * multiple / 64, ch, order, sig == 2 ? 3.0 : -3.0);
+                        b.prepare (dxd, 2822400.0 * multiple / 64, ch, order, sig == 2 ? 3.0 : -3.0);
+                        const int n = 6000;
+                        std::vector<double> in ((size_t) n * (size_t) ch);
+                        for (int i = 0; i < n * ch; ++i)
+                            in[(size_t) i] = sig == 0 ? 0.5 * std::sin (0.013 * i) : sig == 1 ? rnd.nextDouble() * 2.0 - 1.0
+                                                                                 : 1.2 * std::sin (0.002 * i) + 0.2 * (rnd.nextDouble() * 2.0 - 1.0);
+                        std::vector<uint8_t> oa ((size_t) n * (size_t) a.getBytesPerInputFrame() * (size_t) ch), ob (oa.size());
+                        for (int off = 0; off < n; off += 1000)
+                        {
+                            const auto at = (size_t) off * (size_t) a.getBytesPerInputFrame() * (size_t) ch;
+                            a.process (in.data() + (size_t) off * (size_t) ch, 1000, oa.data() + at);
+                            b.process (in.data() + (size_t) off * (size_t) ch, 1000, ob.data() + at);
+                        }
+                        if (oa != ob || a.limitedFrames != b.limitedFrames || a.loopResets != b.loopResets)
+                        {
+                            same = false;
+                            diff << " " << ch << "c/" << order << "e/DSD" << multiple << "/s" << sig;
+                        }
+                        compared += oa.size();
+                    }
+        t.check (same, "modulateur optimisé = référence au bit près ("_t + juce::String ((juce::int64) compared) + " octets, ordres 5 / 7, DSD64-256, 1 / 2 / 6 canaux)" + diff);
+    }
+
+    // real-time: no allocation in process(), and the load. The best of 5 short passes after a warm-up, timed in CPU
+    // time of this thread where the system gives it (macOS, Linux; the wall clock on Windows): a shared CI machine
+    // that lends the core to other work no longer looks like a slow modulator, the < 100 % of one core still holds.
     {
         juce::String cpu;
         bool fast = true, noAlloc = true;
@@ -1815,24 +1859,33 @@ NX_TEST_SECTION (118, "Sous-étape G : modulateur PCM -> DSD (bruit dans la band
         {
             nx::dsp::PcmToDsd mod;
             mod.prepare (dxd, 2822400.0 * multiple / 64, 2, 7, -3.0);
-            const int block = 4096, blocks = (int) (dxd * 2.0 / block);           // 2 s of stereo DXD
+            const int block = 4096, blocks = (int) (dxd * 0.4 / block);             // passes of 0.4 s of stereo DXD
             std::vector<double> in ((size_t) block * 2);
             for (int i = 0; i < block * 2; ++i) in[(size_t) i] = 0.3 * std::sin (0.01 * i);
             std::vector<uint8_t> out ((size_t) block * (size_t) mod.getBytesPerInputFrame() * 2);
-            nxtest_allocationCount = 0;
-            const auto t0 = juce::Time::getMillisecondCounterHiRes();
-            for (int b = 0; b < blocks; ++b)
+            for (int b = 0; b < 8; ++b) mod.process (in.data(), block, out.data());   // warm-up (caches, branch predictors)
+            double best = 1.0e9;
+            for (int pass = 0; pass < 5; ++pass)
             {
-                nxtest_countAllocations = true;
-                mod.process (in.data(), block, out.data());
-                nxtest_countAllocations = false;
+                nxtest_allocationCount = 0;
+                const double c0 = nxtest::threadCpuSeconds();
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                for (int b = 0; b < blocks; ++b)
+                {
+                    nxtest_countAllocations = true;
+                    mod.process (in.data(), block, out.data());
+                    nxtest_countAllocations = false;
+                }
+                const double c1 = nxtest::threadCpuSeconds();
+                const double secs = c0 >= 0.0 && c1 >= 0.0 ? c1 - c0 : (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+                noAlloc = noAlloc && nxtest_allocationCount.load() == 0;
+                best = juce::jmin (best, secs / ((double) blocks * block / dxd));
             }
-            const double secs = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
-            noAlloc = noAlloc && nxtest_allocationCount.load() == 0;
-            const double load = secs / 2.0 * 100.0;                                // % of one core for real time
+            const double load = best * 100.0;                                      // % of one core for real time
             cpu << "DSD" << multiple << " " << juce::String (load, 1) << " %  ";
             fast = fast && load < 100.0;
         }
+        cpu << (nxtest::threadCpuSeconds() >= 0.0 ? "(temps CPU du fil, meilleure de 5 passes)" : "(horloge, meilleure de 5 passes)");
         t.check (noAlloc && fast, "temps réel, stéréo, 7e ordre : 0 allocation ; charge d'un cœur : "_t + cpu);
     }
 

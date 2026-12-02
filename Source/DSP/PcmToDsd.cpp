@@ -80,10 +80,8 @@ void PcmToDsd::prepare (double inRate, double dsdRate, int numChannels, int ord,
 
     // --- interpolation filter DXD -> DSD: cut-off at the DXD Nyquist, images (> 330 kHz) 90 dB down -----------
     const auto h = designLowpass (taps * ratio, 0.5 / ratio, 90.0, (double) ratio);
-    coeffs.assign ((size_t) taps * (size_t) ratio, 0.0);
-    for (int r = 0; r < ratio; ++r)
-        for (int j = 0; j < taps; ++j)
-            coeffs[(size_t) r * (size_t) taps + (size_t) j] = h[(size_t) (j * ratio + r)];
+    // [tap][phase]: for one tap, the ratio phases are side by side (the interpolator runs the phases in parallel)
+    coeffs.assign (h.begin(), h.begin() + (std::ptrdiff_t) taps * ratio);
 
     history.assign ((size_t) channels * 2 * (size_t) taps, 0.0);
     historyPos.assign ((size_t) channels, 0);
@@ -117,10 +115,82 @@ double PcmToDsd::ntfMagnitude (double w) const noexcept
     return m;
 }
 
+namespace
+{
+    // The sigma-delta loop of one or two channels, NS sections known at compile time: the states live in registers.
+    // Two channels run side by side (two independent dependency chains, the core interleaves them); each channel
+    // goes through exactly the same operations, in the same order, as one channel alone: the bits do not change.
+    template <int NS, int NC>
+    void modulate (const double* const* up, double* const* st, const double (*sec)[4], int ratio, uint8_t* out, int stride,
+                   std::uint64_t& loopResets) noexcept
+    {
+        double z[NC][NS][2];
+        for (int c = 0; c < NC; ++c)
+            for (int s = 0; s < NS; ++s) { z[c][s][0] = st[c][s * 2]; z[c][s][1] = st[c][s * 2 + 1]; }
+        for (int b = 0; b < ratio / 8; ++b)
+        {
+            unsigned byte[NC] = {};
+            for (int bit = 0; bit < 8; ++bit)
+            {
+                const int i = b * 8 + bit;
+                double u[NC];
+                bool one[NC];
+                for (int c = 0; c < NC; ++c)
+                {
+                    double fb = 0.0;
+                    for (int s = 0; s < NS; ++s) fb += z[c][s][0];
+                    double w = up[c][i] + fb;
+                    if (std::abs (w) > 4.0)                                       // diverged: start the loop again
+                    {
+                        for (int s = 0; s < NS; ++s) z[c][s][0] = z[c][s][1] = 0.0;
+                        ++loopResets;
+                        w = up[c][i];
+                    }
+                    one[c] = w >= 0.0;
+                    u[c] = (one[c] ? 1.0 : -1.0) - w;
+                }
+                for (int s = 0; s < NS; ++s)
+                    for (int c = 0; c < NC; ++c)
+                    {
+                        const double o = u[c] + z[c][s][0];
+                        z[c][s][0] = sec[s][0] * u[c] - sec[s][2] * o + z[c][s][1];
+                        z[c][s][1] = sec[s][1] * u[c] - sec[s][3] * o;
+                        u[c] = o;
+                    }
+                for (int c = 0; c < NC; ++c) byte[c] = (byte[c] << 1) | (one[c] ? 1u : 0u);
+            }
+            for (int c = 0; c < NC; ++c) out[(size_t) b * (size_t) stride + (size_t) c] = (uint8_t) byte[c];
+        }
+        for (int c = 0; c < NC; ++c)
+            for (int s = 0; s < NS; ++s) { st[c][s * 2] = z[c][s][0]; st[c][s * 2 + 1] = z[c][s][1]; }
+    }
+
+    template <int NS>
+    void modulateAll (const double* upsampled, double* state, const double (*sec)[4], int channels, int ratio, uint8_t* out,
+                      std::uint64_t& loopResets) noexcept
+    {
+        int c = 0;
+        for (; c + 2 <= channels; c += 2)
+        {
+            const double* up[2] = { upsampled + (size_t) c * (size_t) ratio, upsampled + (size_t) (c + 1) * (size_t) ratio };
+            double* st[2] = { state + (size_t) c * NS * 2, state + (size_t) (c + 1) * NS * 2 };
+            modulate<NS, 2> (up, st, sec, ratio, out + c, channels, loopResets);
+        }
+        for (; c < channels; ++c)
+        {
+            const double* up[1] = { upsampled + (size_t) c * (size_t) ratio };
+            double* st[1] = { state + (size_t) c * NS * 2 };
+            modulate<NS, 1> (up, st, sec, ratio, out + c, channels, loopResets);
+        }
+    }
+}
+
 int PcmToDsd::process (const double* in, int frames, uint8_t* out) noexcept
 {
     const int bytesPerFrame = ratio / 8;
     const int nsec = (int) sections.size();
+    double sec[4][4] = {};
+    for (int s = 0; s < nsec && s < 4; ++s) { sec[s][0] = sections[(size_t) s].b1; sec[s][1] = sections[(size_t) s].b2; sec[s][2] = sections[(size_t) s].a1; sec[s][3] = sections[(size_t) s].a2; }
     const int cap = lookahead + 2;          // hold window: lookahead + 1 frames (the delay line holds lookahead frames)
     for (int f = 0; f < frames; ++f)
     {
@@ -151,57 +221,30 @@ int PcmToDsd::process (const double* in, int frames, uint8_t* out) noexcept
         {
             const double delayed = d[c];
             d[c] = x[c] * gain;
-            // 3. interpolation: newest-first history (mirrored, no modulo in the dot product)
+            // 3. interpolation: newest-first history (mirrored, no modulo in the dot product). The phases run side by
+            // side (one tap at a time, [tap][phase] coefficients, vectorised); each phase still sums its taps in the
+            // same order, from 0.0: the same result to the bit as one dot product per phase.
             auto& pos = historyPos[(size_t) c];
             pos = (pos + taps - 1) % taps;
             double* hist = history.data() + (size_t) c * 2 * (size_t) taps;
             hist[pos] = hist[pos + taps] = delayed * g;
             const double* hp = hist + pos;
-            double* up = upsampled.data() + (size_t) c * (size_t) ratio;
-            for (int r = 0; r < ratio; ++r)
+            double* __restrict up = upsampled.data() + (size_t) c * (size_t) ratio;
+            const double* __restrict k = coeffs.data();
+            for (int r = 0; r < ratio; ++r) up[r] = 0.0;
+            for (int j = 0; j < taps; ++j)
             {
-                const double* k = coeffs.data() + (size_t) r * (size_t) taps;
-                double acc = 0.0;
-                for (int j = 0; j < taps; ++j) acc += k[j] * hp[j];
-                up[r] = acc;
+                const double h = hp[j];
+                const double* __restrict kj = k + (size_t) j * (size_t) ratio;
+                for (int r = 0; r < ratio; ++r) up[r] += kj[r] * h;
             }
         }
         delayPos = (delayPos + 1) % lookahead;
 
         // 4. sigma-delta, error feedback: w = x + (NTF - 1) e, e = y - w  =>  Y = X + NTF E
-        for (int c = 0; c < channels; ++c)
-        {
-            double* st = state.data() + (size_t) c * (size_t) nsec * 2;
-            const double* up = upsampled.data() + (size_t) c * (size_t) ratio;
-            for (int b = 0; b < bytesPerFrame; ++b)
-            {
-                unsigned byte = 0;
-                for (int bit = 0; bit < 8; ++bit)
-                {
-                    double fb = 0.0;
-                    for (int s = 0; s < nsec; ++s) fb += st[s * 2];
-                    double w = up[b * 8 + bit] + fb;
-                    if (std::abs (w) > 4.0)                                       // diverged: start the loop again
-                    {
-                        std::fill (st, st + nsec * 2, 0.0);
-                        ++loopResets;
-                        w = up[b * 8 + bit];
-                    }
-                    const bool one = w >= 0.0;
-                    double u = (one ? 1.0 : -1.0) - w;
-                    for (int s = 0; s < nsec; ++s)
-                    {
-                        const auto& q = sections[(size_t) s];
-                        const double o = u + st[s * 2];
-                        st[s * 2] = q.b1 * u - q.a1 * o + st[s * 2 + 1];
-                        st[s * 2 + 1] = q.b2 * u - q.a2 * o;
-                        u = o;
-                    }
-                    byte = (byte << 1) | (one ? 1u : 0u);
-                }
-                out[((size_t) f * (size_t) bytesPerFrame + (size_t) b) * (size_t) channels + (size_t) c] = (uint8_t) byte;
-            }
-        }
+        uint8_t* o = out + (size_t) f * (size_t) bytesPerFrame * (size_t) channels;
+        if (nsec == 4) modulateAll<4> (upsampled.data(), state.data(), sec, channels, ratio, o, loopResets);
+        else           modulateAll<3> (upsampled.data(), state.data(), sec, channels, ratio, o, loopResets);
     }
     return frames * bytesPerFrame;
 }

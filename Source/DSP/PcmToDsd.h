@@ -47,7 +47,7 @@ private:
     int channels = 2, ratio = 8, order = 7, taps = 16, lookahead = 256;
     double gain = 0.5;
     std::vector<Section> sections;
-    std::vector<double> coeffs;                  // [phase][tap]
+    std::vector<double> coeffs;                  // [tap][phase]
     // per channel
     std::vector<double> history;                 // interpolator input, newest first (2 x taps, mirrored)
     std::vector<int> historyPos;
