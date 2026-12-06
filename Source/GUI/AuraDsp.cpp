@@ -5,6 +5,8 @@
 #include "../DSP/SmartComfort.h"
 #include "../DSP/E9ds.h"
 #include "../DSP/StageAir.h"
+#include <NXPlayerData.h>
+#include <set>
 
 namespace nx
 {
@@ -17,6 +19,39 @@ namespace
     juce::String hz (double f)
     {
         return f >= 1000.0 ? juce::String (f / 1000.0, f >= 10000.0 ? 1 : 2).replaceCharacter ('.', ',') + " kHz" : juce::String (juce::roundToInt (f)) + " Hz";
+    }
+    juce::String dB (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1).replaceCharacter ('.', ',') + " dB"; }
+
+    const char* const subtypes[] = { "over_the_ear", "on_ear", "in_ear", "earbuds" };
+    juce::String subtypeLabel (const juce::String& s)
+    {
+        return s == "over_the_ear" ? "Circum-auriculaire"_t : s == "on_ear" ? "Supra-auriculaire"_t : s == "in_ear" ? "Intra-auriculaire"_t
+             : s == "earbuds" ? "Écouteurs"_t : s;
+    }
+
+    /** A headphone profile as parametric bands: an Aura preset in the 7-band layout, any other in the free one. */
+    hpeq::ParametricBands toUserBands (const StudioToolsState& s)
+    {
+        if (const auto* p = s.eqPresetInfo()) return hpeq::toParametric (*p);
+        const auto& src = s.headphone().bands;
+        hpeq::ParametricBands b;
+        // shortcut: 7 bands or fewer are padded to 8 (flat peaks), as 7 would mean the Bass ... Treble layout; past 20 left out
+        b.count = juce::jlimit (8, hpeq::ParametricBands::capacity, (int) src.size());
+        for (int i = 0; i < b.count; ++i)
+            b[(size_t) i] = i < (int) src.size() ? hpeq::clampBand (src[(size_t) i]) : hpeq::Band { hpeq::BandType::Peak, 1000.0, 0.0, 1.0 };
+        return b;
+    }
+
+    juce::String bandsSummary (const std::vector<hpeq::Band>& bands)
+    {
+        juce::StringArray out;
+        for (auto& b : bands)
+        {
+            const char* code[] = { "LS", "PK", "HS", "LP", "HP", "BP", "BS" };
+            const bool pass = b.type == hpeq::BandType::LowPass || b.type == hpeq::BandType::HighPass;
+            out.add (juce::String (code[(int) b.type]) + " " + hz (b.freq) + (pass ? " " + juce::String (b.slope) + " dB/oct" : " " + dB (b.gain) + " Q" + juce::String (b.q, 2).replaceCharacter ('.', ',')));
+        }
+        return out.joinIntoString ("  ·  ");
     }
 }
 
@@ -39,7 +74,7 @@ int EqGraph::handleAt (juce::Point<float> pt) const
 {
     int best = -1;
     float bestD = 14.0f;
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < ctx.studioTools().parametricBands().count; ++i)
         if (const float d = handlePosition (i).getDistanceFrom (pt); d < bestD) { bestD = d; best = i; }
     return best;
 }
@@ -72,7 +107,7 @@ void EqGraph::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelD
     const int i = editable ? handleAt (e.position) : -1;
     if (i < 0) return;
     auto b = ctx.studioTools().parametricBands();
-    b[(size_t) i].q = juce::jlimit (0.5, 10.0, b[(size_t) i].q * std::pow (1.15, w.deltaY * 4.0));
+    b[(size_t) i].q = juce::jlimit (0.1, 20.0, b[(size_t) i].q * std::pow (1.15, w.deltaY * 4.0));
     if (onChange) onChange (b, true);
     repaint();
 }
@@ -114,26 +149,29 @@ void EqGraph::paint (juce::Graphics& g)
         g.setColour (c);
         g.strokePath (path, juce::PathStrokeType (width, juce::PathStrokeType::curved));
     };
-    const auto* preset = s.eqPresetInfo();
+    const auto& hpBands = s.headphone().bands;
     const auto peqBands = s.parametricBands();
+    const bool hp = s.hasHeadphone(), free = peqBands.count != 7;
     const double preamp = s.autoHeadroom.load() ? s.eqPreampDb.load() : 0.0;
+    auto hpDb = [&] (double f) { return hpeq::responseDb (hpBands.data(), (int) hpBands.size(), graphFs, f); };
+    auto peqDb = [&] (double f) { return hpeq::responseDb (peqBands.data(), peqBands.count, graphFs, f); };
     // the two equalisers on their own, faint, then the combined curve with the headroom
-    if (preset != nullptr && s.eqActive() && s.peqActive())
+    if (hp && s.eqActive() && s.peqActive())
     {
-        curve ([&] (double f) { return hpeq::responseDb (*preset, graphFs, f); }, t.accent2().withAlpha (0.45f), 1.2f);
-        curve ([&] (double f) { return hpeq::responseDb (peqBands.data(), 7, graphFs, f); }, t.textDim().withAlpha (0.55f), 1.2f);
+        curve (hpDb, t.accent2().withAlpha (0.45f), 1.2f);
+        curve (peqDb, t.textDim().withAlpha (0.55f), 1.2f);
     }
     if (s.eqActive() || s.peqActive())
         curve ([&] (double f) { return s.combinedDb (graphFs, f) + preamp; }, t.accent(), 2.4f);
     else if (editable)
-        curve ([&] (double f) { return hpeq::responseDb (peqBands.data(), 7, graphFs, f); }, t.textDim(), 1.6f);
-    else if (preset != nullptr)
-        curve ([&] (double f) { return hpeq::responseDb (*preset, graphFs, f); }, t.textDim(), 1.6f);
+        curve (peqDb, t.textDim(), 1.6f);
+    else if (hp)
+        curve (hpDb, t.textDim(), 1.6f);
 
     if (! editable) return;
     const auto mouse = getMouseXYRelative().toFloat();
     const int hot = dragging >= 0 ? dragging : handleAt (mouse);
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < peqBands.count; ++i)
     {
         const auto c = handlePosition (i);
         const auto r = juce::Rectangle<float> (20.0f, 20.0f).withCentre (c);
@@ -143,14 +181,14 @@ void EqGraph::paint (juce::Graphics& g)
         g.drawEllipse (r.reduced (0.5f), 1.6f);
         g.setColour (i == hot ? t.colour ("--nx-on-accent", juce::Colours::black) : t.textCol());
         g.setFont (style::font (10.5f, true));
-        g.drawText (i == 0 ? "B" : i == 6 ? "T" : juce::String (i), r, juce::Justification::centred);
+        g.drawText (free ? juce::String (i + 1) : i == 0 ? "B" : i == 6 ? "T" : juce::String (i), r, juce::Justification::centred);
     }
     if (hot >= 0)
     {
         const auto b = peqBands[(size_t) hot];
         g.setColour (t.textCol());
         g.setFont (style::font (11.5f, true));
-        g.drawText (BandStrip::bandName (hot) + "  " + (b.gain > 0 ? "+" : "") + juce::String (b.gain, 1).replaceCharacter ('.', ',') + " dB  " + hz (b.freq)
+        g.drawText (BandStrip::bandName (hot, free) + "  " + (b.gain > 0 ? "+" : "") + juce::String (b.gain, 1).replaceCharacter ('.', ',') + " dB  " + hz (b.freq)
                         + "  Q " + juce::String (b.q, 2).replaceCharacter ('.', ','),
                     plot.withHeight (16.0f).translated (0.0f, 2.0f), juce::Justification::centredRight);
     }
@@ -159,8 +197,15 @@ void EqGraph::paint (juce::Graphics& g)
 //==============================================================================
 // BandStrip
 //==============================================================================
-juce::String BandStrip::bandName (int i)
+namespace
 {
+    using BT = hpeq::BandType;
+    const BT typeOrder[] = { BT::Peak, BT::LowShelf, BT::HighShelf, BT::LowPass, BT::HighPass, BT::BandPass, BT::BandStop };
+}
+
+juce::String BandStrip::bandName (int i, bool free)
+{
+    if (free) return "Bande "_t + juce::String (i + 1);
     return i == 0 ? juce::String ("Bass") : i == 6 ? juce::String ("Treble") : "Band " + juce::String (i);
 }
 
@@ -180,9 +225,9 @@ BandStrip::BandStrip (AppContext& c, int i) : ctx (c), index (i),
         sl.onDragEnd = [this] { changed (true); };
         addAndMakeVisible (sl);
     };
-    setup (gain, -12.0, 12.0, 0.1, " dB");
-    setup (freq, 20.0, 20000.0, 1.0, " Hz");
-    setup (q, 0.5, 10.0, 0.01, "");
+    setup (gain, -24.0, 24.0, 0.1, " dB");
+    setup (freq, 10.0, 22000.0, 1.0, " Hz");
+    setup (q, 0.1, 20.0, 0.01, "");
     freq.setSkewFactorFromMidPoint (630.0);       // log-like: 20 Hz ... 630 Hz ... 20 kHz
     freq.textFromValueFunction = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + "k" : juce::String (juce::roundToInt (v)); };
     freq.valueFromTextFunction = [] (const juce::String& s)
@@ -193,14 +238,29 @@ BandStrip::BandStrip (AppContext& c, int i) : ctx (c), index (i),
     freq.setTextValueSuffix ({});
     gain.setDoubleClickReturnValue (true, 0.0);
     lookAndFeelChanged();
-    if (index == 1 || index == 5)
-    {
-        type.addItem ("Peak", 1);
-        type.addItem ("Low Shelf", 2);
-        type.addItem ("High Shelf", 3);
-        type.onChange = [this] { changed (true); };
-        addAndMakeVisible (type);
-    }
+    type.onChange = [this] { changed (true); };
+    addChildComponent (type);
+    setSlot (i, false);
+}
+
+void BandStrip::fillTypes()
+{
+    // item id = position in typeOrder + 1; the 7-band layout offers peak / shelves on Band 1 and 5 only
+    type.clear (juce::dontSendNotification);
+    const char* const names[] = { "Peak", "Low Shelf", "High Shelf", "Low Pass", "High Pass", "Band Pass", "Band Stop" };
+    for (int t = 0; t < (free ? 7 : 3); ++t) type.addItem (names[t], t + 1);
+    type.setVisible (free || index == 1 || index == 5);
+}
+
+void BandStrip::setSlot (int i, bool isFree)
+{
+    if (i == index && isFree == free && type.getNumItems() > 0) return;
+    index = i;
+    free = isFree;
+    fixedType = free ? hpeq::BandType::Peak : i == 0 ? hpeq::BandType::LowShelf : i == 6 ? hpeq::BandType::HighShelf : hpeq::BandType::Peak;
+    fillTypes();
+    resized();
+    repaint();
 }
 
 void BandStrip::lookAndFeelChanged()
@@ -224,15 +284,16 @@ void BandStrip::setBand (const hpeq::Band& b)
     gain.setValue (b.gain, juce::dontSendNotification);
     freq.setValue (b.freq, juce::dontSendNotification);
     q.setValue (b.q, juce::dontSendNotification);
-    if (type.isVisible()) type.setSelectedId (b.type == hpeq::BandType::LowShelf ? 2 : b.type == hpeq::BandType::HighShelf ? 3 : 1, juce::dontSendNotification);
+    if (type.isVisible()) type.setSelectedId ((int) (std::find (std::begin (typeOrder), std::end (typeOrder), b.type) - std::begin (typeOrder)) + 1, juce::dontSendNotification);
+    slope = b.slope;
     updating = false;
 }
 
 void BandStrip::changed (bool final)
 {
     if (updating || ! onChange) return;
-    const auto t = type.isVisible() ? (type.getSelectedId() == 2 ? hpeq::BandType::LowShelf : type.getSelectedId() == 3 ? hpeq::BandType::HighShelf : hpeq::BandType::Peak) : fixedType;
-    onChange (index, { t, freq.getValue(), gain.getValue(), q.getValue() }, final);
+    const auto t = type.isVisible() && type.getSelectedId() > 0 ? typeOrder[type.getSelectedId() - 1] : fixedType;
+    onChange (index, { t, freq.getValue(), gain.getValue(), q.getValue(), slope }, final);
 }
 
 void BandStrip::resized()
@@ -252,7 +313,7 @@ void BandStrip::paint (juce::Graphics& g)
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
     g.setColour (t.textCol());
     g.setFont (style::font (12.5f, true));
-    g.drawText (bandName (index), getLocalBounds().removeFromTop (20), juce::Justification::centred);
+    g.drawText (bandName (index, free), getLocalBounds().removeFromTop (20), juce::Justification::centred);
     if (! type.isVisible())
     {
         g.setColour (t.textDim());
@@ -288,7 +349,7 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     {
         auto& s = ctx.studioTools();
         s.autoHeadroom = headroom.getToggleState();
-        ctx.setHeadphoneEq (s.eqPreset.load(), s.eqBypass.load());     // preamp worked out again (and saved)
+        ctx.setHeadphoneBypass (s.eqBypass.load());     // preamp worked out again (and saved)
         repaint();
     };
     smart.onClick = [this] { ctx.setSmartComfort (smart.getToggleState()); repaint(); };
@@ -331,8 +392,8 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     hpEq.onClick = [this]
     {
         auto& s = ctx.studioTools();
-        const int preset = s.eqPreset.load() >= 0 ? s.eqPreset.load() : 0;     // first switch-on: Momentum M2
-        ctx.setHeadphoneEq (preset, ! hpEq.getToggleState());
+        if (s.hasHeadphone()) ctx.setHeadphoneBypass (! hpEq.getToggleState());
+        else ctx.setHeadphoneEq (0, ! hpEq.getToggleState());     // first switch-on: Momentum M2
         setView (View::Headphone);
     };
     peq.onClick = [this]
@@ -417,13 +478,30 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     search.setIndents (10, 0);
     search.setJustification (juce::Justification::centredLeft);
     search.onTextChange = [this] { refilter(); };
-    search.onReturnKey = [this] { for (int r = 0; r < (int) rows.size(); ++r) if (rows[(size_t) r] >= 0) { chooseRow (r); break; } };
+    search.onReturnKey = [this] { for (int r = 0; r < (int) rows.size(); ++r) if (rows[(size_t) r].kind == Row::Aura || rows[(size_t) r].kind == Row::Model) { chooseRow (r); break; } };
     addAndMakeVisible (search);
     list.setModel (this);
     list.setRowHeight (44);
     list.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     list.setOutlineThickness (0);
     addAndMakeVisible (list);
+    brandFilter.setTextWhenNothingSelected ("Toutes les marques"_t);
+    brandFilter.setTooltip ("Filtrer la base OPRA par marque"_t);
+    typeFilter.addItem ("Tous les types"_t, 1);
+    for (int i = 0; i < 4; ++i) typeFilter.addItem (subtypeLabel (subtypes[i]), i + 2);
+    typeFilter.setSelectedId (1, juce::dontSendNotification);
+    for (auto* cb : { &brandFilter, &typeFilter }) { cb->onChange = [this] { refilter(); }; addChildComponent (cb); }
+    pinButton.onClick = [this] { togglePin(); };
+    pinButton.setTooltip ("Épingler ce modèle dans « Mes casques » (8 au maximum), en haut de la liste"_t);
+    duplicateButton.setButtonText ("Dupliquer vers l'EQ utilisateur"_t);
+    duplicateButton.setTooltip ("Copie le profil dans l'égaliseur paramétrique pour l'ajuster (le profil d'origine ne change pas)"_t);
+    duplicateButton.onClick = [this] { duplicateToUserEq(); };
+    opraLink.setButtonText ("github.com/opra-project/OPRA");
+    opraLink.setURL (juce::URL ("https://github.com/opra-project/OPRA"));
+    opraLink.setFont (style::font (11.5f), false, juce::Justification::centredLeft);
+    opraLink.setTooltip ("OPRA : base ouverte de profils d'égalisation casque (données sous licence CC BY-SA 4.0)"_t);
+    for (auto* b : std::initializer_list<juce::Component*> { &pinButton, &duplicateButton, &opraLink }) addChildComponent (b);
+    opraLogo = juce::ImageCache::getFromMemory (NXData::opra_logo_png, NXData::opra_logo_pngSize);
 
     addAndMakeVisible (graph);
     graph.onChange = [this] (const hpeq::ParametricBands& b, bool final) { bandsChanged (b, final); };
@@ -439,6 +517,19 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
         addChildComponent (strip);
     }
     resetButton.onClick = [this] { bandsChanged (hpeq::flatParametric(), true); syncControls(); };
+    addBandButton.setButtonText ("+ Bande"_t);
+    addBandButton.setTooltip ("Ajoute une bande (20 au maximum, tous types de filtres)"_t);
+    addBandButton.onClick = [this]
+    {
+        auto b = ctx.studioTools().parametricBands();
+        if (b.count >= hpeq::ParametricBands::capacity) return;
+        b[(size_t) b.count++] = { hpeq::BandType::Peak, 1000.0, 0.0, 1.0 };
+        bandPage = (b.count - 1) / 7;
+        bandsChanged (b, true);
+        syncControls();
+    };
+    pageButton.onClick = [this] { ++bandPage; if (bandPage * 7 >= ctx.studioTools().parametricBands().count) bandPage = 0; syncControls(); resized(); };
+    for (auto* b : { &addBandButton, &pageButton }) addChildComponent (b);
     addPeqButton.setTooltip ("Un égaliseur paramétrique à vous, en plus du profil casque (en série, 64 bits) : ses bandes ne changent pas quand vous changez de casque."_t);
     addPeqButton.onClick = [this]
     {
@@ -450,11 +541,12 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     addChildComponent (addPeqButton);
     copyButton.onClick = [this]
     {
-        const auto* p = ctx.studioTools().eqPresetInfo();
-        if (p == nullptr) { ctx.showMessage ("Choisissez d'abord un profil casque"_t); return; }
-        ctx.setParametricEq (hpeq::toParametric (*p), true, true);
+        const auto& s = ctx.studioTools();
+        if (! s.hasHeadphone()) { ctx.showMessage ("Choisissez d'abord un profil casque"_t); return; }
+        ctx.setParametricEq (toUserBands (s), true, true);
+        bandPage = 0;
         syncControls();
-        ctx.showMessage ("Courbe copiée dans l'égaliseur paramétrique : "_t + p->displayName());
+        ctx.showMessage ("Courbe copiée dans l'égaliseur paramétrique : "_t + s.headphone().displayName());
         repaint();
     };
     saveButton.onClick = [this]
@@ -486,6 +578,7 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
 
 void AuraDspPanel::open()
 {
+    loadOpra();
     syncControls();
     setView (ctx.studioTools().peqActive() && ! ctx.studioTools().eqActive() ? View::Parametric : rowShown (HeadphoneEq) ? View::Headphone : View::E9ds);
     setVisible (true);
@@ -514,8 +607,7 @@ void AuraDspPanel::bandsChanged (const hpeq::ParametricBands& b, bool final)
     // live in the DSP at once; written to settings.json at the end of a gesture (or by the timer)
     ctx.setParametricEq (b, ctx.studioTools().peqActive(), final);
     saveQueued = ! final;
-    const auto now = ctx.studioTools().parametricBands();
-    for (int i = 0; i < 7; ++i) bands[i]->setBand (now[(size_t) i]);
+    layoutBands();
     graph.repaint();
     repaint (left);
 }
@@ -543,8 +635,11 @@ void AuraDspPanel::syncControls()
     e9Hf.setToggleState (e.mode.load() == E9dsState::DynamicHf, juce::dontSendNotification);
     addPeqButton.setButtonText (s.peqActive() ? "EQ paramétrique ›"_t : "+ EQ paramétrique"_t);
     if (const bool show = view == View::Headphone && s.eqActive(); show != addPeqButton.isVisible()) { addPeqButton.setVisible (show); resized(); }
-    const auto b = s.parametricBands();
-    for (int i = 0; i < 7; ++i) bands[i]->setBand (b[(size_t) i]);
+    layoutBands();
+    const bool opraOn = s.hasHeadphone() && s.headphone().isOpra();
+    pinButton.setEnabled (opraOn);
+    pinButton.setButtonText (opraOn && pinnedModels().contains (activeModelKey()) ? "★ Dans Mes casques"_t : "☆ Épingler"_t);
+    duplicateButton.setEnabled (s.hasHeadphone());
     const auto names = ctx.getParametricPresetNames();
     if (names.size() != userPresets.getNumItems())
     {
@@ -575,17 +670,149 @@ void AuraDspPanel::setView (View v)
 {
     view = v;
     const bool p = v == View::Parametric, h = v == View::Headphone, e = v == View::E9ds, a = v == View::Air;
-    search.setVisible (h);
-    list.setVisible (h);
+    for (auto* c : std::initializer_list<juce::Component*> { &search, &list, &brandFilter, &typeFilter, &pinButton, &duplicateButton, &opraLink }) c->setVisible (h);
     graph.setVisible (! e && ! a);
     for (auto* c : std::initializer_list<juce::Component*> { &airAmount, &airPreset[0], &airPreset[1], &airPreset[2] }) c->setVisible (a);
     for (auto* c : std::initializer_list<juce::Component*> { &e9Focus, &e9Amount, &e9Split, &e9Hf, &e9Sib, &e9Bril }) c->setVisible (e);
     addPeqButton.setVisible (h && ctx.studioTools().eqActive());
     graph.editable = p;
-    for (auto* b : bands) b->setVisible (p);
+    layoutBands();
     for (auto* c : std::initializer_list<juce::Component*> { &resetButton, &copyButton, &saveButton, &userPresets }) c->setVisible (p);
     startTimerHz (e ? 15 : 2);       // E9DS: the reduction meter
     resized();
+    repaint();
+}
+
+void AuraDspPanel::layoutBands()
+{
+    // 7 bands: Bass ... Treble; more: pages of 7 strips ("Bandes 8-14 ›"), every filter type
+    const auto b = ctx.studioTools().parametricBands();
+    const bool free = b.count != 7, shown = view == View::Parametric;
+    const int pages = (b.count + 6) / 7;
+    bandPage = juce::jlimit (0, pages - 1, bandPage);
+    for (int k = 0; k < 7; ++k)
+    {
+        const int i = bandPage * 7 + k;
+        bands[k]->setSlot (i, free);
+        bands[k]->setVisible (shown && i < b.count);
+        bands[k]->setBand (b[(size_t) i]);
+    }
+    const int next = (bandPage + 1) % pages;
+    pageButton.setButtonText ("Bandes "_t + juce::String (next * 7 + 1) + "-" + juce::String (juce::jmin (b.count, next * 7 + 7)) + " ›");
+    pageButton.setVisible (shown && pages > 1);
+    addBandButton.setVisible (shown && b.count < hpeq::ParametricBands::capacity);
+}
+
+void AuraDspPanel::loadOpra()
+{
+    if (opra != nullptr || opraLoading) return;
+    opraLoading = true;
+    juce::Component::SafePointer<AuraDspPanel> safe (this);
+    // 12 000+ profiles: parsed and indexed on a worker thread, the list fills in when it is ready
+    juce::Thread::launch ([safe]
+    {
+        auto idx = std::make_shared<OpraIndex>();
+        const auto& db = opra::embedded();
+        idx->db = &db;
+        idx->profilesOf.resize (db.products.size());
+        for (int i = 0; i < (int) db.profiles.size(); ++i) idx->profilesOf[(size_t) db.profiles[(size_t) i].product].push_back (i);
+        idx->haystack.resize (db.products.size());
+        idx->key.resize (db.products.size());
+        std::set<juce::String> brands;
+        for (int p = 0; p < (int) db.products.size(); ++p)
+        {
+            const auto& list = idx->profilesOf[(size_t) p];
+            if (list.empty()) continue;
+            const auto& prod = db.products[(size_t) p];
+            const auto vendor = db.vendors[(size_t) prod.vendor];
+            juce::String h = vendor + " " + prod.name + " " + (vendor + prod.name).removeCharacters (" -") + " " + subtypeLabel (prod.subtype);
+            for (int e : list) h << " " << db.profiles[(size_t) e].author << " " << db.profiles[(size_t) e].details;
+            idx->haystack[(size_t) p] = h.toLowerCase();
+            idx->key[(size_t) p] = db.profiles[(size_t) list.front()].id.upToFirstOccurrenceOf ("::", false, false);
+            idx->models.push_back (p);
+            brands.insert (vendor);
+        }
+        std::sort (idx->models.begin(), idx->models.end(), [&db] (int a, int b)
+        {
+            const auto& pa = db.products[(size_t) a]; const auto& pb = db.products[(size_t) b];
+            const int v = db.vendors[(size_t) pa.vendor].compareIgnoreCase (db.vendors[(size_t) pb.vendor]);
+            return v != 0 ? v < 0 : pa.name.compareNatural (pb.name) < 0;
+        });
+        idx->brands.assign (brands.begin(), brands.end());
+        std::sort (idx->brands.begin(), idx->brands.end(), [] (const juce::String& a, const juce::String& b) { return a.compareIgnoreCase (b) < 0; });
+        juce::MessageManager::callAsync ([safe, idx]
+        {
+            auto* self = safe.getComponent();
+            if (self == nullptr) return;
+            self->opra = idx;
+            self->brandFilter.addItem ("Toutes les marques"_t, 1);
+            for (int i = 0; i < (int) idx->brands.size(); ++i) self->brandFilter.addItem (idx->brands[(size_t) i], i + 2);
+            self->brandFilter.setSelectedId (1, juce::dontSendNotification);
+            self->refilter();
+        });
+    });
+}
+
+juce::StringArray AuraDspPanel::pinnedModels() const
+{
+    juce::StringArray out;
+    if (auto* a = ctx.settings().get ("opraPins").getArray())
+        for (auto& v : *a) if (out.size() < maxPins) out.addIfNotAlreadyThere (v.toString());
+    return out;
+}
+
+int AuraDspPanel::modelOfKey (const juce::String& key) const
+{
+    if (opra != nullptr)
+        for (int p : opra->models) if (opra->key[(size_t) p] == key) return p;
+    return -1;
+}
+
+juce::String AuraDspPanel::activeModelKey() const
+{
+    const auto& hp = ctx.studioTools().headphone();
+    return hp.isOpra() ? hp.id.upToFirstOccurrenceOf ("::", false, false) : juce::String();
+}
+
+void AuraDspPanel::togglePin()
+{
+    const auto key = activeModelKey();
+    if (key.isEmpty()) return;
+    auto pins = pinnedModels();
+    if (pins.contains (key)) pins.removeString (key);
+    else if (pins.size() >= maxPins) { ctx.showMessage ("« Mes casques » : 8 casques au maximum, retirez-en un d'abord"_t); return; }
+    else pins.add (key);
+    juce::Array<juce::var> list;
+    for (auto& k : pins) list.add (k);
+    ctx.settings().set ("opraPins", list);
+    syncControls();
+    refilter();
+}
+
+void AuraDspPanel::duplicateToUserEq()
+{
+    const auto& s = ctx.studioTools();
+    if (! s.hasHeadphone()) return;
+    const auto b = toUserBands (s);
+    ctx.setParametricEq (b, true, true);
+    ctx.setHeadphoneBypass (true);          // the copy replaces it: not the same correction twice
+    bandPage = 0;
+    showPeq = true;
+    saveStages();
+    ctx.showMessage ("Copié dans l'égaliseur utilisateur ("_t + juce::String (b.count) + " bandes), profil d'origine contourné : "_t + s.headphone().displayName());
+    syncControls();
+    setView (View::Parametric);
+}
+
+void AuraDspPanel::chooseOpraProfile (int e)
+{
+    if (opra == nullptr || e < 0 || e >= (int) opra->db->profiles.size()) return;
+    const auto& db = *opra->db;
+    const auto& p = db.profiles[(size_t) e];
+    // a copy: the OPRA data itself is never changed
+    ctx.setHeadphoneProfile ({ p.id, db.modelOf (p), db.vendorOf (p), p.author, p.details, p.bands, p.preampDb }, false);
+    syncControls();
+    list.repaint();
     repaint();
 }
 
@@ -593,16 +820,56 @@ void AuraDspPanel::refilter()
 {
     rows.clear();
     const auto q = search.getText().trim();
-    for (int studio = 0; studio < 2; ++studio)
+    const bool filtered = brandFilter.getSelectedId() > 1 || typeFilter.getSelectedId() > 1;
+    auto addModel = [this] (int p)
+    {
+        rows.push_back ({ Row::Model, p, {} });
+        if (p == expanded) for (int e : opra->profilesOf[(size_t) p]) rows.push_back ({ Row::Profile, e, {} });
+    };
+    // Mes casques (the full list only: a search or a filter goes through the whole base)
+    if (opra != nullptr && q.isEmpty() && ! filtered)
     {
         bool header = false;
-        for (int i = 0; i < (int) hpeq::presets().size(); ++i)
+        for (auto& key : pinnedModels())
+            if (const int p = modelOfKey (key); p >= 0)
+            {
+                if (! header) { rows.push_back ({ Row::Header, 0, "MES CASQUES"_t }); header = true; }
+                addModel (p);
+            }
+    }
+    if (! filtered)
+        for (int studio = 0; studio < 2; ++studio)
         {
-            const auto& p = hpeq::presets()[(size_t) i];
-            if (p.studioCurve != (studio == 1) || ! hpeq::matches (p, q)) continue;
-            if (! header) { rows.push_back (studio == 0 ? -1 : -2); header = true; }
-            rows.push_back (i);
+            bool header = false;
+            for (int i = 0; i < (int) hpeq::presets().size(); ++i)
+            {
+                const auto& p = hpeq::presets()[(size_t) i];
+                if (p.studioCurve != (studio == 1) || ! hpeq::matches (p, q)) continue;
+                if (! header) { rows.push_back ({ Row::Header, 0, studio == 0 ? "PROFILS AURA"_t : "COURBES STUDIO"_t }); header = true; }
+                rows.push_back ({ Row::Aura, i, {} });
+            }
         }
+    opraHeaderRow = (int) rows.size();
+    if (opra == nullptr) { rows.push_back ({ Row::Header, 0, "OPRA" }); rows.push_back ({ Row::Note, 0, "Chargement de la base OPRA…"_t }); }
+    else if (! opra->db->ok()) { rows.push_back ({ Row::Header, 0, "OPRA" }); rows.push_back ({ Row::Note, 0, "Base OPRA indisponible : "_t + opra->db->error }); }
+    else
+    {
+        const auto words = juce::StringArray::fromTokens (q.toLowerCase(), " ", {});
+        const auto brand = brandFilter.getSelectedId() > 1 ? brandFilter.getText() : juce::String();
+        const juce::String type = typeFilter.getSelectedId() > 1 ? subtypes[typeFilter.getSelectedId() - 2] : "";
+        std::vector<int> found;
+        for (int p : opra->models)
+        {
+            const auto& prod = opra->db->products[(size_t) p];
+            if (brand.isNotEmpty() && opra->db->vendors[(size_t) prod.vendor] != brand) continue;
+            if (type.isNotEmpty() && prod.subtype != type) continue;
+            bool all = true;
+            for (auto& w : words) if (! opra->haystack[(size_t) p].contains (w)) { all = false; break; }
+            if (all) found.push_back (p);
+        }
+        rows.push_back ({ Row::Header, 0, "OPRA · "_t + juce::String ((int) found.size()) + (found.size() == 1 ? " modèle"_t : " modèles"_t) });
+        for (int p : found) addModel (p);
+        if (found.empty()) rows.push_back ({ Row::Note, 0, "Aucun modèle ne correspond"_t });
     }
     list.updateContent();
     list.repaint();
@@ -610,19 +877,61 @@ void AuraDspPanel::refilter()
 
 int AuraDspPanel::visiblePresetCount() const
 {
-    return (int) std::count_if (rows.begin(), rows.end(), [] (int r) { return r >= 0; });
+    return (int) std::count_if (rows.begin(), rows.end(), [] (const Row& r) { return r.kind == Row::Aura; });
 }
 
 juce::String AuraDspPanel::visiblePresetName (int n) const
 {
-    for (int r : rows) if (r >= 0 && n-- == 0) return hpeq::presets()[(size_t) r].displayName();
+    for (auto& r : rows) if (r.kind == Row::Aura && n-- == 0) return hpeq::presets()[(size_t) r.index].displayName();
     return {};
+}
+
+int AuraDspPanel::visibleOpraModelCount() const
+{
+    int n = 0;
+    for (int r = opraHeaderRow; r < (int) rows.size(); ++r) n += rows[(size_t) r].kind == Row::Model ? 1 : 0;
+    return n;
+}
+
+juce::String AuraDspPanel::visibleOpraModelName (int n) const
+{
+    for (int r = opraHeaderRow; r < (int) rows.size(); ++r) if (rows[(size_t) r].kind == Row::Model && n-- == 0) return rowText (r);
+    return {};
+}
+
+int AuraDspPanel::openOpraModel (int n)
+{
+    for (int r = opraHeaderRow; r < (int) rows.size(); ++r)
+        if (rows[(size_t) r].kind == Row::Model && n-- == 0) { chooseRow (r); return r; }
+    return -1;
+}
+
+juce::String AuraDspPanel::rowText (int row) const
+{
+    if (row < 0 || row >= (int) rows.size()) return {};
+    const auto& r = rows[(size_t) row];
+    switch (r.kind)
+    {
+        case Row::Aura:    return hpeq::presets()[(size_t) r.index].displayName();
+        case Row::Model:   { const auto& p = opra->db->products[(size_t) r.index]; return opra->db->vendors[(size_t) p.vendor] + " " + p.name; }
+        case Row::Profile: { const auto& p = opra->db->profiles[(size_t) r.index]; return p.author + (p.details.isNotEmpty() ? " · " + p.details : juce::String()); }
+        case Row::Header: case Row::Note: default: return r.text;
+    }
 }
 
 void AuraDspPanel::chooseRow (int row)
 {
-    if (row < 0 || row >= (int) rows.size() || rows[(size_t) row] < 0) return;
-    choosePreset (rows[(size_t) row]);
+    if (row < 0 || row >= (int) rows.size()) return;
+    const auto& r = rows[(size_t) row];
+    if (r.kind == Row::Aura) choosePreset (r.index);
+    else if (r.kind == Row::Profile) chooseOpraProfile (r.index);
+    else if (r.kind == Row::Model)
+    {
+        expanded = expanded == r.index ? -1 : r.index;
+        const auto pos = list.getViewport()->getViewPosition();
+        refilter();
+        list.getViewport()->setViewPosition (pos);
+    }
 }
 
 void AuraDspPanel::choosePreset (int index)
@@ -646,40 +955,125 @@ void AuraDspPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
 {
     if (row < 0 || row >= (int) rows.size()) return;
     const auto& t = ctx.theme();
-    const int r = rows[(size_t) row];
-    if (r < 0)
+    const auto& s = ctx.studioTools();
+    const auto& r = rows[(size_t) row];
+    if (r.kind == Row::Header || r.kind == Row::Note)
     {
         g.setColour (t.textDim());
-        g.setFont (style::font (11.5f, true));
-        g.drawText (r == -1 ? "CASQUES"_t : "COURBES STUDIO"_t, 6, 0, w - 12, h - 4, juce::Justification::bottomLeft);
+        g.setFont (r.kind == Row::Header ? style::font (11.5f, true) : style::font (12.5f));
+        g.drawText (r.text, 6, 0, w - 12, h - 4, r.kind == Row::Header ? juce::Justification::bottomLeft : juce::Justification::centredLeft, true);
         return;
     }
-    const auto& p = hpeq::presets()[(size_t) r];
-    const bool on = ctx.studioTools().eqPreset.load() == r;
-    auto area = juce::Rectangle<float> (0.0f, 2.0f, (float) w, (float) h - 4.0f);
+    const auto* aura = r.kind == Row::Aura ? &hpeq::presets()[(size_t) r.index] : nullptr;
+    const auto* prof = r.kind == Row::Profile ? &opra->db->profiles[(size_t) r.index] : nullptr;
+    const bool on = aura != nullptr ? s.eqPreset.load() == r.index
+                  : prof != nullptr ? s.headphone().id == prof->id
+                  : opra->key[(size_t) r.index] == activeModelKey();
+    auto area = juce::Rectangle<float> (prof != nullptr ? 30.0f : 0.0f, 2.0f, (float) w - (prof != nullptr ? 30.0f : 0.0f), (float) h - 4.0f);
     if (on || list.getRowContainingPosition (list.getMouseXYRelative().x, list.getMouseXYRelative().y) == row)
     {
-        g.setColour (on ? t.accent().withAlpha (0.14f) : style::neutral().withAlpha (0.06f));
+        g.setColour (on ? t.accent().withAlpha (r.kind == Row::Model ? 0.07f : 0.14f) : style::neutral().withAlpha (0.06f));
         g.fillRoundedRectangle (area, 9.0f);
     }
     auto inner = area.reduced (10.0f, 4.0f);
-    style::drawIcon (g, p.studioCurve ? style::Icon::Studio : style::Icon::Headphones, inner.removeFromLeft (22.0f).withSizeKeepingCentre (18.0f, 18.0f),
-                     on ? t.accent() : t.textDim());
-    inner.removeFromLeft (10.0f);
-    if (on)
+    juce::String title, sub;
+    if (aura != nullptr)
+    {
+        style::drawIcon (g, aura->studioCurve ? style::Icon::Studio : style::Icon::Headphones, inner.removeFromLeft (22.0f).withSizeKeepingCentre (18.0f, 18.0f), on ? t.accent() : t.textDim());
+        inner.removeFromLeft (10.0f);
+        title = aura->studioCurve ? tr (juce::String::fromUTF8 (aura->name)) : aura->displayName();
+        const juce::String sig = juce::String::fromUTF8 (aura->signature);
+        sub = sig.isNotEmpty() ? sig : aura->studioCurve ? "Courbe studio"_t : juce::String (aura->numBands) + " bandes"_t;
+    }
+    else if (prof != nullptr)
+    {
+        // the profile's creator first (more visible than the database it comes from)
+        title = prof->author;
+        sub = (prof->details.isNotEmpty() ? prof->details + "  ·  " : juce::String()) + juce::String ((int) prof->bands.size()) + " bandes · préampli "_t + dB (prof->preampDb);
+    }
+    else
+    {
+        const auto& p = opra->db->products[(size_t) r.index];
+        style::drawIcon (g, style::Icon::Headphones, inner.removeFromLeft (22.0f).withSizeKeepingCentre (18.0f, 18.0f), on ? t.accent() : t.textDim());
+        inner.removeFromLeft (10.0f);
+        g.setColour (t.textDim());
+        g.setFont (style::font (13.0f, true));
+        g.drawText (r.index == expanded ? juce::String::fromUTF8 ("\xe2\x96\xbe") : juce::String::fromUTF8 ("\xe2\x96\xb8"), inner.removeFromRight (16.0f), juce::Justification::centred);
+        if (pinnedModels().contains (opra->key[(size_t) r.index]))
+        {
+            g.setColour (t.accent());
+            g.drawText (juce::String::fromUTF8 ("\xe2\x98\x85"), inner.removeFromRight (18.0f), juce::Justification::centred);
+        }
+        const int n = (int) opra->profilesOf[(size_t) r.index].size();
+        title = opra->db->vendors[(size_t) p.vendor] + " " + p.name;
+        sub = juce::String (n) + (n == 1 ? " profil"_t : " profils"_t) + "  ·  " + subtypeLabel (p.subtype);
+    }
+    if (on && r.kind != Row::Model)
     {
         auto led = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ inner.getRight() - 6.0f, inner.getCentreY() });
-        g.setColour (ctx.studioTools().eqActive() ? t.accent() : t.textDim());
+        g.setColour (s.eqActive() ? t.accent() : t.textDim());
         g.fillEllipse (led);
         inner.removeFromRight (18.0f);
     }
     g.setColour (t.textCol());
     g.setFont (style::font (13.5f, true));
-    g.drawText (p.studioCurve ? tr (juce::String::fromUTF8 (p.name)) : p.displayName(), inner.removeFromTop (inner.getHeight() * 0.55f), juce::Justification::bottomLeft, true);
+    g.drawText (title, inner.removeFromTop (inner.getHeight() * 0.55f), juce::Justification::bottomLeft, true);
     g.setColour (t.textDim());
     g.setFont (style::font (11.5f));
-    const juce::String sig = juce::String::fromUTF8 (p.signature);
-    g.drawText (sig.isNotEmpty() ? sig : p.studioCurve ? "Courbe studio"_t : juce::String (p.numBands) + " bandes"_t, inner, juce::Justification::topLeft, true);
+    g.drawText (sub, inner, juce::Justification::topLeft, true);
+}
+
+void AuraDspPanel::paintHeadphoneInfo (juce::Graphics& g)
+{
+    // under the list: who made the profile (first), its preamp and bands, and where it comes from (OPRA, its licence, its link)
+    const auto& t = ctx.theme();
+    const auto& s = ctx.studioTools();
+    const auto& hp = s.headphone();
+    g.setColour (style::neutral().withAlpha (0.04f));
+    g.fillRoundedRectangle (hpInfo.toFloat(), 10.0f);
+    auto r = hpInfo.reduced (12, 8).withTrimmedRight (duplicateButton.getWidth() + 12);
+    const auto l1 = r.removeFromTop (20), l2 = r.removeFromTop (17), l3 = r.removeFromTop (17);
+    auto l4 = r;
+    if (s.hasHeadphone())
+    {
+        g.setColour (t.textCol());
+        g.setFont (style::font (14.0f, true));
+        const auto who = hp.isOpra() ? "Profil créé par "_t + hp.author : "Profil Aura"_t;
+        g.drawText (who, l1, juce::Justification::centredLeft, true);
+        if (hp.isOpra() && hp.details.isNotEmpty())
+        {
+            g.setColour (t.textDim());
+            g.setFont (style::font (12.0f));
+            g.drawText ("·  " + hp.details, l1.withTrimmedLeft ((int) style::textWidth (style::font (14.0f, true), who) + 8), juce::Justification::centredLeft, true);
+        }
+        g.setColour (t.textCol());
+        g.setFont (style::font (12.0f));
+        g.drawText (hp.displayName() + "  ·  " + juce::String ((int) hp.bands.size()) + " bandes"_t + "  ·  "
+                        + (hp.isOpra() ? "Préampli : profil "_t + dB (s.eqProfilePreampDb.load()) + " · appliqué "_t : "Préampli appliqué "_t)
+                        + dB (s.eqPreampDb.load()) + (s.eqBypass.load() ? "  ·  contourné"_t : juce::String()),
+                    l2, juce::Justification::centredLeft, true);
+        g.setColour (t.textDim());
+        g.setFont (style::font (11.0f));
+        g.drawText (bandsSummary (hp.bands), l3, juce::Justification::centredLeft, true);
+    }
+    else
+    {
+        g.setColour (t.textDim());
+        g.setFont (style::font (13.0f));
+        g.drawText ("Choisissez un profil : Profils Aura ou base OPRA (cliquez un modèle pour voir ses profils)"_t, l1.getUnion (l2), juce::Justification::centredLeft, true);
+    }
+    // OPRA: logo, description, link (the link itself is the opraLink button, right of the text)
+    if (opraLogo.isValid())
+    {
+        auto logo = l4.removeFromLeft (40).withSizeKeepingCentre (36, 14);
+        g.setColour (t.textCol());
+        g.drawImage (opraLogo, logo.toFloat(), juce::RectanglePlacement::centred, true);
+    }
+    l4.removeFromLeft (6);
+    g.setColour (t.textDim());
+    g.setFont (style::font (11.0f));
+    const auto desc = hp.isOpra() ? "Distribué par OPRA, base ouverte de profils casque · CC BY-SA 4.0"_t : "OPRA : base ouverte de profils d'égalisation casque · CC BY-SA 4.0"_t;
+    g.drawText (desc, l4, juce::Justification::centredLeft, true);
 }
 
 juce::Rectangle<int> AuraDspPanel::panelBounds() const
@@ -692,7 +1086,7 @@ bool AuraDspPanel::rowShown (int row) const
     const auto& s = ctx.studioTools();
     switch (row)
     {
-        case HeadphoneEq:   return showHp || s.eqPreset.load() >= 0;
+        case HeadphoneEq:   return showHp || s.hasHeadphone();
         case ParametricEq:  return showPeq || s.peqActive();
         case Polarity:      return showPhase || s.invertPhase.load();
         case Air:           return showAir || ctx.stageAir().enabled.load();
@@ -809,7 +1203,7 @@ void AuraDspPanel::applyPreset (int index)
         s.monitor = StudioToolsState::Monitor::Stereo;
         ctx.applyStudioTools();
         ctx.setParametricEq (s.parametricBands(), false, true);
-        ctx.setHeadphoneEq (s.eqPreset.load(), true);
+        ctx.setHeadphoneBypass (true);
     }
     else if (index == 2)
     {
@@ -888,11 +1282,23 @@ void AuraDspPanel::resized()
     {
         auto top = rr.removeFromTop (34);
         if (addPeqButton.isVisible()) { addPeqButton.setBounds (top.removeFromRight (190)); top.removeFromRight (8); }
+        typeFilter.setBounds (top.removeFromRight (150));
+        top.removeFromRight (8);
+        brandFilter.setBounds (top.removeFromRight (170));
+        top.removeFromRight (8);
         search.setBounds (top);
         rr.removeFromTop (8);
-        graph.setBounds (rr.removeFromBottom (juce::jmin (210, rr.getHeight() / 2)));
+        graph.setBounds (rr.removeFromBottom (juce::jmin (190, rr.getHeight() / 3)));
+        rr.removeFromBottom (8);
+        hpInfo = rr.removeFromBottom (96);
         rr.removeFromBottom (8);
         list.setBounds (rr);
+        auto buttons = hpInfo.reduced (12, 10).removeFromRight (230);
+        pinButton.setBounds (buttons.removeFromTop (30));
+        duplicateButton.setBounds (buttons.removeFromBottom (30));
+        const auto bottomLine = hpInfo.reduced (12, 8).withTrimmedRight (242).removeFromBottom (hpInfo.getHeight() - 16 - 54);
+        const int descW = (int) style::textWidth (style::font (11.0f), "Distribué par OPRA, base ouverte de profils casque · CC BY-SA 4.0"_t) + 46 + 8;
+        opraLink.setBounds (bottomLine.withTrimmedLeft (descW).withWidth (juce::jmin (200, juce::jmax (0, bottomLine.getWidth() - descW))));
     }
     else
     {
@@ -908,6 +1314,10 @@ void AuraDspPanel::resized()
         auto strips = rr.removeFromBottom (juce::jmin (270, rr.getHeight() / 2 + 30));
         rr.removeFromBottom (10);
         graph.setBounds (rr);
+        auto extra = strips.removeFromTop (28);
+        addBandButton.setBounds (extra.removeFromRight (110).withTrimmedBottom (4));
+        extra.removeFromRight (8);
+        pageButton.setBounds (extra.removeFromRight (130).withTrimmedBottom (4));
         const int w = (strips.getWidth() - 6 * 6) / 7;
         for (int i = 0; i < 7; ++i) { bands[i]->setBounds (strips.removeFromLeft (w)); strips.removeFromLeft (6); }
     }
@@ -948,7 +1358,6 @@ void AuraDspPanel::paint (juce::Graphics& g)
     const auto path = ctx.engine().getSignalPath();
     const bool bitPerfect = ! path.nodes.empty() && path.overall == PathQuality::BitPerfect;
     const double preampDb = s.eqPreampDb.load();
-    const auto* preset = s.eqPresetInfo();
 
     // left: the chain, one row per stage, joined by a line
     auto drawRow = [&] (int i, bool on, const juce::String& detail)
@@ -1004,7 +1413,7 @@ void AuraDspPanel::paint (juce::Graphics& g)
         drawRow (TruePeak, st.autoTruePeak && att > 0.0, detail);
     }
     drawRow (Crossfeed, s.crossfeed.load(), "Casque : un peu de chaque voie dans l'autre, comme sur enceintes"_t);
-    if (rowShown (HeadphoneEq)) drawRow (HeadphoneEq, s.eqActive(), preset != nullptr ? preset->displayName() + (s.eqBypass.load() ? "  ·  contourné"_t : juce::String()) : juce::String ("Choisissez un profil dans la liste"_t));
+    if (rowShown (HeadphoneEq)) drawRow (HeadphoneEq, s.eqActive(), s.hasHeadphone() ? s.headphone().displayName() + (s.eqBypass.load() ? "  ·  contourné"_t : juce::String()) : juce::String ("Choisissez un profil dans la liste"_t));
     {
         int moved = 0;
         for (auto& b : s.parametricBands()) if (b.gain != 0.0) ++moved;
@@ -1069,8 +1478,9 @@ void AuraDspPanel::paint (juce::Graphics& g)
     // right: title of the view
     g.setColour (t.textDim());
     g.setFont (style::font (12.0f, true));
-    g.drawText (view == View::Headphone ? "PROFILS CASQUE"_t : view == View::E9ds ? "E9DS · DE-ESSER / ADOUCISSEUR D'AIGUS"_t : view == View::Air ? "STAGE AIR · OUVERTURE DE SCÈNE (SIDE SEUL)"_t : "ÉGALISEUR PARAMÉTRIQUE · 7 BANDES"_t,
+    g.drawText (view == View::Headphone ? "PROFILS CASQUE"_t : view == View::E9ds ? "E9DS · DE-ESSER / ADOUCISSEUR D'AIGUS"_t : view == View::Air ? "STAGE AIR · OUVERTURE DE SCÈNE (SIDE SEUL)"_t : "ÉGALISEUR PARAMÉTRIQUE · "_t + juce::String (ctx.studioTools().parametricBands().count) + " BANDES"_t,
                 right.withHeight (20), juce::Justification::centredLeft);
+    if (view == View::Headphone) paintHeadphoneInfo (g);
     if (view == View::E9ds)
     {
         const auto& e = ctx.e9ds();

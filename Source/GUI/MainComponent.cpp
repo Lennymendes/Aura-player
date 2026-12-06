@@ -105,13 +105,14 @@ bool AudioStatusChip::isBitPerfect() const
 bool AudioStatusChip::eqOn() const
 {
     const auto& s = ctx.studioTools();
-    return s.eqPresetInfo() != nullptr ? s.eqActive() : s.peqActive();
+    return s.hasHeadphone() ? s.eqActive() : s.peqActive();
 }
 
 juce::String AudioStatusChip::eqLabel() const
 {
     const auto& s = ctx.studioTools();
     if (const auto* p = s.eqPresetInfo()) return p->chipName();
+    if (s.hasHeadphone()) return s.headphone().name.toUpperCase();
     return s.peqActive() ? juce::String ("EQ PARAMÉTRIQUE"_t) : juce::String();
 }
 
@@ -178,7 +179,7 @@ void AudioStatusChip::mouseUp (const juce::MouseEvent& e)
     auto& s = ctx.studioTools();
     if (eqArea().contains (e.getPosition()))
     {
-        if (s.eqPresetInfo() != nullptr) ctx.setHeadphoneEq (s.eqPreset.load(), ! s.eqBypass.load());     // bypass / back on, in one click
+        if (s.hasHeadphone()) ctx.setHeadphoneBypass (! s.eqBypass.load());     // bypass / back on, in one click
         else ctx.setParametricEq (s.parametricBands(), ! s.peqActive(), true);
         ctx.showMessage (eqOn() ? "Égaliseur activé : "_t + eqLabel() : "Égaliseur contourné : "_t + eqLabel());
         repaint();

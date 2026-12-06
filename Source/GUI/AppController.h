@@ -127,6 +127,11 @@ public:
     juce::Component* backdropOwner() override;
     void applyStudioTools() override;
     void setHeadphoneEq (int presetIndex, bool bypass) override;
+    void setHeadphoneProfile (const StudioToolsState::HeadphoneProfile& profile, bool bypass) override;
+    void setHeadphoneBypass (bool bypass) override;
+    void saveHeadphoneEq();
+    /** The headphone EQ as saved in settings.json ("headphoneEq"), back into `s` (startup; tests replay a restart). */
+    static void restoreHeadphoneEq (const juce::var& saved, StudioToolsState& s);
     void setParametricEq (const hpeq::ParametricBands& bands, bool enabled, bool persist) override;
     void setE9ds (bool enabled, double focusHz, double amountDb, int mode) override;
     void setStageAir (bool enabled, int preset, double intensity) override;
@@ -136,7 +141,8 @@ public:
     juce::StringArray getParametricPresetNames() override;
     void saveParametricPreset (const juce::String& name) override;
     bool loadParametricPreset (const juce::String& name) override;
-    static juce::var bandsToVar (const hpeq::ParametricBands& b);
+    static juce::var bandsToVar (const hpeq::Band* b, int n);
+    static std::vector<hpeq::Band> bandListFromVar (const juce::var& v);
     static hpeq::ParametricBands bandsFromVar (const juce::var& v);
     void showAuraDsp() override;
     void showArtwork (const juce::String& artworkKey, const juce::String& title, const juce::String& subtitle) override;

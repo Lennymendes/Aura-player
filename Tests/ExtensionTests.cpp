@@ -1521,6 +1521,131 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                  + " [" + juce::String ((int) chipShown) + juce::String ((int) bypassed) + juce::String ((int) backOn) + juce::String ((int) fromChip)
                  + juce::String ((int) ! app.studioTools().anyActive()) + "]");
         {
+            // OPRA: the database in the headphone view (loaded off the UI thread), search by model / author / details,
+            // brand and type filters, a model opens to all its profiles, real click on a profile, preamp, « Mes casques »
+            // (8 at most), « Dupliquer vers l'EQ utilisateur » (OPRA data untouched), everything back after a restart
+            main->player.studioButton.onClick();
+            dsp.addStage (Stage::HeadphoneEq);
+            dsp.setView (nx::AuraDspPanel::View::Headphone);
+            for (int i = 0; i < 300 && ! dsp.opraReady(); ++i) settle (20);
+            const int models = dsp.visibleOpraModelCount();
+            const bool ready = dsp.opraReady() && models > 6000;
+            dsp.searchFor ("hd 650");
+            int hd = -1;
+            for (int i = 0; i < dsp.visibleOpraModelCount(); ++i) if (dsp.visibleOpraModelName (i) == "Sennheiser HD 650") hd = i;
+            const bool byModel = hd >= 0 && dsp.visiblePresetCount() == 1;                 // the Aura HD 650 too, under « Profils Aura »
+            dsp.searchFor ("crinacle");
+            const int byDetails = dsp.visibleOpraModelCount();
+            dsp.searchFor ("oratory1990");
+            const int byAuthor = dsp.visibleOpraModelCount();
+            dsp.searchFor ({});
+            for (int id = 1; id <= dsp.brandFilter.getNumItems(); ++id)
+                if (dsp.brandFilter.getItemText (id - 1) == "Sennheiser") dsp.brandFilter.setSelectedItemIndex (id - 1, juce::sendNotificationSync);
+            const int senn = dsp.visibleOpraModelCount();
+            bool allSenn = senn > 10 && dsp.visiblePresetCount() == 0;
+            for (int i = 0; i < senn; ++i) allSenn = allSenn && dsp.visibleOpraModelName (i).startsWith ("Sennheiser ");
+            dsp.typeFilter.setSelectedId (4, juce::sendNotificationSync);                  // intra-auriculaires
+            const int sennInEar = dsp.visibleOpraModelCount();
+            dsp.brandFilter.setSelectedId (1, juce::sendNotificationSync);
+            dsp.typeFilter.setSelectedId (1, juce::sendNotificationSync);
+            const bool filters = allSenn && sennInEar > 0 && sennInEar < senn && dsp.visibleOpraModelCount() == models;
+
+            // HD 650: every profile listed under the model (author, target / notes), a real click on the oratory1990 one
+            dsp.searchFor ("hd 650");
+            const int modelRow = dsp.openOpraModel (hd);
+            const auto& db = nx::opra::embedded();
+            const auto* hdModel = db.find ("sennheiser:hd_650::oratory1990_harman_target");
+            const int expected = hdModel != nullptr ? (int) db.profilesOf (hdModel->product).size() : -1;
+            int profiles = 0, oratory = -1;
+            for (int r = modelRow + 1; r < dsp.rowCount() && r <= modelRow + expected; ++r, ++profiles)
+                if (dsp.rowText (r).startsWith ("oratory1990") && dsp.rowText (r).containsIgnoreCase ("harman")) oratory = r;
+            const bool allProfiles = expected >= 3 && profiles == expected && oratory > modelRow;
+            dsp.getList().scrollToEnsureRowIsOnscreen (oratory);
+            settle (40);
+            if (auto* rc = dsp.getList().getComponentForRowNumber (oratory))
+            {
+                const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), rc->getLocalBounds().getCentre().toFloat(), juce::ModifierKeys(),
+                                          0.0f, 0.0f, 0.0f, 0.0f, 0.0f, rc, rc, juce::Time::getCurrentTime(), rc->getLocalBounds().getCentre().toFloat(),
+                                          juce::Time::getCurrentTime(), 1, false);
+                rc->mouseDown (e);
+                rc->mouseUp (e);
+            }
+            settle (60);
+            auto& st = app.studioTools();
+            const auto bandsBefore = hdModel != nullptr ? hdModel->bands : std::vector<nx::hpeq::Band> {};
+            const double peak = nx::hpeq::peakBoostOf ([&] (double f) { return st.combinedDb (48000.0, f); });
+            const bool chosen = hdModel != nullptr && st.headphone().id == hdModel->id && st.eqActive() && st.headphone().author == "oratory1990"
+                                && main->audioStatus.eqLabel() == "HD 650"
+                                && app.settings().get ("headphoneEq").getProperty ("opra", {}).getProperty ("id", {}).toString() == hdModel->id
+                                && std::abs (st.eqProfilePreampDb.load() - hdModel->preampDb) < 1e-9
+                                && std::abs (st.eqPreampDb.load() - juce::jmin (hdModel->preampDb, -(peak + 0.1))) < 1e-9;
+            shoot ("46i_aura_dsp_opra");
+
+            // « Mes casques »: pinned at the top of the list, 8 at most
+            dsp.pinButton.triggerClick();
+            dsp.searchFor ({});
+            const bool pinned = dsp.pinnedModels().contains ("sennheiser:hd_650") && dsp.rowText (0) == "MES CASQUES"_t && dsp.rowText (1) == "Sennheiser HD 650"
+                                && dsp.pinButton.getButtonText() == "★ Dans Mes casques"_t;
+            const auto pinsBefore = app.settings().get ("opraPins");
+            juce::Array<juce::var> eight;
+            for (int i = 0; i < 8; ++i) eight.add ("x:model_" + juce::String (i));
+            app.settings().set ("opraPins", eight);
+            dsp.pinButton.triggerClick();                                             // HD 650 is not among these 8: refused
+            const bool limit = dsp.pinnedModels().size() == 8 && ! dsp.pinnedModels().contains ("sennheiser:hd_650");
+            app.settings().set ("opraPins", pinsBefore);
+
+            // duplicate: every band copied into the user EQ (free layout), the profile bypassed, OPRA untouched
+            dsp.duplicateButton.triggerClick();
+            settle (60);
+            const auto peqBands = st.parametricBands();
+            bool same = hdModel != nullptr && peqBands.count == juce::jmax (8, (int) hdModel->bands.size());
+            for (int i = 0; same && i < (int) hdModel->bands.size(); ++i)
+            {
+                const auto want = nx::hpeq::clampBand (hdModel->bands[(size_t) i]);
+                same = peqBands[(size_t) i].type == want.type && peqBands[(size_t) i].freq == want.freq && peqBands[(size_t) i].gain == want.gain && peqBands[(size_t) i].q == want.q;
+            }
+            bool untouched = hdModel != nullptr && hdModel->bands.size() == bandsBefore.size();
+            for (size_t i = 0; untouched && i < bandsBefore.size(); ++i) untouched = hdModel->bands[i].gain == bandsBefore[i].gain && hdModel->bands[i].freq == bandsBefore[i].freq;
+            const bool duplicated = same && untouched && st.peqActive() && ! st.eqActive() && dsp.getView() == nx::AuraDspPanel::View::Parametric
+                                    && dsp.getBand (0).isVisible() && dsp.pageButton.isVisible() == (peqBands.count > 7)
+                                    && app.settings().get ("parametricEq").getProperty ("bands", {}).size() == peqBands.count;
+            shoot ("46j_aura_dsp_eq_utilisateur_opra");
+
+            // restart: what settings.json holds gives back the same profile, bypass and user EQ
+            nx::StudioToolsState fresh;
+            nx::AppController::restoreHeadphoneEq (app.settings().get ("headphoneEq"), fresh);
+            bool restored = hdModel != nullptr && fresh.headphone().id == hdModel->id && fresh.headphone().bands.size() == hdModel->bands.size() && fresh.eqBypass.load()
+                            && std::abs (fresh.eqProfilePreampDb.load() - hdModel->preampDb) < 1e-9;
+            for (size_t i = 0; restored && i < hdModel->bands.size(); ++i)
+                restored = fresh.headphone().bands[i].freq == hdModel->bands[i].freq && fresh.headphone().bands[i].gain == hdModel->bands[i].gain
+                           && fresh.headphone().bands[i].q == hdModel->bands[i].q && fresh.headphone().bands[i].type == hdModel->bands[i].type;
+            const auto peqAgain = nx::AppController::bandsFromVar (app.settings().get ("parametricEq").getProperty ("bands", {}));
+            restored = restored && peqAgain.count == peqBands.count && peqAgain[2].gain == peqBands[2].gain && peqAgain[2].type == peqBands[2].type;
+
+            // layout: the browser fits (no overlap, nothing squeezed) at this window size
+            dsp.setView (nx::AuraDspPanel::View::Headphone);
+            settle (40);
+            const bool fits = dsp.brandFilter.getWidth() >= 150 && dsp.typeFilter.getWidth() >= 140 && dsp.brandFilter.getX() > 0
+                              && ! dsp.brandFilter.getBounds().intersects (dsp.typeFilter.getBounds()) && dsp.getList().getHeight() >= 120
+                              && dsp.opraLink.getWidth() >= 80 && ! dsp.opraLink.getBounds().intersects (dsp.pinButton.getBounds())
+                              && ! dsp.duplicateButton.getBounds().intersects (dsp.getList().getBounds());
+
+            app.settings().set ("opraPins", juce::Array<juce::var>());
+            app.setParametricEq (nx::hpeq::flatParametric(), false, true);
+            app.setHeadphoneEq (-1, false);
+            dsp.removeStage (Stage::HeadphoneEq);
+            dsp.removeStage (Stage::ParametricEq);
+            dsp.close();
+            t.check (ready && byModel && byDetails > 50 && byAuthor > 50 && filters && allProfiles && chosen && pinned && limit && duplicated && restored && fits
+                         && ! app.studioTools().anyActive(),
+                     "OPRA dans AURA DSP : "_t + juce::String (models) + " modèles, recherche modèle / auteur ("_t + juce::String (byAuthor) + ") / détails ("_t
+                         + juce::String (byDetails) + "), filtres marque et type, tous les profils du HD 650 ("_t + juce::String (expected)
+                         + "), clic réel, préampli, Mes casques (8 max), duplication, persistance au redémarrage, mise en page ["_t
+                         + juce::String ((int) ready) + juce::String ((int) byModel) + juce::String ((int) filters) + juce::String ((int) allProfiles)
+                         + juce::String ((int) chosen) + juce::String ((int) pinned) + juce::String ((int) limit) + juce::String ((int) duplicated)
+                         + juce::String ((int) restored) + juce::String ((int) fits) + "]");
+        }
+        {
             // E9DS: row of AURA DSP, its own view (focus presets, amount, mode), remembered; DSD converted while it is on
             main->player.studioButton.onClick();
             dsp.e9ds.triggerClick();

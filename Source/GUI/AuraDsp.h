@@ -2,8 +2,11 @@
 // AURA DSP — Aura Precision Audio Control: the audio chain in one panel. Left, one row per stage (source, headroom,
 // sample rate conversion, crossfeed, headphone EQ, parametric EQ, polarity) with its switch and its LED; right, the
 // view of the selected equaliser:
-//   Égaliseur casque       searchable, scrolling list of headphone profiles and studio curves
-//   Égaliseur paramétrique 7 bands (Bass, Band 1-5, Treble): knobs (drag, wheel, typed value) and numbered handles on
+//   Égaliseur casque       searchable list: « Mes casques » (up to 8 pinned), « Profils Aura » and studio curves, then
+//                          the OPRA database (12 000+ profiles, loaded off the UI thread at first opening), filtered by
+//                          brand / type; a model opens to all its profiles (author, target, notes); credits and preamp
+//                          under the list, « Dupliquer vers l'EQ utilisateur » (the OPRA data is never changed)
+//   Égaliseur paramétrique 7 bands (Bass, Band 1-5, Treble), up to 20 (any filter type): knobs (drag, wheel, typed value) and numbered handles on
 //                          the response curve (drag = frequency / gain, wheel = Q); reset, copy the headphone curve,
 //                          user presets.
 // Both equalisers can run together (in series, 64-bit); the curve shown is the combined one, and the headroom
@@ -12,11 +15,12 @@
 
 #include "Widgets.h"
 #include "../DSP/HeadphoneEq.h"
+#include "../Library/Opra.h"
 
 namespace nx
 {
 
-/** Response curve; in parametric mode, 7 numbered handles edit the bands. */
+/** Response curve; in parametric mode, numbered handles (one per band) edit the bands. */
 class EqGraph : public juce::Component
 {
 public:
@@ -45,11 +49,14 @@ private:
     int dragging = -1;
 };
 
-/** One band of the parametric EQ: name, filter type (Band 1 and 5), gain / frequency / Q knobs. */
+/** One band of the parametric EQ: name, filter type (Band 1 and 5; every band past the 7-band layout), gain / frequency / Q knobs. */
 class BandStrip : public juce::Component
 {
 public:
     BandStrip (AppContext& c, int index);
+    /** Shows band `index`; `free`: the 8-20 band layout (any type, named "Bande n"). */
+    void setSlot (int index, bool free);
+    int getIndex() const noexcept { return index; }
     void resized() override;
     void paint (juce::Graphics&) override;
     void setBand (const hpeq::Band& b);
@@ -57,12 +64,14 @@ public:
     std::function<void (int index, const hpeq::Band&, bool final)> onChange;
     juce::Slider gain, freq, q;
     juce::ComboBox type;
-    static juce::String bandName (int index);
+    static juce::String bandName (int index, bool free = false);
 private:
     void changed (bool final);
+    void fillTypes();
     AppContext& ctx;
     int index;
-    bool updating = false;
+    bool updating = false, free = false;
+    int slope = 12;
     hpeq::BandType fixedType;
 };
 
@@ -90,7 +99,23 @@ public:
     juce::String visiblePresetName (int row) const;
     BandStrip& getBand (int i) { return *bands[i]; }
     EqGraph& getGraph() { return graph; }
-    juce::TextButton resetButton, copyButton, saveButton;
+    juce::TextButton resetButton, copyButton, saveButton, addBandButton, pageButton;
+    /** Headphone view: pin the model to « Mes casques » (8 at most), copy the profile into the parametric EQ. */
+    juce::TextButton pinButton, duplicateButton;
+    juce::ComboBox brandFilter, typeFilter;
+    juce::HyperlinkButton opraLink;
+    /** Tests: the OPRA browser. */
+    bool opraReady() const noexcept { return opra != nullptr; }
+    int visibleOpraModelCount() const;
+    juce::String visibleOpraModelName (int n) const;
+    /** Opens (or closes) a model's profiles in the list, as a click on its row; returns its row. */
+    int openOpraModel (int n);
+    int rowCount() const noexcept { return (int) rows.size(); }
+    juce::String rowText (int row) const;
+    void clickRow (int row) { chooseRow (row); }
+    juce::ListBox& getList() noexcept { return list; }
+    juce::StringArray pinnedModels() const;
+    static constexpr int maxPins = 8;
     /** Headphone view, once a profile is loaded: adds the parametric EQ on top (its own bands, the profile untouched). */
     juce::TextButton addPeqButton;
     juce::ComboBox userPresets;
@@ -145,7 +170,31 @@ private:
     IconButton closeButton;
     juce::TextEditor search;
     juce::ListBox list;
-    std::vector<int> rows;                 // preset index, or -1 / -2 for the two category headers
+    struct Row { enum Kind { Header, Aura, Model, Profile, Note } kind; int index; juce::String text; };
+    std::vector<Row> rows;
+    // the OPRA snapshot with what the list needs, built off the UI thread
+    struct OpraIndex
+    {
+        const opra::Snapshot* db = nullptr;
+        std::vector<int> models;                           // products with profiles, by brand then name
+        std::vector<std::vector<int>> profilesOf;          // per product
+        std::vector<juce::String> haystack, key;           // per product: lowercase search text; "vendor:model" (pins)
+        std::vector<juce::String> brands;                  // sorted
+    };
+    std::shared_ptr<const OpraIndex> opra;
+    bool opraLoading = false;
+    int expanded = -1, opraHeaderRow = 0;                                     // product whose profiles are shown
+    void loadOpra();
+    int modelOfKey (const juce::String& key) const;
+    juce::String activeModelKey() const;
+    void togglePin();
+    void duplicateToUserEq();
+    void chooseOpraProfile (int profile);
+    void paintHeadphoneInfo (juce::Graphics&);
+    juce::Rectangle<int> hpInfo;
+    juce::Image opraLogo;
+    int bandPage = 0;
+    void layoutBands();
     EqGraph graph;
     juce::OwnedArray<BandStrip> bands;
     View view = View::Headphone;

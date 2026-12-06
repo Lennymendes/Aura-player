@@ -179,7 +179,7 @@ juce_add_binary_data(NXPlayerData
     HEADER_NAME NXPlayerData.h
     NAMESPACE NXData
     SOURCES Resources/AppIcon_256.png Resources/AuraLogo.svg Resources/i18n/en.json Resources/remote/index.html Resources/remote/icon.png Licences.txt
-            Resources/opra/opra.json.gz)
+            Resources/opra/opra.json.gz Resources/opra/opra_logo.png)
 
 set(NX_GL_MODULE "")
 if(NX_ENABLE_OPENGL)

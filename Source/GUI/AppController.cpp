@@ -171,12 +171,7 @@ AppController::AppController (Options options)
     };
     {
         // headphone EQ chosen in AURA DSP (kept across launches)
-        const auto eq = appSettings.get ("headphoneEq");
-        int index = -1;
-        for (int i = 0; i < (int) hpeq::presets().size(); ++i)
-            if (eq.getProperty ("preset", {}).toString() == hpeq::presets()[(size_t) i].id) index = i;
-        studio->autoHeadroom = (bool) eq.getProperty ("autoHeadroom", true);
-        studio->setEq (index, (bool) eq.getProperty ("bypass", false));
+        restoreHeadphoneEq (appSettings.get ("headphoneEq"), *studio);
         const auto peq = appSettings.get ("parametricEq");
         studio->setParametric (bandsFromVar (peq.getProperty ("bands", {})), (bool) peq.getProperty ("enabled", false));
         const auto e9 = appSettings.get ("e9ds");
@@ -1237,20 +1232,68 @@ void AppController::setStageAir (bool enabled, int preset, double intensity)
 void AppController::setHeadphoneEq (int presetIndex, bool bypass)
 {
     studio->setEq (presetIndex, bypass);
+    saveHeadphoneEq();
+}
+
+void AppController::restoreHeadphoneEq (const juce::var& eq, StudioToolsState& s)
+{
+    int index = -1;
+    for (int i = 0; i < (int) hpeq::presets().size(); ++i)
+        if (eq.getProperty ("preset", {}).toString() == hpeq::presets()[(size_t) i].id) index = i;
+    s.autoHeadroom = (bool) eq.getProperty ("autoHeadroom", true);
+    const auto o = eq.getProperty ("opra", {});
+    if (index < 0 && o.isObject())
+        s.setHeadphoneProfile ({ o.getProperty ("id", {}).toString(), o.getProperty ("name", {}).toString(), o.getProperty ("maker", {}).toString(),
+                                 o.getProperty ("author", {}).toString(), o.getProperty ("details", {}).toString(), bandListFromVar (o.getProperty ("bands", {})),
+                                 juce::jlimit (-30.0, 6.0, (double) o.getProperty ("preamp", 0.0)) },
+                               (bool) eq.getProperty ("bypass", false));
+    else
+        s.setEq (index, (bool) eq.getProperty ("bypass", false));
+}
+
+void AppController::setHeadphoneProfile (const StudioToolsState::HeadphoneProfile& profile, bool bypass)
+{
+    studio->setHeadphoneProfile (profile, bypass);
+    saveHeadphoneEq();
+}
+
+void AppController::setHeadphoneBypass (bool bypass)
+{
+    studio->setEqBypass (bypass);
+    saveHeadphoneEq();
+}
+
+void AppController::saveHeadphoneEq()
+{
     auto* o = new juce::DynamicObject();
     const auto* p = studio->eqPresetInfo();
+    const auto& hp = studio->headphone();
     o->setProperty ("preset", p != nullptr ? juce::String (p->id) : juce::String());
-    o->setProperty ("bypass", bypass);
+    if (p == nullptr && studio->hasHeadphone())
+    {
+        // a copy of the profile, not just its id: it comes back the same even if the database changes
+        auto* q = new juce::DynamicObject();
+        q->setProperty ("id", hp.id);
+        q->setProperty ("name", hp.name);
+        q->setProperty ("maker", hp.maker);
+        q->setProperty ("author", hp.author);
+        q->setProperty ("details", hp.details);
+        q->setProperty ("preamp", hp.preampDb);
+        q->setProperty ("bands", bandsToVar (hp.bands.data(), (int) hp.bands.size()));
+        o->setProperty ("opra", juce::var (q));
+    }
+    o->setProperty ("bypass", studio->eqBypass.load());
     o->setProperty ("autoHeadroom", studio->autoHeadroom.load());
     appSettings.set ("headphoneEq", juce::var (o));
     applyStudioTools();
 }
 
-juce::var AppController::bandsToVar (const hpeq::ParametricBands& b)
+juce::var AppController::bandsToVar (const hpeq::Band* b, int n)
 {
     juce::Array<juce::var> list;
-    for (auto& band : b)
+    for (int i = 0; i < n; ++i)
     {
+        const auto& band = b[i];
         auto* o = new juce::DynamicObject();
         o->setProperty ("type", hpeq::typeName (band.type));
         o->setProperty ("freq", band.freq);
@@ -1260,6 +1303,19 @@ juce::var AppController::bandsToVar (const hpeq::ParametricBands& b)
         list.add (juce::var (o));
     }
     return list;
+}
+
+std::vector<hpeq::Band> AppController::bandListFromVar (const juce::var& v)
+{
+    // settings.json is edited by hand sometimes: every value bounded (the filter design limits the rest)
+    std::vector<hpeq::Band> out;
+    if (auto* list = v.getArray())
+        for (const auto& o : *list)
+            if (out.size() < (size_t) StudioToolsState::maxHeadphoneBands)
+                out.push_back ({ hpeq::typeFromName (o.getProperty ("type", "peak").toString()), juce::jlimit (1.0, 40000.0, (double) o.getProperty ("freq", 1000.0)),
+                                 juce::jlimit (-30.0, 30.0, (double) o.getProperty ("gain", 0.0)), juce::jlimit (0.01, 50.0, (double) o.getProperty ("q", 0.707)),
+                                 juce::jlimit (6, 36, (int) o.getProperty ("slope", 12)) });
+    return out;
 }
 
 hpeq::ParametricBands AppController::bandsFromVar (const juce::var& v)
@@ -1294,7 +1350,7 @@ void AppController::setParametricEq (const hpeq::ParametricBands& bands, bool en
     {
         auto* o = new juce::DynamicObject();
         o->setProperty ("enabled", enabled);
-        o->setProperty ("bands", bandsToVar (studio->parametricBands()));
+        o->setProperty ("bands", bandsToVar (studio->parametricBands().data(), studio->parametricBands().count));
         appSettings.set ("parametricEq", juce::var (o));
     }
     // a band moved: the processor reads the new values by itself; the chain is rebuilt only when the EQ goes on / off
@@ -1318,7 +1374,7 @@ void AppController::saveParametricPreset (const juce::String& name)
     auto* o = new juce::DynamicObject();
     if (auto* old = appSettings.get ("peqPresets").getDynamicObject())
         for (auto& p : old->getProperties()) o->setProperty (p.name, p.value);
-    o->setProperty (juce::Identifier (n), bandsToVar (studio->parametricBands()));
+    o->setProperty (juce::Identifier (n), bandsToVar (studio->parametricBands().data(), studio->parametricBands().count));
     appSettings.set ("peqPresets", juce::var (o));
 }
 

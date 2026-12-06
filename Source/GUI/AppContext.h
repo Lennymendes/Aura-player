@@ -9,6 +9,7 @@
 #include "../Integrations/DiscordPresence.h"
 #include "../Ext/ThemeEngine.h"
 #include "../DSP/HeadphoneEq.h"
+#include "../DSP/StudioTools.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace nx
@@ -138,6 +139,10 @@ public:
     virtual void applyStudioTools() = 0;
     /** Headphone EQ of the AURA DSP panel: preset index (-1 = off) and bypass, applied at once and remembered. */
     virtual void setHeadphoneEq (int presetIndex, bool bypass) = 0;
+    /** Any headphone profile (OPRA): applied at once; its bands and preamp are saved with it (works without the database). */
+    virtual void setHeadphoneProfile (const StudioToolsState::HeadphoneProfile& profile, bool bypass) = 0;
+    /** Bypass of the current headphone profile (Aura or OPRA), remembered. */
+    virtual void setHeadphoneBypass (bool bypass) = 0;
     /** Parametric EQ (7 bands): applied at once (live, while dragging); `persist` also saves it in settings.json. */
     virtual void setParametricEq (const hpeq::ParametricBands& bands, bool enabled, bool persist) = 0;
     /** E9DS (de-esser): applied at once without rebuilding the chain (the switch ramps in / out), and remembered. */

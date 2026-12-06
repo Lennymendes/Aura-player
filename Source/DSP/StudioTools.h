@@ -89,6 +89,8 @@ struct StudioToolsState
         eqBypass = bypass;
         updateHeadroom();
     }
+    /** Message thread: bypass on / off, the profile kept. */
+    void setEqBypass (bool bypass) { eqBypass = bypass; updateHeadroom(); }
     /** Message thread: the bands of the parametric EQ (1 to 20, clamped to the editor's ranges) and its switch. */
     void setParametric (const hpeq::ParametricBands& bands, bool enabled)
     {
