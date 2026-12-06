@@ -1,7 +1,9 @@
 // Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
 // Equalisers of the AURA DSP panel, RBJ biquads in 64 bits:
-//   headphone profiles (up to 8 bands; Momentum M2 and HD 650 follow the reference settings of the EQ editor) and studio curves,
-//   and the 7-band parametric EQ edited by hand.
+//   headphone profiles: the Aura ones (up to 8 bands; Momentum M2 and HD 650 follow the reference settings of the EQ
+//   editor), studio curves, and the OPRA profiles (up to 24 bands, every OPRA filter type);
+//   the parametric EQ edited by hand (7 bands by default, up to 20).
+// OPRA gives no formula for Q: its authors (AutoEQ, oratory1990) design with the RBJ cookbook biquads, as here.
 // Headroom management: the preamp is the peak boost of the whole curve (measured on 240 log-spaced points), so a
 // full-scale track never clips.
 #pragma once
@@ -80,13 +82,31 @@ inline bool matches (const Preset& p, const juce::String& query)
     return true;
 }
 
-/** Parametric EQ (RME ADI-2 style): 7 bands — Bass (low shelf), Band 1-5 (peak; 1 and 5 may be shelves), Treble (high shelf). */
-using ParametricBands = std::array<Band, 7>;
+/** Parametric EQ (RME ADI-2 style): 7 bands by default — Bass (low shelf), Band 1-5 (peak; 1 and 5 may be shelves),
+    Treble (high shelf) — and up to 20 (an OPRA profile duplicated into it). */
+struct ParametricBands
+{
+    static constexpr int capacity = 20;
+    std::array<Band, capacity> bands {};
+    int count = 7;
+    Band& operator[] (size_t i) noexcept { return bands[i]; }
+    const Band& operator[] (size_t i) const noexcept { return bands[i]; }
+    size_t size() const noexcept { return (size_t) count; }
+    Band* begin() noexcept { return bands.data(); }
+    Band* end() noexcept { return bands.data() + count; }
+    const Band* begin() const noexcept { return bands.data(); }
+    const Band* end() const noexcept { return bands.data() + count; }
+    const Band* data() const noexcept { return bands.data(); }
+};
+
 inline ParametricBands flatParametric()
 {
     using T = BandType;
-    return {{ { T::LowShelf, 100.0, 0.0, 0.7 }, { T::Peak, 200.0, 0.0, 1.0 }, { T::Peak, 500.0, 0.0, 1.0 }, { T::Peak, 1000.0, 0.0, 1.0 },
-              { T::Peak, 3000.0, 0.0, 1.0 }, { T::Peak, 6000.0, 0.0, 1.0 }, { T::HighShelf, 10000.0, 0.0, 0.7 } }};
+    ParametricBands b;
+    const Band seven[] = { { T::LowShelf, 100.0, 0.0, 0.7 }, { T::Peak, 200.0, 0.0, 1.0 }, { T::Peak, 500.0, 0.0, 1.0 }, { T::Peak, 1000.0, 0.0, 1.0 },
+                           { T::Peak, 3000.0, 0.0, 1.0 }, { T::Peak, 6000.0, 0.0, 1.0 }, { T::HighShelf, 10000.0, 0.0, 0.7 } };
+    for (int i = 0; i < 7; ++i) b[(size_t) i] = seven[i];
+    return b;
 }
 
 /** A headphone profile in the 7 slots: low shelf -> Bass, high shelf -> Treble, the others -> Band 1-5 in order. */
@@ -104,27 +124,50 @@ inline ParametricBands toParametric (const Preset& p)
     return out;
 }
 
-inline juce::String typeName (BandType t) { return t == BandType::LowShelf ? "lowshelf" : t == BandType::HighShelf ? "highshelf" : "peak"; }
-inline BandType typeFromName (const juce::String& s) { return s == "lowshelf" ? BandType::LowShelf : s == "highshelf" ? BandType::HighShelf : BandType::Peak; }
+inline juce::String typeName (BandType t)
+{
+    switch (t)
+    {
+        case BandType::LowShelf:  return "lowshelf";
+        case BandType::HighShelf: return "highshelf";
+        case BandType::LowPass:   return "lowpass";
+        case BandType::HighPass:  return "highpass";
+        case BandType::BandPass:  return "bandpass";
+        case BandType::BandStop:  return "bandstop";
+        case BandType::Peak:      break;
+    }
+    return "peak";
+}
+inline BandType typeFromName (const juce::String& s)
+{
+    for (auto t : { BandType::LowShelf, BandType::HighShelf, BandType::LowPass, BandType::HighPass, BandType::BandPass, BandType::BandStop })
+        if (s == typeName (t)) return t;
+    return BandType::Peak;
+}
 
-/** Clamped to the editor's ranges: gain ±12 dB (0.1), 20 Hz-20 kHz, Q 0.5-10. */
+/** Clamped to the editor's ranges: gain ±24 dB (0.1), 10 Hz-22 kHz, Q 0.1-20, slope 6-36 dB / octave. */
 inline Band clampBand (Band b)
 {
-    b.gain = std::round (juce::jlimit (-12.0, 12.0, b.gain) * 10.0) / 10.0;
-    b.freq = juce::jlimit (20.0, 20000.0, b.freq);
-    b.q = juce::jlimit (0.5, 10.0, b.q);
+    b.gain = std::round (juce::jlimit (-24.0, 24.0, b.gain) * 10.0) / 10.0;
+    b.freq = juce::jlimit (10.0, 22000.0, b.freq);
+    b.q = juce::jlimit (0.1, 20.0, b.q);
+    b.slope = juce::jlimit (1, 6, (b.slope + 3) / 6) * 6;
     return b;
 }
 
-/** Normalised biquad (a0 = 1). */
+/** Normalised biquad (a0 = 1). A first-order section has b2 = a2 = 0. */
 struct Coeffs { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
 
+/** The most biquads one band list turns into (a profile's 24 bands, steep low / high pass filters as cascades). */
+constexpr int maxSections = 32;
+
+/** One second-order RBJ section (LowPass / HighPass: of quality q). Frequencies stay below 0.45 fs: stable up to Nyquist. */
 inline Coeffs design (const Band& b, double fs)
 {
     constexpr double pi = 3.14159265358979323846;
     const double f = juce::jlimit (10.0, fs * 0.45, b.freq);
     const double A = std::pow (10.0, b.gain / 40.0), w0 = 2.0 * pi * f / fs, cw = std::cos (w0);
-    const double alpha = std::sin (w0) / (2.0 * b.q), sA = 2.0 * std::sqrt (A) * alpha;
+    const double alpha = std::sin (w0) / (2.0 * std::max (0.01, b.q)), sA = 2.0 * std::sqrt (A) * alpha;
     double b0, b1, b2, a0, a1, a2;
     switch (b.type)
     {
@@ -136,6 +179,18 @@ inline Coeffs design (const Band& b, double fs)
             b0 = A * ((A + 1) + (A - 1) * cw + sA); b1 = -2 * A * ((A - 1) + (A + 1) * cw); b2 = A * ((A + 1) + (A - 1) * cw - sA);
             a0 = (A + 1) - (A - 1) * cw + sA;       a1 = 2 * ((A - 1) - (A + 1) * cw);      a2 = (A + 1) - (A - 1) * cw - sA;
             break;
+        case BandType::LowPass:
+            b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+            break;
+        case BandType::HighPass:
+            b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+            break;
+        case BandType::BandPass:        // constant 0 dB peak gain
+            b0 = alpha; b1 = 0; b2 = -alpha; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+            break;
+        case BandType::BandStop:        // notch
+            b0 = 1; b1 = -2 * cw; b2 = 1; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+            break;
         case BandType::Peak:
         default:
             b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A;
@@ -145,18 +200,57 @@ inline Coeffs design (const Band& b, double fs)
     return { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
 }
 
+/** The sections of one band, written to out (at most room); returns how many. A 0 dB peak / shelf is a pass-through
+    (none). LowPass / HighPass: a Butterworth cascade of slope / 6 orders (a first-order section when odd). */
+inline int sections (const Band& b, double fs, Coeffs* out, int room) noexcept
+{
+    constexpr double pi = 3.14159265358979323846;
+    const bool pass = b.type == BandType::LowPass || b.type == BandType::HighPass;
+    if (! pass)
+    {
+        const bool gainType = b.type == BandType::Peak || b.type == BandType::LowShelf || b.type == BandType::HighShelf;
+        if ((gainType && b.gain == 0.0) || room < 1) return 0;
+        out[0] = design (b, fs);
+        return 1;
+    }
+    const int order = juce::jlimit (1, 6, b.slope / 6);
+    int n = 0;
+    if (order % 2 == 1 && n < room)
+    {
+        const double K = std::tan (pi * juce::jlimit (10.0, fs * 0.45, b.freq) / fs);
+        Coeffs c;
+        c.a1 = (K - 1.0) / (K + 1.0);
+        c.b0 = b.type == BandType::LowPass ? K / (K + 1.0) : 1.0 / (K + 1.0);
+        c.b1 = b.type == BandType::LowPass ? c.b0 : -c.b0;
+        out[n++] = c;
+    }
+    for (int k = 0; k < order / 2 && n < room; ++k)
+    {
+        Band s = b;
+        s.q = 1.0 / (2.0 * std::sin ((2.0 * k + 1.0) * pi / (2.0 * order)));   // Butterworth pole pair k
+        out[n++] = design (s, fs);
+    }
+    return n;
+}
+
+/** Every section of a band list, in order, up to room (bands past it are left out: OPRA lists them by priority). */
+inline int sections (const Band* bands, int numBands, double fs, Coeffs* out, int room) noexcept
+{
+    int n = 0;
+    for (int i = 0; i < numBands && n < room; ++i) n += sections (bands[i], fs, out + n, room - n);
+    return n;
+}
+
 /** Magnitude of a band list at `freq` (dB). */
 inline double responseDb (const Band* bands, int numBands, double fs, double freq)
 {
     constexpr double pi = 3.14159265358979323846;
     const std::complex<double> z1 = std::polar (1.0, -2.0 * pi * freq / fs), z2 = z1 * z1;
+    Coeffs c[maxSections];
+    const int n = sections (bands, numBands, fs, c, maxSections);
     double db = 0.0;
-    for (int i = 0; i < numBands; ++i)
-    {
-        if (bands[i].gain == 0.0) continue;          // a 0 dB band is a pass-through
-        const auto c = design (bands[i], fs);
-        db += 20.0 * std::log10 (std::abs ((c.b0 + c.b1 * z1 + c.b2 * z2) / (1.0 + c.a1 * z1 + c.a2 * z2)));
-    }
+    for (int i = 0; i < n; ++i)
+        db += 20.0 * std::log10 (std::abs ((c[i].b0 + c[i].b1 * z1 + c[i].b2 * z2) / (1.0 + c[i].a1 * z1 + c[i].a2 * z2)));
     return db;
 }
 

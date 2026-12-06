@@ -349,11 +349,11 @@ NX_TEST_SECTION (111, "Moteur v1 : Memory Play (fichier en RAM) et Outils Studio
             runProc();
             for (int i = n / 2; i < n; ++i) worst2 = juce::jmax (worst2, std::abs (L[(size_t) i]));
         }
-        const auto clamped = hp::clampBand ({ hp::BandType::Peak, 5.0, 20.04, 30.0 });
+        const auto clamped = hp::clampBand ({ hp::BandType::Peak, 5.0, 30.04, 30.0 });
         t.check (peqOk && std::abs (state->eqPreampDb.load() + combinedPeak + 0.1) < 1e-6 && worst2 <= 1.0 + 1e-6
-                 && clamped.freq == 20.0 && clamped.gain == 12.0 && clamped.q == 10.0 && state->describe().contains ("EQ param"),
+                 && clamped.freq == 10.0 && clamped.gain == 24.0 && clamped.q == 20.0 && state->describe().contains ("EQ param"),
                  "EQ paramétrique 7 bandes (+6 dB à 1 kHz mesuré), en série avec l'EQ casque, headroom sur le pic combiné ("_t
-                 + juce::String (state->eqPreampDb.load(), 2) + " dB), aucun écrêtage ; plages ±12 dB, 20 Hz-20 kHz, Q 0,5-10");
+                 + juce::String (state->eqPreampDb.load(), 2) + " dB), aucun écrêtage ; plages ±24 dB, 10 Hz-22 kHz, Q 0,1-20");
         // copy the headphone curve into the 7 slots
         const auto copied = hp::toParametric (*hp::find ("momentum-m2"));
         t.check (copied[0].type == hp::BandType::LowShelf && copied[0].gain == 4.0 && copied[1].freq == 66.0 && copied[5].freq == 2700.0

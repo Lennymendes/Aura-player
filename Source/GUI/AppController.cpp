@@ -1117,7 +1117,7 @@ void AppController::rebuildDspChain()
 
 void AppController::applyStudioTools()
 {
-    rebuildDspChain();
+    // the chain is not rebuilt: its processors read the tools' state themselves, so a change fades in (no click)
     updateDspNeedsPcm();
 }
 
@@ -1256,6 +1256,7 @@ juce::var AppController::bandsToVar (const hpeq::ParametricBands& b)
         o->setProperty ("freq", band.freq);
         o->setProperty ("gain", band.gain);
         o->setProperty ("q", band.q);
+        if (band.type == hpeq::BandType::LowPass || band.type == hpeq::BandType::HighPass) o->setProperty ("slope", band.slope);
         list.add (juce::var (o));
     }
     return list;
@@ -1264,17 +1265,24 @@ juce::var AppController::bandsToVar (const hpeq::ParametricBands& b)
 hpeq::ParametricBands AppController::bandsFromVar (const juce::var& v)
 {
     auto b = hpeq::flatParametric();
-    if (auto* list = v.getArray())
+    const auto* list = v.getArray();
+    // more than 7 bands: an OPRA profile duplicated, every band as it was; 7: the editor's layout
+    if (list != nullptr && list->size() > 7) b.count = juce::jmin (list->size(), hpeq::ParametricBands::capacity);
+    if (list != nullptr)
         for (int i = 0; i < juce::jmin ((int) b.size(), list->size()); ++i)
         {
             const auto& o = list->getReference (i);
             b[(size_t) i] = hpeq::clampBand ({ hpeq::typeFromName (o.getProperty ("type", "peak").toString()), (double) o.getProperty ("freq", b[(size_t) i].freq),
-                                               (double) o.getProperty ("gain", 0.0), (double) o.getProperty ("q", b[(size_t) i].q) });
+                                               (double) o.getProperty ("gain", 0.0), (double) o.getProperty ("q", b[(size_t) i].q),
+                                               (int) o.getProperty ("slope", 12) });
         }
-    // Bass and Treble keep their shelf type, Band 2-4 stay peaks
-    b[0].type = hpeq::BandType::LowShelf;
-    b[6].type = hpeq::BandType::HighShelf;
-    for (size_t i = 2; i <= 4; ++i) b[i].type = hpeq::BandType::Peak;
+    if (b.count == 7)
+    {
+        // Bass and Treble keep their shelf type, Band 2-4 stay peaks
+        b[0].type = hpeq::BandType::LowShelf;
+        b[6].type = hpeq::BandType::HighShelf;
+        for (size_t i = 2; i <= 4; ++i) b[i].type = hpeq::BandType::Peak;
+    }
     return b;
 }
 
