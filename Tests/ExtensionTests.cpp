@@ -1584,7 +1584,8 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             shoot ("46i_aura_dsp_opra");
 
             // « Mes casques »: pinned at the top of the list, 8 at most
-            dsp.pinButton.triggerClick();
+            dsp.pinButton.triggerClick();                                             // asynchronous, as a real click
+            settle (60);
             dsp.searchFor ({});
             const bool pinned = dsp.pinnedModels().contains ("sennheiser:hd_650") && dsp.rowText (0) == "MES CASQUES"_t && dsp.rowText (1) == "Sennheiser HD 650"
                                 && dsp.pinButton.getButtonText() == "★ Dans Mes casques"_t;
@@ -1593,6 +1594,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             for (int i = 0; i < 8; ++i) eight.add ("x:model_" + juce::String (i));
             app.settings().set ("opraPins", eight);
             dsp.pinButton.triggerClick();                                             // HD 650 is not among these 8: refused
+            settle (60);
             const bool limit = dsp.pinnedModels().size() == 8 && ! dsp.pinnedModels().contains ("sennheiser:hd_650");
             app.settings().set ("opraPins", pinsBefore);
 
@@ -1611,6 +1613,10 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             const bool duplicated = same && untouched && st.peqActive() && ! st.eqActive() && dsp.getView() == nx::AuraDspPanel::View::Parametric
                                     && dsp.getBand (0).isVisible() && dsp.pageButton.isVisible() == (peqBands.count > 7)
                                     && app.settings().get ("parametricEq").getProperty ("bands", {}).size() == peqBands.count;
+            const juce::String why = " pin " + juce::String ((int) dsp.pinnedModels().contains ("sennheiser:hd_650")) + dsp.rowText (0) + "/" + dsp.rowText (1)
+                                     + " dup " + juce::String ((int) same) + juce::String ((int) untouched) + juce::String ((int) st.peqActive()) + juce::String ((int) ! st.eqActive())
+                                     + juce::String ((int) (dsp.getView() == nx::AuraDspPanel::View::Parametric)) + juce::String ((int) dsp.getBand (0).isVisible())
+                                     + juce::String ((int) dsp.pageButton.isVisible()) + " " + juce::String (peqBands.count) + "/" + juce::String (hdModel != nullptr ? (int) hdModel->bands.size() : -1);
             shoot ("46j_aura_dsp_eq_utilisateur_opra");
 
             // restart: what settings.json holds gives back the same profile, bypass and user EQ
@@ -1643,7 +1649,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          + "), clic réel, préampli, Mes casques (8 max), duplication, persistance au redémarrage, mise en page ["_t
                          + juce::String ((int) ready) + juce::String ((int) byModel) + juce::String ((int) filters) + juce::String ((int) allProfiles)
                          + juce::String ((int) chosen) + juce::String ((int) pinned) + juce::String ((int) limit) + juce::String ((int) duplicated)
-                         + juce::String ((int) restored) + juce::String ((int) fits) + " lien " + juce::String (dsp.opraLink.getWidth()) + " liste "
+                         + juce::String ((int) restored) + juce::String ((int) fits) + why + " lien " + juce::String (dsp.opraLink.getWidth()) + " liste "
                          + juce::String (dsp.getList().getHeight()) + " " + st.headphone().id + "]");
         }
         {
