@@ -1072,7 +1072,7 @@ void AuraDspPanel::paintHeadphoneInfo (juce::Graphics& g)
     l4.removeFromLeft (6);
     g.setColour (t.textDim());
     g.setFont (style::font (11.0f));
-    const auto desc = hp.isOpra() ? "Distribué par OPRA, base ouverte de profils casque · CC BY-SA 4.0"_t : "OPRA : base ouverte de profils d'égalisation casque · CC BY-SA 4.0"_t;
+    const auto desc = hp.isOpra() ? "Distribué par OPRA · CC BY-SA 4.0"_t : "Profils casque ouverts OPRA · CC BY-SA 4.0"_t;
     g.drawText (desc, l4, juce::Justification::centredLeft, true);
 }
 
@@ -1297,7 +1297,8 @@ void AuraDspPanel::resized()
         pinButton.setBounds (buttons.removeFromTop (30));
         duplicateButton.setBounds (buttons.removeFromBottom (30));
         const auto bottomLine = hpInfo.reduced (12, 8).withTrimmedRight (242).removeFromBottom (hpInfo.getHeight() - 16 - 54);
-        const int descW = (int) style::textWidth (style::font (11.0f), "Distribué par OPRA, base ouverte de profils casque · CC BY-SA 4.0"_t) + 46 + 8;
+        const int descW = (int) juce::jmax (style::textWidth (style::font (11.0f), "Distribué par OPRA · CC BY-SA 4.0"_t),
+                                            style::textWidth (style::font (11.0f), "Profils casque ouverts OPRA · CC BY-SA 4.0"_t)) + 46 + 8;
         opraLink.setBounds (bottomLine.withTrimmedLeft (descW).withWidth (juce::jmin (200, juce::jmax (0, bottomLine.getWidth() - descW))));
     }
     else

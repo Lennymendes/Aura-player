@@ -1562,11 +1562,13 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             const bool allProfiles = expected >= 3 && profiles == expected && oratory > modelRow;
             dsp.getList().scrollToEnsureRowIsOnscreen (oratory);
             settle (40);
-            if (auto* rc = dsp.getList().getComponentForRowNumber (oratory))
+            // the row's own component (painted rows have no custom one), under the row's centre, as the mouse finds it
+            const auto rowCentre = dsp.getList().getRowPosition (oratory, true).getCentre();
+            if (auto* rc = dsp.getList().getComponentAt (rowCentre); rc != nullptr && rc != &dsp.getList())
             {
-                const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), rc->getLocalBounds().getCentre().toFloat(), juce::ModifierKeys(),
-                                          0.0f, 0.0f, 0.0f, 0.0f, 0.0f, rc, rc, juce::Time::getCurrentTime(), rc->getLocalBounds().getCentre().toFloat(),
-                                          juce::Time::getCurrentTime(), 1, false);
+                const auto at = rc->getLocalPoint (&dsp.getList(), rowCentre).toFloat();
+                const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, rc, rc,
+                                          juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false);
                 rc->mouseDown (e);
                 rc->mouseUp (e);
             }
@@ -1633,9 +1635,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             app.settings().set ("opraPins", juce::Array<juce::var>());
             app.setParametricEq (nx::hpeq::flatParametric(), false, true);
             app.setHeadphoneEq (-1, false);
-            dsp.removeStage (Stage::HeadphoneEq);
-            dsp.removeStage (Stage::ParametricEq);
-            dsp.close();
+            dsp.close();                                                // the stages stay shown: the checks below use their rows
             t.check (ready && byModel && byDetails > 50 && byAuthor > 50 && filters && allProfiles && chosen && pinned && limit && duplicated && restored && fits
                          && ! app.studioTools().anyActive(),
                      "OPRA dans AURA DSP : "_t + juce::String (models) + " modèles, recherche modèle / auteur ("_t + juce::String (byAuthor) + ") / détails ("_t
@@ -1643,7 +1643,8 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          + "), clic réel, préampli, Mes casques (8 max), duplication, persistance au redémarrage, mise en page ["_t
                          + juce::String ((int) ready) + juce::String ((int) byModel) + juce::String ((int) filters) + juce::String ((int) allProfiles)
                          + juce::String ((int) chosen) + juce::String ((int) pinned) + juce::String ((int) limit) + juce::String ((int) duplicated)
-                         + juce::String ((int) restored) + juce::String ((int) fits) + "]");
+                         + juce::String ((int) restored) + juce::String ((int) fits) + " lien " + juce::String (dsp.opraLink.getWidth()) + " liste "
+                         + juce::String (dsp.getList().getHeight()) + " " + st.headphone().id + "]");
         }
         {
             // E9DS: row of AURA DSP, its own view (focus presets, amount, mode), remembered; DSD converted while it is on

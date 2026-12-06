@@ -1451,8 +1451,8 @@
  " · appliqué ": " · applied ",
  "Préampli appliqué ": "Preamp applied ",
  "Choisissez un profil : Profils Aura ou base OPRA (cliquez un modèle pour voir ses profils)": "Choose a profile: Aura profiles or the OPRA database (click a model to see its profiles)",
- "Distribué par OPRA, base ouverte de profils casque · CC BY-SA 4.0": "Distributed by OPRA, open headphone profile database · CC BY-SA 4.0",
- "OPRA : base ouverte de profils d'égalisation casque · CC BY-SA 4.0": "OPRA: open database of headphone EQ profiles · CC BY-SA 4.0",
  "ÉGALISEUR PARAMÉTRIQUE · ": "PARAMETRIC EQUALISER · ",
- " BANDES": " BANDS"
+ " BANDES": " BANDS",
+ "Distribué par OPRA · CC BY-SA 4.0": "Distributed by OPRA · CC BY-SA 4.0",
+ "Profils casque ouverts OPRA · CC BY-SA 4.0": "OPRA open headphone profiles · CC BY-SA 4.0"
 }
