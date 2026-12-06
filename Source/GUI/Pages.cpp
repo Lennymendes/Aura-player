@@ -1675,6 +1675,8 @@ namespace
         l.add ("QR Code generator library — © Project Nayuki. Licence MIT."_t);
         l.add ("ASIO — technologie et marque de Steinberg Media Technologies GmbH (version Windows)."_t);
         l.add ({});
+        l.add ("Profils casque OPRA — © les contributeurs OPRA, github.com/opra-project/OPRA. Données sous licence CC BY-SA 4.0, adaptées par NextDSP (format compact). Profils AutoEQ — © Jaakko Pasanen, licence MIT."_t);
+        l.add ({});
         l.add ("Données et services en ligne (facultatifs, désactivables dans les réglages) :"_t);
         l.add ("   • Biographies d'artistes : Wikipédia, textes sous licence CC BY-SA 4.0 (source affichée sous chaque texte)."_t);
         l.add ("   • Photos et informations d'artistes : TheAudioDB.com (uniquement avec votre clé API personnelle)."_t);

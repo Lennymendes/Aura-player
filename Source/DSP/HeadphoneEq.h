@@ -14,8 +14,9 @@
 namespace nx::hpeq
 {
 
-enum class BandType { LowShelf, Peak, HighShelf };
-struct Band { BandType type; double freq, gain, q; };
+// LowShelf, Peak, HighShelf: the editor's types; the others come from OPRA profiles (slope: dB / octave of LowPass / HighPass)
+enum class BandType { LowShelf, Peak, HighShelf, LowPass, HighPass, BandPass, BandStop };
+struct Band { BandType type; double freq, gain, q; int slope = 12; };
 
 struct Preset
 {
