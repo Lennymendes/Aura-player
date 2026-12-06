@@ -1049,7 +1049,7 @@ void AuraDspPanel::paintHeadphoneInfo (juce::Graphics& g)
         g.setColour (t.textCol());
         g.setFont (style::font (12.0f));
         g.drawText (hp.displayName() + "  ·  " + juce::String ((int) hp.bands.size()) + " bandes"_t + "  ·  "
-                        + (hp.isOpra() ? "Préampli : profil "_t + dB (s.eqProfilePreampDb.load()) + " · appliqué "_t : "Préampli appliqué "_t)
+                        + (hp.isOpra() ? "Préampli : profil "_t + dB (hp.preampDb) + " · appliqué "_t : "Préampli appliqué "_t)
                         + dB (s.eqPreampDb.load()) + (s.eqBypass.load() ? "  ·  contourné"_t : juce::String()),
                     l2, juce::Justification::centredLeft, true);
         g.setColour (t.textDim());

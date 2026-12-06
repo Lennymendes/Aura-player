@@ -1623,7 +1623,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             nx::StudioToolsState fresh;
             nx::AppController::restoreHeadphoneEq (app.settings().get ("headphoneEq"), fresh);
             bool restored = hdModel != nullptr && fresh.headphone().id == hdModel->id && fresh.headphone().bands.size() == hdModel->bands.size() && fresh.eqBypass.load()
-                            && std::abs (fresh.eqProfilePreampDb.load() - hdModel->preampDb) < 1e-9;
+                            && fresh.headphone().preampDb == hdModel->preampDb;
             for (size_t i = 0; restored && i < hdModel->bands.size(); ++i)
                 restored = fresh.headphone().bands[i].freq == hdModel->bands[i].freq && fresh.headphone().bands[i].gain == hdModel->bands[i].gain
                            && fresh.headphone().bands[i].q == hdModel->bands[i].q && fresh.headphone().bands[i].type == hdModel->bands[i].type;
