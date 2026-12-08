@@ -2603,7 +2603,8 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 // Discord alone: its switch, its status line, « Personnaliser… » (no token field, no other service)
                 int editors = 0;
                 for (auto* c : sw.getPage().content().getChildren()) editors += dynamic_cast<juce::TextEditor*> (c) != nullptr ? 1 : 0;
-                const bool discordOnly = sw.getPage().content().getNumChildComponents() == 3 && editors == 0 && customise != nullptr;
+                // + the page's own labels component: 4 children
+                const bool discordOnly = sw.getPage().content().getNumChildComponents() == 4 && editors == 0 && customise != nullptr;
                 const bool clicked = customise != nullptr && realClick (*customise) == customise;
                 auto& dc = main->getDiscordCustomizer();
                 const bool opened = dc.isVisible();
