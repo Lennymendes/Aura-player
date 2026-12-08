@@ -5,6 +5,7 @@
 
 #include "OutputBackend.h"
 #include <atomic>
+#include <thread>
 #include <vector>
 
 namespace nx
@@ -23,6 +24,9 @@ public:
     int starts = 0;
     bool deviceThread = false;      // true: the engine drives this DAC from its device thread (as a real one)
     int startDelayMs = 0;           // start() blocks this long first (a DAC that takes seconds to answer)
+    int closeDelayMs = 0;           // close() blocks this long (a driver slow to let go)
+    std::atomic<int> threadHooks { 0 };          // deviceThreadStarted / Ending calls
+    std::thread::id openThread, closeThread;     // where the last open / close ran
     std::atomic<bool> starting { false };
 
     CaptureBackend()
@@ -45,6 +49,7 @@ public:
             return false;
         }
         config = c;
+        openThread = std::this_thread::get_id();
         status = {};
         status.open = true;
         status.backendName = "Capture";
@@ -72,7 +77,15 @@ public:
     bool isRealtime() const noexcept override { return realtime; }
     bool wantsDeviceThread() const noexcept override { return deviceThread; }
     void stop() override { callback = nullptr; }
-    void close() override { callback = nullptr; status.open = false; }
+    void close() override
+    {
+        if (closeDelayMs > 0 && status.open) juce::Thread::sleep (closeDelayMs);
+        callback = nullptr;
+        status.open = false;
+        closeThread = std::this_thread::get_id();
+    }
+    void deviceThreadStarted() override { ++threadHooks; }
+    void deviceThreadEnding() override { ++threadHooks; }
     OutputStatus getStatus() const override { return status; }
 
     /** Pulls numFrames (PCM / DoP frames, or DSD bytes per channel) from the engine. */

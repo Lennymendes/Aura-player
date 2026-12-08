@@ -88,11 +88,15 @@ public:
 
     /** False for backends that are pulled by hand (tests, benchmarks): no hardware clock delivers callbacks by itself. */
     virtual bool isRealtime() const noexcept { return true; }
-    /** True: the engine opens / starts / stops this device on its own thread, so a DAC that hangs never freezes the
-        interface (native CoreAudio, where AudioDeviceStart hung for 7 s: log of 30 Nov 2026).
-        shortcut: off for WASAPI / ASIO / ALSA (COM apartments, driver threads untested off the message thread), turn on
-        per backend once tested with real devices. */
+    /** True: the engine opens / starts / stops / closes this device on its own thread ("Aura DAC"), so a DAC that hangs
+        never freezes the interface (native CoreAudio, where AudioDeviceStart hung for 7 s: log of 30 Nov 2026).
+        On: CoreAudio, WASAPI exclusive (COM MTA held by that thread), ASIO (its driver lives on its own STA thread
+        anyway, see WindowsBackends.cpp), ALSA. Off: JUCE's shared WASAPI / DirectSound, whose COM objects are made
+        on the message thread when JUCE scans the devices (calling them from another apartment breaks COM rules). */
     virtual bool wantsDeviceThread() const noexcept { return false; }
+    /** Called on the device thread when it starts / just before it ends (COM initialisation on Windows). */
+    virtual void deviceThreadStarted() {}
+    virtual void deviceThreadEnding() {}
 
     /** Set by the backend when the device asked for a reset (rate changed elsewhere, unplugged...). Message thread. */
     std::function<void (const juce::String& reason)> onDeviceError;

@@ -46,11 +46,18 @@ struct PlaybackEngine::DeviceWorker final : juce::Thread
     explicit DeviceWorker (PlaybackEngine& e) : juce::Thread ("Aura DAC"), engine (e) {}
     void run() override
     {
+        engine.backend->deviceThreadStarted();          // WASAPI: COM (MTA) for the thread's whole life
         while (! threadShouldExit())
         {
             engine.deviceTick();
             wait (5);
         }
+        // the device is closed by the thread that opened it (its COM apartment), before that thread goes
+        {
+            std::lock_guard<std::recursive_mutex> l (engine.deviceMutex);
+            engine.closeDeviceNow();
+        }
+        engine.backend->deviceThreadEnding();
     }
     PlaybackEngine& engine;
 };
@@ -95,6 +102,13 @@ bool PlaybackEngine::isOpeningDevice() const noexcept
 void PlaybackEngine::deviceTick()
 {
     std::lock_guard<std::recursive_mutex> l (deviceMutex);
+    if (const int asked = deviceChangeAsked.load(); asked != deviceChangeDone.load())
+    {
+        juce::String name;
+        { std::lock_guard<std::mutex> cl (controlLock); name = deviceName; }
+        applyDevice (name);
+        deviceChangeDone = asked;               // a newer request meanwhile: applied on the next tick
+    }
     if (closeRequested.exchange (false) && state.load() == State::Stopped && ! keepsDopCarrier())
         closeDeviceNow();
     if (const int rp = reconfigurePlanId.load(); rp != 0 && state.load() != State::Stopped)
@@ -152,10 +166,9 @@ PlaybackEngine::PlaybackEngine (std::unique_ptr<OutputBackend> b)
     tmpBytes.resize ((size_t) kChunkFrames * 8 * 16);
     for (auto& r : requantizers) r.setBits (24);
 
-    if (backend != nullptr && backend->getDeviceNames().size() > 0)
-        setDevice (backend->getDeviceNames()[0]);
-
     startThread (juce::Thread::Priority::high);
+    if (backend != nullptr && backend->getDeviceNames().size() > 0)
+        applyDevice (backend->getDeviceNames()[0]);       // nothing open yet: only a probe, the capabilities known at once
     startDeviceWorker();
     startTimerHz (60);
 }
@@ -186,11 +199,23 @@ void PlaybackEngine::setBackend (std::unique_ptr<OutputBackend> newBackend)
         activePlanId = 0;
     }
     if (backend->getDeviceNames().size() > 0)
-        setDevice (backend->getDeviceNames()[0]);
+        applyDevice (backend->getDeviceNames()[0]);
     startDeviceWorker();
 }
 
 void PlaybackEngine::setDevice (const juce::String& name)
+{
+    if (deviceWorker != nullptr)
+    {
+        // closing the old DAC can block on a hung driver: done by the device thread, never by the interface
+        { std::lock_guard<std::mutex> l (controlLock); deviceName = name; }
+        ++deviceChangeAsked;
+        return;
+    }
+    applyDevice (name);
+}
+
+void PlaybackEngine::applyDevice (const juce::String& name)
 {
     const bool wasPlaying = state.load() == State::Playing || state.load() == State::Paused;
     const int index = currentIndex.load();

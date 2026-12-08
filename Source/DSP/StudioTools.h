@@ -254,7 +254,8 @@ public:
 
     void process (double* const* ch, int numChannels, int numFrames) noexcept override
     {
-        applyEq (ch, juce::jmin (numChannels, 2), numFrames);
+        // preamp and both EQs on every channel (a 5.1 stream kept multichannel: C, LFE, surrounds too)
+        applyEq (ch, juce::jmin (numChannels, maxEqChannels), numFrames);
         if (numChannels < 2) { if (state->invertPhase.load()) for (int i = 0; i < numFrames; ++i) ch[0][i] = -ch[0][i]; return; }
         const auto monitor = state->monitor.load();
         const bool invert = state->invertPhase.load();
@@ -292,13 +293,14 @@ public:
     }
 
 private:
+    static constexpr int maxEqChannels = 8;            // what the PCM chain carries
     // a filter bank: the headphone profile's sections then the parametric EQ's, after one preamp
     struct Bank
     {
         std::array<hpeq::Coeffs, 2 * hpeq::maxSections> c {};
         int n = 0;
         double preamp = 1.0;
-        std::array<std::array<std::array<double, 2>, 2 * hpeq::maxSections>, 2> z {};
+        std::array<std::array<std::array<double, 2>, 2 * hpeq::maxSections>, maxEqChannels> z {};
         bool identity() const noexcept { return n == 0 && preamp == 1.0; }
     };
 

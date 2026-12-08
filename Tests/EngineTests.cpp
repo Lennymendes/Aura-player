@@ -1535,6 +1535,7 @@ NX_TEST_SECTION (116, "Sous-étape A : DAC qui ne cadence plus (reprise complèt
         writeWav (wav441, &pcm441, nullptr, 2, 44100, 24, 24, false);
         EngineRig rig ([] (nx::CaptureBackend& c) { c.realtime = true; c.deviceThread = true; c.startDelayMs = 1500; c.name = "DAC lent"; });
         rig.engine->setDevice ("DAC lent");
+        while (rig.engine->isDeviceChangePending()) juce::Thread::sleep (2);     // applied by the device thread
         auto waitFor = [&] (std::function<bool()> cond, int ms)
         {
             juce::uint32 worst = 0;
@@ -1575,6 +1576,35 @@ NX_TEST_SECTION (116, "Sous-étape A : DAC qui ne cadence plus (reprise complèt
                      + juce::String ((int) stopMs) + " ms), « Ouverture du DAC… », zapping : seule la dernière demande est ouverte ("
                      + juce::String (opensAfterZap) + " ouvertures, " + juce::String (finalRate / 1000.0, 1) + " kHz), Stop pendant l'ouverture : DAC libéré ["
                      + juce::String ((int) openingShown) + juce::String ((int) openingGone) + juce::String ((int) released) + "]");
+    }
+
+    // 10. a device change with a device thread (WASAPI exclusive, ASIO, ALSA, CoreAudio): the old DAC, slow to let go
+    //     (1,5 s), is closed by the device thread that opened it, setDevice returns at once, playback resumes on the new one
+    {
+        EngineRig rig ([] (nx::CaptureBackend& c) { c.realtime = true; c.deviceThread = true; c.closeDelayMs = 1500; c.name = "DAC lent"; });
+        auto spin = [&] (std::function<bool()> cond, int ms)
+        {
+            for (const auto t0 = juce::Time::getMillisecondCounter(); juce::Time::getMillisecondCounter() - t0 < (juce::uint32) ms && ! cond();)
+            {
+                rig.engine->serviceMessageThread();
+                if (rig.cap->isRunning()) rig.cap->pump (64);
+                juce::Thread::sleep (5);
+            }
+            return cond();
+        };
+        rig.engine->setQueue ({ EngineRig::item (wav) }, 0, true);
+        const bool played = spin ([&] { return rig.cap->isRunning(); }, 3000);
+        const int opensBefore = rig.cap->opens;
+        const auto a = juce::Time::getMillisecondCounter();
+        rig.engine->setDevice ("DAC lent");
+        const auto callMs = juce::Time::getMillisecondCounter() - a;
+        const bool resumed = spin ([&] { return rig.cap->opens > opensBefore && rig.cap->isRunning(); }, 5000);
+        const bool sameThread = rig.cap->closeThread == rig.cap->openThread && rig.cap->openThread != std::this_thread::get_id();
+        t.check (played && callMs < 100 && resumed && sameThread && rig.cap->threadHooks.load() == 1,
+                 "changement de DAC avec fil du DAC : setDevice rend la main en "_t + juce::String ((int) callMs)
+                     + " ms (fermeture de 1,5 s faite par le fil qui l'a ouvert), lecture reprise sur le nouveau ["_t
+                     + juce::String ((int) played) + juce::String ((int) resumed) + juce::String ((int) sameThread)
+                     + juce::String (rig.cap->threadHooks.load()) + "]");
     }
 
     // 8. log of 30 Nov 2026 (FiiO KA17): the DAC refuses to start (USB stream stuck). One try, the DAC is let go and the

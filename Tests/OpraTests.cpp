@@ -136,6 +136,43 @@ NX_TEST_SECTION (135, "OPRA : filtres 64 bits exacts de 44,1 à 384 kHz, préamp
              "OPRA HD 650 (oratory1990) : préampli profil "_t + juce::String (own, 1) + " dB, appliqué " + juce::String (applied, 2)
                  + " dB (le plus bas des deux), sinus pleine échelle de 20 Hz à 16 kHz jamais au-dessus de 0 dBFS (44,1 et 384 kHz)");
 
+    // a 5.1 stream kept multichannel: C, LFE and the surrounds get the same preamp and both EQs as L / R (they were
+    // left out: louder than the fronts by the preamp, unequalised), and nothing goes over 0 dBFS
+    if (hd != nullptr)
+    {
+        auto st = std::make_shared<nx::StudioToolsState>();
+        st->setHeadphoneProfile ({ hd->id, "", "", "", "", hd->bands, hd->preampDb }, false);
+        auto peq = hp::flatParametric();
+        peq[0] = { T::Peak, 1000.0, 6.0, 1.0 };
+        st->setParametric (peq, true);
+        nx::StudioToolsProcessor proc (st);
+        const double fs = 48000.0;
+        proc.prepare (fs, 6, 1024);
+        const int n = 48000;
+        std::vector<std::vector<double>> x (6, std::vector<double> ((size_t) n));
+        for (auto& c : x) for (int i = 0; i < n; ++i) c[(size_t) i] = std::sin (2.0 * pi * 1000.0 * i / fs);   // full scale everywhere
+        for (int at = 0; at < n; at += 1024)
+        {
+            double* c[6];
+            for (int k = 0; k < 6; ++k) c[k] = x[(size_t) k].data() + at;
+            proc.process (c, 6, juce::jmin (1024, n - at));
+        }
+        double maxAbs = 0.0, spread = 0.0, level = 0.0;
+        for (int k = 0; k < 6; ++k)
+            for (int i = n / 2; i < n; ++i)
+            {
+                maxAbs = juce::jmax (maxAbs, std::abs (x[(size_t) k][(size_t) i]));
+                spread = juce::jmax (spread, std::abs (x[(size_t) k][(size_t) i] - x[0][(size_t) i]));
+            }
+        for (int i = n / 2; i < n; ++i) level += x[3][(size_t) i] * x[3][(size_t) i];
+        const double lfeDb = 20.0 * std::log10 (std::sqrt (2.0 * level / (n - n / 2)));
+        const double wantDb = hp::responseDb (hd->bands.data(), (int) hd->bands.size(), fs, 1000.0) + 6.0 + st->eqPreampDb.load();
+        t.check (maxAbs <= 1.0 && spread < 1e-12 && std::abs (lfeDb - wantDb) < 0.05,
+                 "5.1 multicanal : préampli + EQ casque + EQ paramétrique identiques sur les 6 canaux (écart "_t
+                     + juce::String (spread, 15) + "), LFE à " + juce::String (lfeDb, 2) + " dB (attendu " + juce::String (wantDb, 2)
+                     + "), crête " + juce::String (maxAbs, 4) + " ≤ 0 dBFS");
+    }
+
     // switching profiles while playing, at DXD: no allocation, no NaN, no click (the steepest step never above what
     // the music itself does), then off: bit-perfect again once faded out
     {

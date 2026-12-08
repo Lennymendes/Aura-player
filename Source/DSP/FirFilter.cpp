@@ -414,6 +414,12 @@ Prepared prepare (const Filter& f, double rate, int streamChannels)
         for (auto& q : src->paths) use.push_back (&q);
     else if (streamChannels == 1 && f.topology == Topology::Stereo)
         use.push_back (&src->paths[0]);                                         // a mono stream: the left filter
+    else if (streamChannels == 1 && f.topology == Topology::TrueStereo)
+    {
+        // a mono stream through a 2x2 filter: the same signal on both inputs, so the left output is LL + RL, both fed
+        // by the one channel (an exact reduction, no needless cut: the preamp sees that sum's own peak)
+        for (auto& q : src->paths) if (q.out == 0) use.push_back (&q);
+    }
     else
     {
         p.error = "non appliqué : filtre "_t + juce::String (f.numIn) + (f.numIn == 1 ? " canal"_t : " canaux"_t) + ", flux "_t
@@ -424,6 +430,7 @@ Prepared prepare (const Filter& f, double rate, int streamChannels)
     {
         dsp::FirPath q = *use[i];
         if (f.numIn == 1 && f.numOut == 1) q.in = q.out = (int) i;
+        if (streamChannels == 1) q.in = q.out = 0;                              // mono: every path from / to the one channel
         if (p.resampled) { q.ir = resample (q.ir, src->rate, rate); trim (q.ir); }
         if ((int) q.ir.size() > maxTaps)
         {

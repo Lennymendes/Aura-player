@@ -223,6 +223,17 @@ NX_TEST_SECTION (137, "Convolution FIR : import .wav / .zip / .cfg, rééchantil
         t.check (m6.ok() && m6.paths.size() == 6 && m6.paths[5].in == 5 && m6.paths[5].out == 5 && s1.ok() && s1.paths.size() == 1 && s1.paths[0].ir.size() == 1
                      && ! s6.ok() && s6.error.isNotEmpty(),
                  "canaux : filtre mono sur 6 canaux, filtre stéréo sur un flux mono (gauche), stéréo sur 6 canaux non appliqué et dit ("_t + s6.error + ")");
+
+        // True Stereo 2x2 on a mono stream: the left output's two paths (LL + RL), both from the one channel; its
+        // peak is that sum's (+6 dB for two unit impulses), no more cut than that
+        fir::Filter ts;
+        fir::load (dir.getChildFile ("four.wav"), false, ts, e);
+        const auto t1 = fir::prepare (ts, 48000.0, 1);
+        bool routed = t1.ok() && t1.paths.size() == 2;
+        for (auto& q : t1.paths) routed = routed && q.in == 0 && q.out == 0;
+        t.check (ts.topology == fir::Topology::TrueStereo && routed && std::abs (t1.peakDb - 20.0 * std::log10 (2.0)) < 0.01,
+                 "True Stereo 2×2 sur un flux mono : sortie gauche = LL + RL depuis le canal unique ("_t + juce::String ((int) t1.paths.size())
+                     + " chemins, crête " + juce::String (t1.peakDb, 2) + " dB) "_t + t1.error);
     }
 
     // 7. peak for the headroom: a +6 dB peaking filter reads +6 dB; True Stereo adds its two inputs (worst case)

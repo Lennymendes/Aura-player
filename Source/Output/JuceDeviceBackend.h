@@ -32,6 +32,9 @@ public:
     void stop() override;
     void close() override;
     OutputStatus getStatus() const override;
+    /** ALSA: plain driver calls, no thread rule, opened on the device thread. Not JUCE's WASAPI / DirectSound (their COM
+        objects belong to the message thread) nor CoreAudio here (the native CoreAudio backend is the one used on macOS). */
+    bool wantsDeviceThread() const noexcept override { return typeName == "ALSA"; }
 
     static std::vector<std::unique_ptr<OutputBackend>> createAll();
 

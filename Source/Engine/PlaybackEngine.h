@@ -75,7 +75,9 @@ public:
     //== Device ===============================================================
     OutputBackend& getBackend() noexcept { return *backend; }
     void setBackend (std::unique_ptr<OutputBackend> newBackend);
+    /** With a device thread (CoreAudio, WASAPI exclusive, ASIO, ALSA): applied by that thread, the call returns at once. */
     void setDevice (const juce::String& deviceName);
+    bool isDeviceChangePending() const noexcept { return deviceChangeAsked.load() != deviceChangeDone.load(); }
     juce::String getDeviceName() const { return deviceName; }
     DeviceCapabilities getCapabilities() const;
     /** replanCurrent: the playing track is re-opened with the new settings (from the play position). */
@@ -430,6 +432,8 @@ private:
     mutable std::mutex statusLock;
     void deviceTick();                          // device thread (or the timer without one)
     void closeDeviceNow();
+    void applyDevice (const juce::String& name);
+    std::atomic<int> deviceChangeAsked { 0 }, deviceChangeDone { 0 };     // setDevice for the device thread
     void requestDeviceClose();                  // stop / end of the queue: on the device thread, or now
     void startDeviceWorker();
     void stopDeviceWorker();

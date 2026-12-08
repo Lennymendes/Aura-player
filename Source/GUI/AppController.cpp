@@ -1146,8 +1146,12 @@ void AppController::setConvolution (bool enabled, const juce::String& filterId, 
 
 void AppController::applyFirCurve()
 {
-    // off, or its curve not loaded yet: no FIR in the preamp (the processor is bypassed until its engine is ready too)
-    studio->setFir (convolutionState->isEnabled() && convolutionState->filterId().isNotEmpty(), convolutionState->curve(), convolutionState->trimDb());
+    // off, its curve not loaded yet, or refused by the stream playing (channels, length: the music passes through it
+    // untouched): no FIR in the preamp. While a filter is being prepared it counts (the safe side).
+    const auto s = convolutionState->status();
+    const bool refused = ! s.active && ! s.pending && s.error.isNotEmpty();
+    studio->setFir (convolutionState->isEnabled() && convolutionState->filterId().isNotEmpty() && ! refused,
+                    convolutionState->curve(), convolutionState->trimDb());
     applyStudioTools();
 }
 
