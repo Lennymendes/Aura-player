@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Tag & Cover Doctor (Extensions): duplicates ranked by quality (hide the lower versions in the library, or move them
 // to the system trash), covers missing / under 500 px, incomplete tags, albums split between artists / years.
 // Nothing happens to a file or to the library without a click; deleting, replacing a cover and rewriting an album go

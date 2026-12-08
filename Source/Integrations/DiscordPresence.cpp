@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "DiscordPresence.h"
 #include "../Core/AudioLog.h"
 #include "../Core/Text.h"

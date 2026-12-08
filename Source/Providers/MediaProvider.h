@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Sources of music other than the local library, and the UnifiedMediaProvider that merges them.
 //
 //  Engine route   : the provider hands an InputStream to Aura's own decoders (UPnP / DLNA,

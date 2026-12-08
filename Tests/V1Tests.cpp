@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // v1.0: Memory Play, studio tools, library filters / favourites / playlists / NAS clean-up, artist pages,
 // Aura Remote (HTTP API, token, QR code), AuraEngine X bridge, English dictionary.
 #include "TestFramework.h"
@@ -642,7 +642,7 @@ NX_TEST_SECTION (501, "Aura Remote (HTTP, jeton, QR code), pont AuraEngine X, sy
     t.check (english && "Réglages"_t == juce::String::fromUTF8 ("R\xc3\xa9glages"), "interface en anglais / en français à chaud"_t);
 }
 
-NX_TEST_SECTION (212, "Analyse de piste en arrière-plan : forme d'onde, Peak / RMS / DR, canaux (PCM et DSD)")
+NX_TEST_SECTION (215, "Analyse de piste en arrière-plan : forme d'onde, Peak / RMS / DR, canaux (PCM et DSD)")
 {
     const auto never = [] { return false; };
     // 30 s of a 1 kHz sine at 0.5 (24 bits) with two 0.9 spikes in different 3 s blocks: Peak -0,9 dBFS, RMS -9,0 dBFS,

@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Tests only: the CPU time of the calling thread, so a load measurement does not count the time a shared CI machine
 // gave to other work. No JUCE here (windows.h stays out of the JUCE headers).
 #if defined (_WIN32)

@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // The imported convolution filters: each one copied into <data>/Convolution/<id>/ (the original may move or vanish),
 // with meta.json (name, original file name, 4-channel order). A filter resampled for a chain rate is kept in
 // <id>/cache/ so the next track at that rate starts at once; the cache is bounded (oldest files go first).

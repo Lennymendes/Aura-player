@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Paroles › Modifier / Synchronisation: the lyrics of the track being played as LRC text, a global offset (ms) and a
 // line-by-line timing ("Caler la ligne" stamps the line under the cursor with the playback position, then goes to the
 // next line; ±0,1 s nudges it). Saved as an .lrc next to the audio file: the audio file is never written.

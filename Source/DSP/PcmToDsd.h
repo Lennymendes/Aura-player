@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // PCM -> DSD (DSD64 / 128 / 256): the remodulator, in 64-bit floating point.
 //   1. headroom gain: PCM 0 dBFS -> SACD 0 dB (50 % modulation) x headroom (-3 dB by default);
 //   2. look-ahead peak limiter at the DXD rate (inter-sample peaks are visible there: the signal is 8x oversampled),

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(NXPlayer VERSION 1.0.0 LANGUAGES C CXX)
 
-# Aura — lecteur audiophile bit-perfect (PCM / DXD / DSD) de la NX Audio Suite. Licence MIT.
+# Aura — lecteur audiophile bit-perfect (PCM / DXD / DSD) de NextDSP. Logiciel propriétaire, tous droits réservés (voir LICENSE).
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -71,8 +71,8 @@ endif()
 # Monocypher 4.0.3 (BSD-2 / CC0): Ed25519 for the offline licence keys
 add_library(nx_monocypher STATIC ThirdParty/monocypher/monocypher.c ThirdParty/monocypher/monocypher-ed25519.c)
 target_include_directories(nx_monocypher PUBLIC ThirdParty/monocypher)
-# Licence key generator for the author (not shipped): see Tools/nx_keygen.cpp
-add_executable(nx_keygen Tools/nx_keygen.cpp)
+# Licence key generator for the author (not shipped): see tools/nx_keygen.cpp
+add_executable(nx_keygen tools/nx_keygen.cpp)
 target_link_libraries(nx_keygen PRIVATE nx_monocypher)
 target_compile_features(nx_keygen PRIVATE cxx_std_17)
 # pffft (Julien Pommier / marton78, BSD-like FFTPACK licence): the 64-bit FFT of the FIR convolution (double files only;
@@ -105,7 +105,7 @@ endif()
 
 juce_add_gui_app(NXPlayer
     PRODUCT_NAME "Aura"
-    COMPANY_NAME "NX Audio Suite"
+    COMPANY_NAME "NextDSP"
     BUNDLE_ID "com.nxaudio.nxplayer"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/AppIcon_1024.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Resources/AppIcon_256.png"

@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Sleep timer (message thread, ticked by the app timer): stops the music after a duration, at a clock time, at the end
 // of the track or at the end of the album.
 // - Timed stop, PCM with the software volume: a 5 s fade through PlaybackEngine::setSleepFade (the user volume is never

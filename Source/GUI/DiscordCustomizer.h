@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Réglages › Intégrations › Discord › Personnaliser: the two lines of the presence ({title} {artist} {album} {format}
 // {dac}), the timestamp (remaining / elapsed / hidden), the album name, the online artwork, and a live preview of the
 // card with what is playing. Every change is saved at once (settings.json › "discord") and reaches Discord in < 1 s.

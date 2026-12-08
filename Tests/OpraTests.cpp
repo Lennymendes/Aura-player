@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // OPRA headphone profiles: the embedded snapshot parses without one error, every profile is playable, and a broken
 // snapshot is refused (never a half-loaded database).
 #include "TestFramework.h"

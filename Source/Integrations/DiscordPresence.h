@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Discord Rich Presence: what Aura plays, shown as a "Listening" activity (type 2) through the local Discord IPC.
 // - DiscordClient runs on the integrations thread only (connect, handshake, SET_ACTIVITY, pings, reconnect every 15 s
 //   while Discord is not running). The UI thread only hands it a snapshot (Integrations::update).

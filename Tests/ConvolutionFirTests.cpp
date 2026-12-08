@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // The FIR convolution in the chain: off = bypassed (bit-perfect), on / off / another filter faded in over 30 ms while
 // playing DXD (no click, no NaN, no allocation), the native rate ready at prepare(), another rate resampled in the
 // background, a reset leaving nothing behind, and the single preamp covering EQ + FIR.

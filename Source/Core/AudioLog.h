@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Plain-text audio diagnostics (~/Library/Aura/audio.log on macOS). Any thread but the real-time callback; service
 // tokens are masked (Secrets.h). Capped at 512 KB: the older half is dropped, the recent history stays.
 #pragma once

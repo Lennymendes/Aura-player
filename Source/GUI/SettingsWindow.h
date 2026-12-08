@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Settings as a modal window over the interface: dimmed glass backdrop, navigation on the
 // left (Audio & Système, Bibliothèque & NAS, Interface, Aura Remote, Outils Studio, À propos), content on the right.
 #pragma once

@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Licence key generator for the author of Aura (keep the private key out of the repository).
 //
 //   nx_keygen new-keypair <private.key>                         creates a key pair, prints the public key

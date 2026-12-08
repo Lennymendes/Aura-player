@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Studio View (Extensions, Now Playing): quality diagnosis of the track being played.
 //   left   DR (TT DR meter), True Peak, Peak / RMS, mastering profile, "Faux Hi-Res" verdict (from TrackAnalyzer, stored
 //          with the track), live L / R peak + RMS meters;

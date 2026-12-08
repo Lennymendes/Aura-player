@@ -1,6 +1,6 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Public half of the licence signing key (Ed25519). Only this is shipped: the private key stays with the author
-// (Tools/nx_keygen). To use your own pair: nx_keygen new-keypair my.key, then paste its public key here.
+// (tools/nx_keygen). To use your own pair: nx_keygen new-keypair my.key, then paste its public key here.
 #pragma once
 
 #include "LicenseFormat.h"

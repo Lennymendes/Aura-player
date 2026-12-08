@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Smart Ear Comfort: the mastering profile of a track from its analysis (DR, share of the 6-10 kHz energy), and the
 // E9DS dose it gets when the mode is on. Bright / compressed master (DR <= 8 and treble >= -26 dB): E9DS Dynamic HF
 // 8 kHz, -1,5 to -6 dB (more compression and more treble = more); dynamic (DR >= 12) or balanced: nothing (bit-perfect).

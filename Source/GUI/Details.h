@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Detailed metadata of a track or an album: the library's data, what the file header says and every tag the file carries
 // (ID3v2, Vorbis / FLAC, MP4, WAV INFO). Read-only: nothing is written to the files.
 #pragma once

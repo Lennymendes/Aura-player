@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "Pages.h"
 #include <random>
 #include <algorithm>
@@ -1654,7 +1654,7 @@ namespace
     juce::String creditsText()
     {
         juce::StringArray l;
-        l.add ("Aura © 2026 NX Audio (ZEYN). Tous droits réservés."_t);
+        l.add ("Aura © 2026 NextDSP (ZEYN). Tous droits réservés."_t);
         l.add ("Aura utilise les composants suivants ; nous remercions leurs auteurs."_t);
         l.add ({});
         l.add ("JUCE — © Raw Material Software Limited. Utilisé sous licence JUCE (licence commerciale)."_t);
@@ -2224,7 +2224,7 @@ void SettingsPage::buildInterface()
     if (ctx.discordUrl().isNotEmpty())
     {
         section ("Communauté"_t);
-        row ("Serveur Discord NX Audio : entraide, nouveautés, presets"_t, makeButton ("Rejoindre la communauté NX Audio"_t, [this] { ctx.openDiscord(); }), 36);
+        row ("Serveur Discord NextDSP : entraide, nouveautés, presets"_t, makeButton ("Rejoindre la communauté NextDSP"_t, [this] { ctx.openDiscord(); }), 36);
     }
 }
 
@@ -2307,10 +2307,10 @@ void SettingsPage::buildAbout()
     auto* header = new LogoHeader();
     header->text = ctx.theme().textCol();
     fullRow (header, 104);
-    row ("Aura " NX_VERSION " · NX Audio Suite · logiciel propriétaire"_t, nullptr, 26);
+    row ("Aura " NX_VERSION " · NextDSP · logiciel propriétaire"_t, nullptr, 26);
     if (ctx.discordUrl().isNotEmpty())
         row ("Questions, idées, presets d'égaliseur : rejoignez les autres auditeurs"_t,
-             makeButton ("Rejoindre la communauté NX Audio"_t, [this] { ctx.openDiscord(); }), 36);
+             makeButton ("Rejoindre la communauté NextDSP"_t, [this] { ctx.openDiscord(); }), 36);
     row ("Un bug ? Exportez les journaux (aucune donnée personnelle ni clé de licence) et envoyez le fichier au support"_t,
          makeButton ("Exporter les journaux (.zip)"_t, [this] { ctx.exportDiagnostics(); }), 36);
     if (! ctx.isPremium())

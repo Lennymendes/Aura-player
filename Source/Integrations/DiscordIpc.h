@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Discord local IPC transport: the desktop client listens on discord-ipc-0..9, a Unix socket (macOS / Linux, in
 // $XDG_RUNTIME_DIR, $TMPDIR, /tmp, and the Flatpak / Snap folders) or a named pipe (Windows, \\?\pipe\discord-ipc-N).
 // Frames: op (uint32 LE), length (uint32 LE), JSON. No JUCE here (windows.h stays out of the JUCE headers), no SDK, no

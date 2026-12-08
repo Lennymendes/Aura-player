@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Equalisers of the AURA DSP panel, RBJ biquads in 64 bits:
 //   headphone profiles: the Aura ones (up to 8 bands; Momentum M2 and HD 650 follow the reference settings of the EQ
 //   editor), studio curves, and the OPRA profiles (up to 24 bands, every OPRA filter type);

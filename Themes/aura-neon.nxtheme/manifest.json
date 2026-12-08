@@ -1,7 +1,7 @@
 {
   "id": "aura-neon",
   "name": "Aura Neon",
-  "author": "NX Audio Suite",
+  "author": "NextDSP",
   "version": "1.0",
   "description": "Les couleurs d'AuraEngine (Drum Lab DXD) : anthracite et néon framboise, fond animé par un shader GLSL (dégradé procédural sans OpenGL).",
   "stylesheet": "theme.css",

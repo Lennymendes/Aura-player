@@ -3,7 +3,7 @@
   "name": "Crossfeed casque",
   "type": "dsp",
   "version": "1.0",
-  "author": "NX Audio Suite",
+  "author": "NextDSP",
   "description": "Exemple de plug-in DSP en C (ABI nxplayer_dsp.h). La bibliothèque compilée est copiée à côté de ce fichier.",
   "library": "crossfeed"
 }

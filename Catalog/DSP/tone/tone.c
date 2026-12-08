@@ -124,7 +124,7 @@ static const nx_dsp_descriptor descriptor = {
     NX_DSP_API_VERSION,
     "nx.tone",
     "Tonalité & balance",
-    "NX Audio Suite",
+    "NextDSP",
     "Correcteur graves / aigus (plateaux à 105 Hz et 8 kHz, ±12 dB) et balance gauche / droite.",
     3, params,
     create, destroy, process, set_param, reset, latency

@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // UPnP / DLNA media servers on the local network (MinimServer, Asset, Synology,
 // QNAP, JRiver...): SSDP discovery, ContentDirectory Browse / Search, DIDL-Lite parsing. Tracks are
 // streamed over HTTP into Aura's own decoders (bit-perfect). SMB / NFS shares are simply library

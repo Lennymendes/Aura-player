@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Service tokens never reach a log: every token / session key Aura holds is registered here, and redact() replaces
 // each one by "••••" + its last 4 characters. audio.log (on write), the diagnostic summary and the exported zip all go
 // through it. The tokens themselves live in accounts.json (owner-only), which is never exported.

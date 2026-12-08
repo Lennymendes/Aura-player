@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Integrations, Discord Rich Presence: the activity built from what plays, the local IPC against a fake Discord
 // (Unix socket / named pipe), seeks, pause, stop, pings, reconnection, a silent Discord, and the artwork lookup with a
 // fake HTTP transport. No Discord and no Internet needed.

@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // The FIR convolution in the AURA DSP chain (its last stage: room / speaker correction sees the final signal).
 //
 // ConvolutionState: the settings (on, filter, trim) and a background thread that builds, for every chain, the engine

@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // "Extensions" (a Spicetify-style gallery: every interface and DSP plug-in as a card, switched on or off
 // in one click, with live previews) and "Plugins utilisateur" (the catalogue of extra plug-ins shipped with
 // Aura, installed into the user's folder in one click, plus the user's own imported plug-ins).

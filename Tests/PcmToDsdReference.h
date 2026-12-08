@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Tests only: the PCM -> DSD modulator as it was before the hot loop was optimised (one channel at a time, one dot
 // product per phase). The optimised one must give the same bits, on every system and compiler.
 // PCM -> DSD (DSD64 / 128 / 256): the remodulator, in 64-bit floating point.

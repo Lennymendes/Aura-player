@@ -99,7 +99,7 @@ static const nx_dsp_descriptor descriptor = {
     NX_DSP_API_VERSION,
     "nx.crossfeed",
     "Crossfeed casque",
-    "NX Audio Suite",
+    "NextDSP",
     "Réduit l'effet « dans la tête » au casque : une part filtrée et retardée de chaque voie passe dans l'autre.",
     3, params,
     create, destroy, process, set_param, reset, latency

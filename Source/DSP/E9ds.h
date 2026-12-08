@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // E9DS: transparent de-esser / high-frequency softener of AURA DSP, in 64 bits, before the final quantisation and
 // before the DSD modulator (it lives in both DSP chains, like the studio tools).
 //   Detector   linked (all channels summed), band-pass at Focus (Split-Band) or 2nd-order high-pass (Dynamic HF);

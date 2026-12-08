@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Unified library (SQLite): local files, NAS / UPnP servers and streaming services live in the same
 // tables, each row tagged with its source. Albums and artists are derived views of the tracks.
 #pragma once

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+# Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 """Rebuilds the OPRA headphone-EQ snapshot embedded in Aura (Resources/opra/opra.json.gz).
 
 Usage:

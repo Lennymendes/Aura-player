@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Studio View: the live high-resolution spectrum (juce_dsp lives in its own file: its SIMD templates clash with the engine tests').
 #include "TestFramework.h"
 #include "../Source/Ext/AudioAnalyzer.h"

@@ -114,7 +114,7 @@ Règles :
 
 ```json
 { "id": "nx.crossfeed", "name": "Crossfeed casque", "type": "dsp", "version": "1.0",
-  "author": "NX Audio Suite", "description": "…", "library": "crossfeed" }
+  "author": "NextDSP", "description": "…", "library": "crossfeed" }
 ```
 
 `library` est le nom sans extension : Aura cherche `crossfeed.dll`, `crossfeed.dylib` ou `crossfeed.so`

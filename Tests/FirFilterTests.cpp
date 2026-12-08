@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Convolution filters: reading every .wav sample format exactly, .cfg (True Stereo, weights, delays), .zip packs (the
 // native rate chosen), 4-channel order, channel mapping, resampling at 0 dB with the timing kept, trailing silence
 // trimmed before the length cap, invalid files refused, and the filter library (copy, rename, delete, cache).

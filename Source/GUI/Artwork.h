@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Artwork loading (library cache files and http URLs), and the image processing behind the
 // Glass look: fast blur (3 box passes ≈ Gaussian), saturation, dominant colour.
 #pragma once

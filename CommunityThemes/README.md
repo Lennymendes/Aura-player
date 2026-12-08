@@ -2,7 +2,7 @@
 
 Ces fichiers ne sont pas intégrés au binaire d'Aura : on les importe comme n'importe quel utilisateur.
 
-1. Téléchargez un fichier `.json` (salon #thèmes-et-skins du Discord NX Audio).
+1. Téléchargez un fichier `.json` (salon #thèmes-et-skins du Discord NextDSP).
 2. Dans Aura : **Réglages › Interface › Importer un thème (.json)**.
 3. Le thème est copié dans vos thèmes et appliqué tout de suite (Aura Remote suit automatiquement).
 

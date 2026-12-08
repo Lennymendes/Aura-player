@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // True Peak (dBTP), ITU-R BS.1770-4 annex 2: 4x oversampling with the standard's 48-tap polyphase FIR
 // (4 phases x 12 taps), the peak of the absolute values over all channels (the stored samples included).
 // Auto-Headroom: a track whose True Peak exceeds the ceiling is attenuated by exactly the excess, a clean track by 0 dB.

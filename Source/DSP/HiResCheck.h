@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // "Faux Hi-Res" detector (Studio View): from the long-term averaged power spectrum of a PCM file at >= 88,2 kHz.
 //   wall = level just under 22,05 kHz (20-21,5 kHz) against just above (22,5-24 kHz), and the same around 24 kHz: a CD
 //          (or 48 kHz) master upsampled to 96 kHz has a brick-wall cut there (its anti-alias filter), whatever floor

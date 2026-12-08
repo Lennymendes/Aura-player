@@ -13,3 +13,4 @@ Plugins/DSP/*/*.dll
 # Licence signing keys: never commit a private key
 *.key
 *.nxkey
+__pycache__/

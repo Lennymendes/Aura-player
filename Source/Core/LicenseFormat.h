@@ -1,5 +1,5 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
-// Offline licence keys, shared by the player (verification) and Tools/nx_keygen (signing). Standard library +
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
+// Offline licence keys, shared by the player (verification) and tools/nx_keygen (signing). Standard library +
 // Monocypher (Ed25519, RFC 8032) only.
 //
 //   NXP1-<payload>-<signature>

@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // The integrations thread ("Aura intégrations"): Discord Rich Presence (local IPC, online artwork over HTTP).
 // Created and started only when Discord is switched on: switched off (the default), no thread, no socket, no
 // request. The UI thread only copies a snapshot in (update); the audio thread is never involved. Shutdown waits a

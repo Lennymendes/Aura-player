@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // OPRA (Open Headphone Profiles, https://github.com/opra-project/OPRA): the headphone EQ database, embedded as a
 // compact snapshot (Resources/opra/opra.json.gz, rebuilt by tools/opra_snapshot.py), 100 % offline.
 // Data under CC BY-SA 4.0, adapted by NextDSP (converted to a compact format); credits in Licences.txt.

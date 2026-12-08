@@ -1,7 +1,7 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Appearance (« Personnalisez Aura »), shared by the first-run assistant and Réglages › Interface:
 //   theme mode  Sombre / Clair / Système (follows the OS)
-//   accent      a row of colour dots; NX Emerald #00F5A0 is the signature accent of NX Audio
+//   accent      a row of colour dots; NX Emerald #00F5A0 is the signature accent of NextDSP
 // plus the listening-bar density tiles (Confortable / Compact; floating or flush is a toggle of Réglages).
 #pragma once
 

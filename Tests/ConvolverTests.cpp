@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // FIR convolution engine (64-bit, partitioned): exactness against the direct sum, delays, known filters at 44,1 and
 // 384 kHz, the 2x2 True Stereo matrix, reset, a late worker, no allocation, and the CPU cost.
 #include "TestFramework.h"

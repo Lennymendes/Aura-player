@@ -1,7 +1,7 @@
 {
   "id": "nx-emerald",
   "name": "NX Emerald",
-  "author": "NX Audio Suite",
+  "author": "NextDSP",
   "version": "1.0",
   "description": "L'ancien thème NX : noir profond, verre dépoli, accents émeraude / cyan. L'arrière-plan suit la pochette en cours.",
   "stylesheet": "theme.css",

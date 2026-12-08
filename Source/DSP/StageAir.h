@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Stage Air: opens the stage of a very frontal output stage (THX AAA dongles such as the FiiO KA17), in 64 bits.
 //   Mid / Side, lossless: M = (L + R) / 2, S = (L - R) / 2, L = M + S, R = M - S. Only S is filtered; the processor adds
 //   the filtered part back as a difference (L += d, R -= d with d = filtered(S) - S), so with the stage at rest the

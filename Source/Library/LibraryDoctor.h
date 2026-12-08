@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Tag & Cover Doctor (Extensions): library clean-up, never destructive on its own.
 //   Duplicates  local tracks with the same artist + title (case, accents of punctuation and "(Remaster...)" ignored)
 //               and a duration within 3 s, ranked by objective quality: lossless > lossy, then bit depth, sample rate

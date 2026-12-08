@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Bug reports from users: a crash log (Windows / Linux; macOS keeps its own, richer .ips reports) and one zip with
 // everything support needs (Réglages › À propos › Exporter les journaux). Nothing private goes in it: no licence key,
 // no settings file (it holds service tokens), no library paths — only the logs and a short system summary.

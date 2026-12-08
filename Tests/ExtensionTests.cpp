@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Brique 3 & 4: themes (CSS, hot reload, import / export), JS UI plug-ins, C DSP plug-ins, and the
 // whole interface rendered off-screen (screenshots of every page).
 #include "TestFramework.h"
@@ -1940,7 +1940,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         settle (100);
         bool discordButton = false;
         for (auto* c : sw3.getPage().content().getChildren())
-            if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Rejoindre la communauté NX Audio"_t) discordButton = true;
+            if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Rejoindre la communauté NextDSP"_t) discordButton = true;
         app.navigate ({ nx::PageId::Settings, "audio" });     // the next tests open the settings on their last tab
         sw3.close();
         app.settings().set ("discordUrl", juce::var());

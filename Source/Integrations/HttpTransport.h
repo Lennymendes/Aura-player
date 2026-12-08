@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // The HTTP calls of the integrations (Discord artwork) go through this function object, so the tests can
 // answer them without any network. Blocking: integrations thread only.
 #pragma once

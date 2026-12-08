@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Themes (.nxtheme): a folder (or a .zip renamed .nxtheme) with
 //   manifest.json   { "id", "name", "author", "version", "description", "stylesheet": "theme.css",
 //                     "background": { "type": "artwork" | "gradient" | "mesh" | "shader", "shader": "background.frag", ... } }

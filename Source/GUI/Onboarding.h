@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // First-run assistant (« Personnalisez Aura »), also from Réglages › Interface › « Relancer l'assistant » :
 //   1. language and theme   2. layout   3. detected audio device (+ optimal profile in one click)
 //   4. music sources (local folder, NAS / Jellyfin)

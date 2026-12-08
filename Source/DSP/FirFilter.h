@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // FIR filters for the convolution: reading (.wav 16 / 24 / 32-bit integer and 32 / 64-bit float through Aura's own
 // WAV decoder, never through float; .cfg in the ConvolverVST text format; .zip packs with one .wav or .cfg per sample
 // rate), then preparing one for a chain: the variant at that exact rate if there is one, otherwise the nearest one

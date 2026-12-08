@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Tests only: a copy of Source/DSP/PcmToDsd.cpp before the hot-loop optimisation, the oracle of the bit-exactness test.
 #include "PcmToDsdReference.h"
 #include "../Source/DSP/FilterDesign.h"

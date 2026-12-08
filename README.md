@@ -1,6 +1,6 @@
 # Aura 1.0 — lecteur bit-perfect PCM · DXD · DSD
 
-Lecteur audiophile de la **NX Audio Suite** (AuraEngine DSD, AuraDAW). C++20 · JUCE 8.0.15 · macOS (CoreAudio) ·
+Lecteur audiophile de **NextDSP** (AuraEngine DSD, AuraDAW). C++20 · JUCE 8.0.15 · macOS (CoreAudio) ·
 Windows (ASIO, WASAPI exclusif) · Linux (ALSA). Logiciel **propriétaire** (voir « Licences »).
 
 - **Moteur bit-perfect** : les échantillons entiers ne passent jamais par le flottant ; DSD natif (ASIO),
@@ -14,6 +14,11 @@ Windows (ASIO, WASAPI exclusif) · Linux (ALSA). Logiciel **propriétaire** (voi
   Favoris, Playlists) étendue ou compacte, filtres par qualité en pastilles (DXD, DSD, Hi-Res, CD), pages artistes
   (photo, bannière, biographie), réglages en fenêtre modale avec tableau de bord matériel, vue immersive plein écran,
   assistant de premier démarrage, interface en français ou en anglais.
+- **AURA DSP** (64 bits, préampli commun sans écrêtage) : égaliseur casque avec la base **OPRA** embarquée (profils
+  paramétriques hors ligne), égaliseur paramétrique 7 à 20 bandes, **convolution FIR 64 bits** (correction de pièce :
+  .wav REW / Acourate / rePhase, paquets .zip multi-fréquences, .cfg True Stereo ; FFT `pffft` en double), Stage Air,
+  E9DS, Smart Ear Comfort, Auto-Headroom True Peak. Tout coupé : sortie bit-perfect.
+- **SACD / DSD** : images .iso (zones 2 et 6 canaux, SACD Text), DSF, DFF, y compris **DST** (DFF / SACD compressés).
 - **Matériel** : profils dédiés Merging Anubis et RME ADI-2 (sélecteur dans la barre de lecture), Memory Play
   (morceau entier en RAM), veille empêchée pendant la lecture, Outils Studio (mono, Mid / Side, phase, crossfeed),
   pont vers AuraEngine X.
@@ -52,33 +57,70 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-27 sections, 288 vérifications, code de sortie 0 si tout passe. Elles écrivent les fichiers de test et les
-captures d'écran dans le dossier temporaire `NXPlayer_selftest`.
+58 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
+dans le dossier temporaire `NXPlayer_selftest`.
 
-| # | Section | Ce qui est prouvé |
-|---|---|---|
-| 101 | Ring SPSC, encodeur exact | les 16 777 215 valeurs 24 bits traversent chaque règle float → entier (CoreAudio, AudioData, ASIO JUCE, 32 bits tronqué) avec leurs 24 bits de poids fort intacts ; les 131 072 mots DoP possibles aussi |
-| 102 | WAV, RF64, AIFF, AIFF-C | 8 / 16 / 24 / 32 bits, 24 dans 32, flottant 32 / 64, seek, bit à bit |
-| 103 | FLAC, ALAC | décodage entier identique ; ALAC encodé par le codec Apple, seek au milieu d'un paquet |
-| 104 | DSF, DFF | LSB / MSB first, DSD128, seek |
-| 105 | DSP 64 bits | DSD64 / 128 → DXD (amplitude exacte), sinc 44,1 → 352,8, 96 → 44,1, 44,1 → 48 : erreur < −176 dB |
-| 106 | Moteur | 3 pistes 24 / 96 enchaînées sans trou ni recouvrement, 0 allocation sur le fil audio, changement de fréquence à la frontière, mono → 2 voies |
-| 107 | DSD | DoP (marqueurs alternés, charge intacte), DSD natif octet pour octet, DSD → PCM |
-| 108 | Moteur | seek à l'échantillon, volume (dither TPDF ≤ 1 LSB), suréchantillonnage, Signal Path |
-| 109 | Profils matériel | détection Merging / RME, plans des 5 profils, filtre à phase minimale (même amplitude, énergie au début), DSD64 -> DXD +6 dB limité sans écrêtage, DoP « Sync Safe » : 1,5 s de silence DoP puis DSD intact |
-| 110 | Boucle A-B | 8 tours bit-perfect hors des 4 ms de fondu, période exacte, horloge affichée dans la boucle, DoP sur mots entiers, DAC jamais reconfiguré |
-| 111 | Memory Play, Outils Studio | fichier relu en RAM octet pour octet (seek, mémoire rendue), lecture 24 / 96 bit-perfect avec et sans Memory Play, nœuds « Moteur » et « DAC » du Signal Path ; mono, solo Mid / Side, phase (échantillons exactement opposés), crossfeed bs2b (−7 dB à 100 Hz, bien plus bas à 10 kHz), outils dans le moteur (L = R), DSD converti en PCM tant qu'un outil est actif |
-| 201–204 | Bibliothèque | tags (FLAC, ID3v2 dans WAV / DSF, MP4), SQLite + FTS5 (recherche sans accents), veille de dossiers, LRC |
-| 205 | Connecteurs | signature Qobuz, PKCE (RFC 7636), JSON Tidal / Qobuz / Spotify, MPD + fMP4 FLAC → flux FLAC identique, DIDL-Lite, SSDP, fusion des doublons |
-| 206 | NAS | serveur HTTP local → flux progressif → moteur → DAC : bit-perfect |
-| 207 | OAuth | serveur de retour local : préconnexion du navigateur, /favicon.ico, code reçu |
-| 208 | NAS UPnP / DLNA | faux NAS sur 127.0.0.1 : M-SEARCH unicast, Browse paginé (serveur plafonné à 2 par page), meilleure ressource, erreurs SOAP, import, lecture bit-perfect 24 / 96 |
-| 209 | Hors-ligne | téléchargement depuis un faux NAS : fichier original copié octet pour octet (Artiste / Album / NN Titre), pochette, ajout à la bibliothèque, badge hors-ligne relié à l'original |
-| 210 | Bibliothèque v1 | filtres DXD / DSD / Hi-Res / CD (le MP3 exclu), genres, favoris (morceaux et albums), playlists (ajout d'un morceau puis d'un album, retrait, renommage, suppression), badge NAS, retrait d'un album NAS, des serveurs indisponibles, purge du NAS |
-| 211 | Pages artistes | faux TheAudioDB + Wikipédia : bon artiste parmi plusieurs résultats, bio française nettoyée, photo, bannière, repli Wikipédia, cache 30 jours sans nouvelle requête, file d'attente en arrière-plan |
-| 301 | Interface | chaque page rendue hors écran (NAS, galerie, plug-ins), thème à chaud, installation / retrait d'un plug-in du catalogue, historique ‹ ›, barre latérale masquée ; v1 : barre latérale en piliers, pastilles de qualité, glisser-déposer vers Favoris et une playlist, page artiste, badge NAS + retrait + purge, fenêtre Réglages et tableau de bord (matrice des fréquences), Aura Remote (volume et profil depuis le téléphone), sélecteur de profils, Outils Studio, vue immersive (palette, forme d'onde, disposition du thème puis des réglages puis d'un plug-in), assistant en 4 étapes, interface anglaise compacte |
-| 401–403 | Extensions | CSS / var(), rechargement à chaud, export / import ; plug-ins JS (rendu, erreurs, setLayout, rechargement) ; plug-in DSP C dans la chaîne |
-| 501 | Aura Remote, système | serveur HTTP : page web, 403 sans jeton, état JSON, commandes GET / POST sur le fil de l'interface, bibliothèque et pochettes, révocation par nouveau code, arrêt ; QR code (motifs de repérage) ; commande AuraEngine X ; RAM / CPU mesurés ; dictionnaire anglais (≥ 300 entrées) appliqué à chaud |
+| # | Section |
+|---|---|
+| 101 | Ring SPSC et encodeur exact (2^24 valeurs) |
+| 102 | Décodeurs PCM : WAV, RF64, AIFF, AIFF-C (bit à bit) |
+| 103 | Décodeurs sans perte : FLAC et ALAC (bit à bit) |
+| 104 | Décodeurs DSD : DSF (LSB / MSB) et DFF |
+| 105 | DSP 64 bits : DSD -> DXD et rééchantillonnage sinc |
+| 106 | Moteur : bit-perfect, gapless, changement de format |
+| 107 | Moteur : DoP, DSD natif, DSD -> PCM |
+| 108 | Moteur : seek, volume, suréchantillonnage, Signal Path |
+| 109 | Profils matériel : Merging Anubis / RAVENNA (DXD, phase minimale, DoP Sync Safe) |
+| 110 | Boucle A-B sans coupure : le DAC n'est jamais rouvert, fondu de 4 ms en PCM |
+| 111 | Moteur v1 : Memory Play (fichier en RAM) et Outils Studio (mono, M/S, phase, crossfeed) |
+| 112 | Étape 6 : images SACD (.iso) : TOC, SACD Text, zones 2ch / 6ch, lecture DSD, DST |
+| 113 | Ordre de lecture : répétition (piste / file) et lecture aléatoire sans répétition |
+| 114 | Partie 2/3 : décodeur DST (MPEG-4), SACD / DFF compressés, 6 canaux sur une sortie stéréo |
+| 115 | Édition Free dans le moteur : PCM jusqu'à 192 kHz, Studio Master refusés |
+| 116 | Sous-étape A : DAC qui ne cadence plus (reprise complète, sortie partagée, message clair) |
+| 117 | Sous-étape F : multicanal Auto / Stéréo / Multicanal, couche stéréo SACD, correspondance des sorties |
+| 118 | Sous-étape G : modulateur PCM -> DSD (bruit dans la bande, stabilité à 0 dBFS, charge CPU) |
+| 119 | Sous-étape H : DSD -> DXD 64 bits -> DSP -> modulateur DSD (sortie DSD conservée) |
+| 120 | Transitions sans pop : micro-fondus de 10 ms, remise à zéro du DSP, fréquence fixe en Bluetooth |
+| 121 | Étape 2 : E9DS (de-esser transparent) : bande seule, bit-identique sous le seuil, sans clic, 0 allocation |
+| 122 | Étape 3 : XZ Automatic (taux DSD selon la source), repli sur le DAC, fondu de sortie avant changement de taux |
+| 123 | E9DS avec la conversion PCM -> DSD (XZ Automatic, DSD128 fixe) : en DXD avant le modulateur |
+| 124 | Auto-Headroom True Peak : mesure BS.1770-4, atténuation par piste, bit-perfect sous le plafond, 0 allocation |
+| 125 | Smart Ear Comfort : profil de mastering (DR, aigus 6-10 kHz), E9DS dosé par piste, bit-perfect sur le reste, 0 allocation |
+| 126 | Studio View & Tag & Cover Doctor : faux Hi-Res, spectre en direct, doublons classés, audit, sans perte de données |
+| 127 | Studio View : spectre en direct haute résolution (jusqu'à Nyquist), 0 allocation côté thread audio |
+| 128 | Profils casque : HD 650 et Momentum M2 alignés sur les courbes de référence de l'éditeur EQ (à 0,3 dB près) |
+| 129 | Stage Air : Mid / Side sans perte, Side seul, neutre sous 200 Hz, marge, bypass et réglages sans clic |
+| 130 | Minuterie de veille : fondu PCM (volume intact), arrêt DSD sans traitement, fin du morceau / de l'album |
+| 131 | Intégrations : Discord Rich Presence (IPC local, activité Listening, pochettes) |
+| 132 | Intégrations : jetons masqués (audio.log, résumé et zip de diagnostic) |
+| 134 | OPRA : base de profils casque embarquée (chargement, validation, hors ligne) |
+| 135 | OPRA : filtres 64 bits exacts de 44,1 à 384 kHz, préampli sans écrêtage, changement de profil sans clic |
+| 136 | Convolution FIR 64 bits : exactitude, retards, filtres connus, matrice 2x2, reprise, temps réel |
+| 137 | Convolution FIR : import .wav / .zip / .cfg, rééchantillonnage à 0 dB, limites, bibliothèque de filtres |
+| 138 | Convolution FIR dans la chaîne : bit-perfect coupée, fondus sans clic en DXD, fréquences, reprise, préampli commun |
+| 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
+| 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
+| 203 | Veille de dossiers : ajout, suppression, sous-dossiers |
+| 204 | Paroles synchronisées (LRC) |
+| 205 | Connecteurs : signatures, manifestes, DASH -> FLAC, DIDL-Lite, fusion |
+| 206 | NAS : flux HTTP progressif vers le moteur (bit-perfect) |
+| 207 | OAuth : serveur de retour local (préconnexion, favicon, code) |
+| 208 | NAS UPnP / DLNA de bout en bout : découverte, navigation paginée, import, lecture bit-perfect |
+| 209 | Hors-ligne : téléchargement depuis le NAS / Jellyfin vers la bibliothèque locale |
+| 210 | Bibliothèque v1 : filtres DXD / DSD / Hi-Res / CD, genres, favoris, playlists, nettoyage NAS |
+| 211 | Pages artistes : photo, bannière et biographie (TheAudioDB, repli Wikipédia, cache) |
+| 212 | Sous-étape C : pochettes du dossier (noms, sous-dossiers, CD1/CD2, à la lecture et pour Aura Remote) |
+| 213 | Étape 3 : pochettes (dossier, formats rares), tri, édition d'album |
+| 214 | Étape 6 : bibliothèque et analyse des images SACD (.iso) |
+| 215 | Analyse de piste en arrière-plan : forme d'onde, Peak / RMS / DR, canaux (PCM et DSD) |
+| 301 | Interface complète hors écran (captures de chaque page) |
+| 401 | Thèmes .nxtheme : CSS, rechargement à chaud, import / export |
+| 402 | Plug-ins d'interface JavaScript |
+| 403 | Plug-in DSP en C (ABI nxplayer_dsp.h) dans la chaîne d'écoute |
+| 404 | Édition Free / Premium : clés de licence Ed25519, mises à jour |
+| 501 | Aura Remote (HTTP, jeton, QR code), pont AuraEngine X, système, dictionnaire anglais |
 
 Le DAC du banc est virtuel (`CaptureBackend`) : il enregistre ce que le moteur envoie. Les pilotes réels
 (CoreAudio, ASIO, WASAPI) ne sont pas testés par ce banc ; voir « Limites ».
@@ -89,7 +131,7 @@ Le DAC du banc est virtuel (`CaptureBackend`) : il enregistre ce que le moteur e
 |---|---|
 | `Source/Core` | formats, ring SPSC sans verrou, encodeur exact float ↔ entier, littéraux UTF-8 |
 | `Source/Audio` | décodeurs WAV / RF64 / BWF, AIFF / AIFF-C, FLAC, ALAC (MP4), DSF, DFF, MP3 / Vorbis (avec pertes) |
-| `Source/DSP` | DSD → PCM (FIR à tables, 150 dB), rééchantillonneur polyphase L/M (160 dB), requantification TPDF, DoP |
+| `Source/DSP` | DSD → PCM (FIR à tables, 150 dB), rééchantillonneur polyphase L/M (160 dB), requantification TPDF, DoP, décodeur DST, modulateur PCM → DSD, égaliseurs (OPRA, paramétrique), convolution FIR 64 bits (partitionnée, pffft) |
 | `Source/Engine` | plan de lecture, moteur (fil de décodage → ring → fil audio), chaîne DSP, Signal Path |
 | `Source/Output` | sorties : JUCE (CoreAudio + Hog Mode, ALSA, WASAPI partagé), `win/` WASAPI exclusif et ASIO natifs, DAC virtuel |
 | `Source/Library` | SQLite, tags, scanner + veille, paroles locales (LRC / TXT, tags) |
@@ -102,6 +144,10 @@ Le DAC du banc est virtuel (`CaptureBackend`) : il enregistre ce que le moteur e
 | `Themes`, `Plugins` | 2 thèmes, 2 plug-ins d'interface, 1 plug-in DSP d'exemple |
 | `ThirdParty/alac` | codec ALAC d'Apple (Apache 2.0), endianness corrigée pour arm64 |
 | `ThirdParty/qrcodegen` | générateur de QR codes de Project Nayuki (MIT) |
+| `ThirdParty/pffft` | FFT en double précision de la convolution FIR (licence de type BSD) |
+| `ThirdParty/monocypher` | Ed25519 des clés de licence hors ligne (BSD-2 / CC0) |
+| `Resources/opra` | instantané de la base OPRA de profils casque (CC BY-SA 4.0), `tools/opra_snapshot.py` |
+| `tools` | dictionnaire (`i18n_check.py`), instantané OPRA, icône, générateur de clés `nx_keygen.cpp` (non livré) |
 
 ### Le chemin bit-perfect
 
@@ -288,7 +334,7 @@ Thèmes : `docs/THEMES.md`. Plug-ins : `docs/PLUGINS.md`.
   et liées avec le compilateur croisé llvm-mingw, la partie macOS (Hog Mode, format physique) n'a pas pu être
   compilée ici : la CI macOS / Windows est la première vraie compilation de ces fichiers, et un essai avec un DAC
   (RME ADI-2, Merging) reste à faire.
-- **DSD** : DST (DFF compressé) non pris en charge. Le DoP suppose un DAC qui reconnaît les marqueurs.
+- **DSD** : le DoP suppose un DAC qui reconnaît les marqueurs.
 - **Formats** : AAC seulement sous macOS (décodeur système) ; pas de WavPack, APE, MQA.
 - **Streaming** : retiré de l'interface pour l'instant. Qobuz et Tidal demandent un accès partenaire (la clé
   « Third party » de Tidal ne donne que des extraits de 30 s) ; Spotify ne délivre pas de flux audio aux applications
@@ -328,7 +374,7 @@ Thèmes : `docs/THEMES.md`. Plug-ins : `docs/PLUGINS.md`.
 
 ## Licences
 
-Aura est un logiciel propriétaire : © 2026 NX Audio (ZEYN), tous droits réservés (`LICENSE`).
+Aura est un logiciel propriétaire : © 2026 NextDSP (ZEYN), tous droits réservés (`LICENSE`).
 Le kit de plug-ins DSP (`Source/Ext/nxplayer_dsp.h`) et les plug-ins d'exemple restent sous MIT. Il s'appuie sur :
 - **JUCE 8** : licence commerciale JUCE (obligatoire pour vendre un binaire propriétaire).
 - **SDK ASIO** (optionnel, non fourni) : licence Steinberg ou GPLv3. Un binaire compilé avec ASIO suit l'une d'elles.

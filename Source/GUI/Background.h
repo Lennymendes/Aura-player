@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // The living background: the current artwork, blurred, saturated and dimmed, cross-faded
 // on track change; or a slowly drifting mesh gradient built from the theme / artwork colours; or a
 // theme GLSL shader on OpenGL builds. Also produces the extra-blurred image glass panels show.

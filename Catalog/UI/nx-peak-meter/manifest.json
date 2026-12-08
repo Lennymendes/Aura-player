@@ -2,7 +2,7 @@
   "id": "nx.peak-meter",
   "name": "Crêtes-mètre numérique",
   "version": "1.0",
-  "author": "NX Audio Suite",
+  "author": "NextDSP",
   "description": "Barres de niveau L / R en dBFS (crête et RMS), maintien de crête 1,5 s et témoin d'écrêtage. Compact dans la barre de lecture.",
   "main": "plugin.js",
   "slots": ["playerbar.right", "nowplaying.side", "sidebar.bottom"],

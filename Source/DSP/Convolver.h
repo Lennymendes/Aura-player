@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // Partitioned FIR convolution, 64-bit (pffft double), for room correction, linear-phase and binaural filters.
 //
 // Two levels of uniform partitions (overlap-save):

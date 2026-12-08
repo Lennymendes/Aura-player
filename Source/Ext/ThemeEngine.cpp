@@ -1,4 +1,4 @@
-// Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "ThemeEngine.h"
 #include "../Core/Text.h"
 
@@ -185,7 +185,7 @@ Theme ThemeManager::makeZeynTheme()
     Theme t;
     t.id = "zeyn";
     t.name = "ZEYN";
-    t.author = "NX Audio Suite";
+    t.author = "NextDSP";
     t.version = "2.0";
     t.description = "Thème caché : verre givré noir & blanc, gris titane, reflets argentés, accent blanc glacé."_t;
     t.background = juce::JSON::parse (R"({ "type": "artwork", "fallback": "mesh", "speed": 0.05 })");
