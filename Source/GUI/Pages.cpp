@@ -1673,6 +1673,7 @@ namespace
         l.add ("Apple Lossless Audio Codec — © Apple Inc. Licence Apache 2.0 (fichiers modifiés pour arm64 / MSVC)."_t);
         l.add ("SQLite — domaine public."_t);
         l.add ("QR Code generator library — © Project Nayuki. Licence MIT."_t);
+        l.add ("PFFFT (FFT 64 bits de la convolution FIR) — © Julien Pommier, Hayati Ayguen, Dario Mambro, UCAR. Licence de type BSD (FFTPACK), intégrée par NextDSP."_t);
         l.add ("ASIO — technologie et marque de Steinberg Media Technologies GmbH (version Windows)."_t);
         l.add ({});
         l.add ("Profils casque OPRA — © les contributeurs OPRA, github.com/opra-project/OPRA. Données sous licence CC BY-SA 4.0, adaptées par NextDSP (format compact). Profils AutoEQ — © Jaakko Pasanen, licence MIT."_t);

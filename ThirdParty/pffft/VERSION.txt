@@ -1,0 +1,2 @@
+marton78/pffft, commit 6679ce8 (2026-02-27), double-precision files only.
+https://github.com/marton78/pffft

@@ -75,6 +75,16 @@ target_include_directories(nx_monocypher PUBLIC ThirdParty/monocypher)
 add_executable(nx_keygen Tools/nx_keygen.cpp)
 target_link_libraries(nx_keygen PRIVATE nx_monocypher)
 target_compile_features(nx_keygen PRIVATE cxx_std_17)
+# pffft (Julien Pommier / marton78, BSD-like FFTPACK licence): the 64-bit FFT of the FIR convolution (double files only;
+# SSE2 / AVX on x86-64, NEON on arm64 — the NEON header also checks __aarch64__, so the define is harmless elsewhere)
+add_library(nx_pffft STATIC ThirdParty/pffft/pffft_double.c ThirdParty/pffft/pffft_common.c)
+target_include_directories(nx_pffft PUBLIC ThirdParty/pffft)
+target_compile_definitions(nx_pffft PRIVATE PFFFT_ENABLE_NEON)
+if(MSVC)
+    target_compile_options(nx_pffft PRIVATE /W0)
+else()
+    target_compile_options(nx_pffft PRIVATE -w)
+endif()
 add_library(nx_qrcodegen STATIC ThirdParty/qrcodegen/qrcodegen.cpp)
 target_include_directories(nx_qrcodegen PUBLIC ThirdParty/qrcodegen)
 target_include_directories(nx_alac PUBLIC ThirdParty/alac)
@@ -221,6 +231,7 @@ endif()
 target_link_libraries(NXPlayer PRIVATE
     NXPlayerData
     nx_alac
+    nx_pffft
     nx_imagedec
     nx_qrcodegen
     nx_monocypher

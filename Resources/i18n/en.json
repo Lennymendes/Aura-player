@@ -1429,5 +1429,6 @@
  "ÉGALISEUR PARAMÉTRIQUE · ": "PARAMETRIC EQUALISER · ",
  " BANDES": " BANDS",
  "Distribué par OPRA · CC BY-SA 4.0": "Distributed by OPRA · CC BY-SA 4.0",
- "Profils casque ouverts OPRA · CC BY-SA 4.0": "OPRA open headphone profiles · CC BY-SA 4.0"
+ "Profils casque ouverts OPRA · CC BY-SA 4.0": "OPRA open headphone profiles · CC BY-SA 4.0",
+ "PFFFT (FFT 64 bits de la convolution FIR) — © Julien Pommier, Hayati Ayguen, Dario Mambro, UCAR. Licence de type BSD (FFTPACK), intégrée par NextDSP.": "PFFFT (64-bit FFT of the FIR convolution) — © Julien Pommier, Hayati Ayguen, Dario Mambro, UCAR. BSD-style (FFTPACK) licence, integrated by NextDSP."
 }
