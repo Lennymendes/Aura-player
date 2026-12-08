@@ -421,7 +421,11 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
     nx::AppController::Options opts;
     opts.dataDir = t.tempDir.getChildFile ("appdata301");
     opts.dataDir.createDirectory();
-    opts.dataDir.getChildFile ("settings.json").replaceWithText (R"({ "theme": "ocean-blue" })");   // a 1.0 beta profile
+    // a 1.0 beta profile, with what the removed scrobbling left behind (settings, tokens, offline queue)
+    opts.dataDir.getChildFile ("settings.json").replaceWithText (R"({ "theme": "ocean-blue", "scrobble": { "listenbrainz": { "enabled": true }, "lastfm": { "enabled": true } } })");
+    opts.dataDir.getChildFile ("accounts.json").replaceWithText (
+        R"({ "listenbrainz": { "token": "lb-old-token-0123456789" }, "lastfm": { "session_key": "SK-old-0123456789", "user": "x" }, "tidal": { "refresh_token": "keep-me-0123456789" } })");
+    opts.dataDir.getChildFile ("scrobbles-pending.json").replaceWithText (R"({ "listenbrainz": [ { "title": "x" } ] })");
     opts.resourcesDir = resources();
     opts.createWindow = false;
     auto cap = std::make_unique<nx::CaptureBackend>();
@@ -432,6 +436,14 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
     nx::AppController app (std::move (opts));
     t.check (app.theme().id == "cobalt-minimal" && app.settings().get ("theme").toString() == "cobalt-minimal",
              "thème Ocean Blue d'un ancien profil : basculé sur Cobalt Minimal"_t);
+    {
+        const auto accounts = juce::JSON::parse (app.getDataDir().getChildFile ("accounts.json"));
+        const auto saved = juce::JSON::parse (app.getDataDir().getChildFile ("settings.json"));
+        t.check (! saved.hasProperty ("scrobble") && ! app.settings().root.hasProperty ("scrobble") && ! accounts.hasProperty ("listenbrainz") && ! accounts.hasProperty ("lastfm")
+                     && accounts.getProperty ("tidal", {}).getProperty ("refresh_token", {}).toString() == "keep-me-0123456789"
+                     && ! app.getDataDir().getChildFile ("scrobbles-pending.json").exists(),
+                 "ancien profil avec scrobbling : réglages, jetons et file hors ligne retirés au démarrage sans erreur, les autres comptes gardés"_t);
+    }
     app.applyThemeNow ("aura");
     {
         // the interface tests below use every Premium feature
@@ -2588,6 +2600,10 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 juce::TextButton* customise = nullptr;
                 for (auto* c : sw.getPage().content().getChildren())
                     if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Personnaliser…"_t) customise = b;
+                // Discord alone: its switch, its status line, « Personnaliser… » (no token field, no other service)
+                int editors = 0;
+                for (auto* c : sw.getPage().content().getChildren()) editors += dynamic_cast<juce::TextEditor*> (c) != nullptr ? 1 : 0;
+                const bool discordOnly = sw.getPage().content().getNumChildComponents() == 3 && editors == 0 && customise != nullptr;
                 const bool clicked = customise != nullptr && realClick (*customise) == customise;
                 auto& dc = main->getDiscordCustomizer();
                 const bool opened = dc.isVisible();
@@ -2628,180 +2644,11 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 app.settings().set ("discord", juce::var (new juce::DynamicObject()));
                 main->setBounds (blockBounds);       // exactly as before: the clicks that follow go through this window
                 settle (300);
-                t.check (offNoThread && noIdNoThread && clicked && opened && savedOk && preview && closed && tabsFit,
-                         "Réglages › Intégrations : Discord désactivé par défaut (aucun fil), sans Client ID rien ne s'ouvre, « Personnaliser » (vrai clic) enregistre et prévisualise, 7 onglets lisibles à 1280 px FR / EN ["_t
-                             + juce::String ((int) offNoThread) + juce::String ((int) noIdNoThread) + juce::String ((int) clicked) + juce::String ((int) opened)
+                t.check (offNoThread && noIdNoThread && discordOnly && clicked && opened && savedOk && preview && closed && tabsFit,
+                         "Réglages › Intégrations : Discord seul, désactivé par défaut (aucun fil), sans Client ID rien ne s'ouvre, « Personnaliser » (vrai clic) enregistre et prévisualise, 7 onglets lisibles à 1280 px FR / EN ["_t
+                             + juce::String ((int) offNoThread) + juce::String ((int) noIdNoThread) + juce::String ((int) discordOnly) + juce::String ((int) clicked) + juce::String ((int) opened)
                              + juce::String ((int) savedOk) + juce::String ((int) preview) + juce::String ((int) closed) + juce::String ((int) tabsFit) + "] "
-                             + lines.joinIntoString (" | ") + " " + tabsDiag);
-            }
-
-            // 8. ListenBrainz: off by default (not one request while playing), token checked (real click), Now Playing sent with it, never in audio.log
-            {
-                struct Net { std::atomic<int> calls { 0 }; juce::CriticalSection lock; juce::StringArray urls, auths; };
-                auto net = std::make_shared<Net>();
-                app.integrationsTransport = [net] (const juce::String&, const juce::URL& url, const juce::StringPairArray& headers, const juce::String&)
-                {
-                    ++net->calls;
-                    {
-                        const juce::ScopedLock l (net->lock);
-                        net->urls.add (url.toString (false));
-                        net->auths.add (headers["Authorization"]);
-                    }
-                    nx::HttpResponse r;
-                    r.status = 200;
-                    r.body = url.toString (false).endsWith ("/validate-token") ? juce::String (R"({"valid": true, "user_name": "aura-test"})") : juce::String ("{}");
-                    return r;
-                };
-                const auto token = juce::String ("lb-UI-TEST-TOKEN-1122334455");
-                app.engine().play();
-                settle (1500);
-                const bool silent = net->calls.load() == 0 && app.getIntegrations() == nullptr;
-                sw.open ("integrations");
-                settle (200);
-                // looked up again before each use: the page can be rebuilt meanwhile (macOS), old pointers would be stale
-                juce::TextEditor* editor = nullptr;
-                juce::TextButton* connect = nullptr;
-                auto findLb = [&]
-                {
-                    editor = nullptr;
-                    connect = nullptr;
-                    for (auto* c : sw.getPage().content().getChildren())
-                        if (c->getTitle() == "Jeton utilisateur"_t)
-                            for (auto* k : c->getChildren())
-                            {
-                                if (auto* e = dynamic_cast<juce::TextEditor*> (k)) editor = e;
-                                if (auto* b = dynamic_cast<juce::TextButton*> (k)) connect = b;
-                            }
-                };
-                findLb();
-                if (connect != nullptr) sw.getPage().setScrollY (juce::jmax (0, connect->getParentComponent()->getY() - 120));
-                settle (200);
-                findLb();
-                if (editor != nullptr) editor->setText (token, false);
-                juce::String lbDiag;
-                lbDiag << " avant clic : éditeur " << (editor != nullptr ? juce::String (editor->getText().length()) + (editor->isShowing() ? " visible" : " caché") : juce::String ("absent"))
-                       << ", bouton « " << (connect != nullptr ? connect->getButtonText() : juce::String()) << " », connecté " << (int) app.scrobblerConnected ("listenbrainz")
-                       << ", modales " << juce::ModalComponentManager::getInstance()->getNumModalComponents()
-                       << (main->getPeer() == peer ? ", même fenêtre native" : ", fenêtre native recréée")
-                       << ", fenêtre au premier plan " << (int) (main->getPeer() != nullptr && main->getPeer()->isFocused());
-                const bool clicked = connect != nullptr && realClick (*connect) == connect;
-                lbDiag << " ; après clic : " << app.scrobbleStatus ("listenbrainz") << ", éditeur " << (editor != nullptr ? editor->getText().length() : -1);
-                for (int i = 0; i < 60 && ! app.scrobblerConnected ("listenbrainz"); ++i) settle (50);
-                const bool connected = app.scrobblerConnected ("listenbrainz") && app.scrobbleStatus ("listenbrainz").contains ("aura-test");
-                auto on = juce::JSON::parse (R"({"listenbrainz": {"enabled": true}})");
-                app.settings().set ("scrobble", on);
-                bool nowPlaying = false;
-                for (int i = 0; i < 80 && ! nowPlaying; ++i)
-                {
-                    settle (50);
-                    const juce::ScopedLock l (net->lock);
-                    for (int k = 0; k < net->urls.size(); ++k)
-                        if (net->urls[k].endsWith ("/1/submit-listens") && net->auths[k] == "Token " + token) nowPlaying = true;
-                }
-                const bool notLogged = ! nx::audioLogFile().loadFileAsString().contains (token);
-                settle (600);
-                findLb();
-                const bool disconnectHit = connect != nullptr && connect->getButtonText() == "Se déconnecter"_t && realClick (*connect) == connect;
-                settle (200);
-                const bool signedOut = ! app.scrobblerConnected ("listenbrainz") && app.scrobbleStatus ("listenbrainz") == "Non connecté"_t;
-                app.settings().set ("scrobble", juce::var (new juce::DynamicObject()));
-                settle (800);
-                const bool stopped = app.getIntegrations() == nullptr;
-                app.integrationsTransport = nx::defaultHttpTransport();
-                t.check (silent && clicked && connected && nowPlaying && notLogged && disconnectHit && signedOut && stopped,
-                         "ListenBrainz : désactivé = aucune requête pendant la lecture ; jeton vérifié (vrai clic), « En cours d'écoute » envoyé, jeton absent d'audio.log, déconnexion ["_t
-                             + juce::String ((int) silent) + juce::String ((int) clicked) + juce::String ((int) connected) + juce::String ((int) nowPlaying)
-                             + juce::String ((int) notLogged) + juce::String ((int) disconnectHit) + juce::String ((int) signedOut) + juce::String ((int) stopped) + "] "
-                             + app.scrobbleStatus ("listenbrainz") + " / " + juce::String (net->calls.load()) + " requêtes" + lbDiag);
-            }
-
-            // 9. Last.fm: no built-in key -> said so, button off; personal key (real click); browser sign-in (real clicks) and Annuler
-            {
-                struct Net { juce::CriticalSection lock; int sessions = 0; bool approve = true; };
-                auto net = std::make_shared<Net>();
-                app.integrationsTransport = [net] (const juce::String&, const juce::URL& u, const juce::StringPairArray&, const juce::String&)
-                {
-                    nx::HttpResponse r;
-                    r.status = 200;
-                    const auto method = u.getParameterValues()[u.getParameterNames().indexOf ("method")];
-                    const juce::ScopedLock l (net->lock);
-                    if (method == "auth.getToken") r.body = R"(<lfm status="ok"><token>UI-TOKEN-1</token></lfm>)";
-                    else if (method == "auth.getSession")
-                        r.body = ++net->sessions >= 8 && net->approve ? juce::String (R"(<lfm status="ok"><session><name>aura-lfm</name><key>SK-UI-0123456789</key></session></lfm>)")
-                                                                      : juce::String (R"(<lfm status="failed"><error code="14">Unauthorized Token</error></lfm>)");
-                    else r.body = R"(<lfm status="ok"/>)";
-                    return r;
-                };
-                juce::String opened;
-                app.openBrowser = [&opened] (const juce::URL& u) { opened = u.toString (true); };
-                app.signInPollMs = 60;
-                const bool builtInKey = app.scrobblerHasApiKey ("lastfm");
-                sw.open ("integrations");
-                settle (200);
-                auto find = [&] (const juce::String& title) -> juce::Component* { for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == title) return c; return nullptr; };
-                auto childOf = [] (juce::Component* row, int index) -> juce::Component* { return row != nullptr && index < row->getNumChildComponents() ? row->getChildComponent (index) : nullptr; };
-                // the first "Compte" row is Last.fm (Libre.fm comes after)
-                // looked up again before each use (the page can be rebuilt meanwhile)
-                juce::TextButton* lastfmButton = nullptr;
-                juce::TextEditor *keyEd = nullptr, *secretEd = nullptr;
-                juce::TextButton* saveB = nullptr;
-                auto findLfm = [&]
-                {
-                    juce::Array<juce::Component*> accounts;
-                    for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == "Compte"_t) accounts.add (c);
-                    lastfmButton = dynamic_cast<juce::TextButton*> (childOf (accounts[0], 0));
-                    auto* keyRow = find ("Utiliser ma propre clé API"_t);
-                    keyEd = dynamic_cast<juce::TextEditor*> (childOf (keyRow, 0));
-                    secretEd = dynamic_cast<juce::TextEditor*> (childOf (keyRow, 1));
-                    saveB = dynamic_cast<juce::TextButton*> (childOf (keyRow, 2));
-                    return keyRow;
-                };
-                findLfm();
-                const bool missingSaid = builtInKey || (app.scrobbleStatus ("lastfm").contains ("last.fm/api") && lastfmButton != nullptr && ! lastfmButton->isEnabled());
-                if (auto* keyRow = findLfm()) sw.getPage().setScrollY (juce::jmax (0, keyRow->getY() - 260));
-                settle (200);
-                findLfm();
-                if (keyEd != nullptr) keyEd->setText ("PERSONAL-KEY-0123456789", false);
-                if (secretEd != nullptr) secretEd->setText ("PERSONAL-SECRET-0123456789", false);
-                const bool keySaved = saveB != nullptr && realClick (*saveB) == saveB && app.scrobblerHasApiKey ("lastfm");
-                settle (400);
-                findLfm();
-                const bool signInClicked = lastfmButton != nullptr && lastfmButton->isEnabled() && realClick (*lastfmButton) == lastfmButton;
-                findLfm();                       // approval comes at the 8th poll (about 0,5 s): still waiting here
-                const bool waiting = app.scrobblerWaiting ("lastfm") && app.scrobbleStatus ("lastfm") == "En attente du navigateur…"_t && lastfmButton != nullptr && lastfmButton->getButtonText() == "Annuler"_t;
-                for (int i = 0; i < 80 && ! app.scrobblerConnected ("lastfm"); ++i) settle (50);
-                findLfm();
-                const bool connected = app.scrobblerConnected ("lastfm") && app.scrobbleStatus ("lastfm").contains ("aura-lfm") && opened.contains ("last.fm/api/auth")
-                                       && opened.contains ("UI-TOKEN-1") && opened.contains ("PERSONAL-KEY-0123456789");
-                settle (400);
-                findLfm();
-                // sign out, then a sign-in the user never approves: Annuler stops it
-                const bool signedOut = lastfmButton != nullptr && realClick (*lastfmButton) == lastfmButton && ! app.scrobblerConnected ("lastfm");
-                { const juce::ScopedLock l (net->lock); net->approve = false; net->sessions = 0; }
-                settle (400);
-                findLfm();
-                if (lastfmButton != nullptr) realClick (*lastfmButton);
-                settle (300);
-                const bool waiting2 = app.scrobblerWaiting ("lastfm");
-                settle (400);
-                findLfm();
-                const bool cancelHit = lastfmButton != nullptr && lastfmButton->getButtonText() == "Annuler"_t && realClick (*lastfmButton) == lastfmButton;
-                int polls;
-                { const juce::ScopedLock l (net->lock); polls = net->sessions; }
-                settle (600);
-                int pollsLater;
-                { const juce::ScopedLock l (net->lock); pollsLater = net->sessions; }
-                const bool cancelled = ! app.scrobblerWaiting ("lastfm") && ! app.scrobblerConnected ("lastfm") && app.scrobbleStatus ("lastfm") == "Connexion annulée"_t && pollsLater <= polls + 1;
-                const bool libreReady = app.scrobblerHasApiKey ("librefm");
-                app.disconnectScrobbler ("lastfm");
-                app.integrationsTransport = nx::defaultHttpTransport();
-                app.openBrowser = [] (const juce::URL& u) { u.launchInDefaultBrowser(); };
-                app.signInPollMs = 3000;
-                t.check (missingSaid && keySaved && signInClicked && waiting && connected && signedOut && waiting2 && cancelHit && cancelled && libreReady,
-                         "Last.fm : sans clé intégrée c'est dit, clé personnelle (vrai clic), connexion par le navigateur et « Annuler » (vrais clics), Libre.fm prêt sans clé ["_t
-                             + juce::String ((int) missingSaid) + juce::String ((int) keySaved) + juce::String ((int) signInClicked) + juce::String ((int) waiting)
-                             + juce::String ((int) connected) + juce::String ((int) signedOut) + juce::String ((int) waiting2) + juce::String ((int) cancelHit)
-                             + juce::String ((int) cancelled) + juce::String ((int) libreReady) + "] " + app.scrobbleStatus ("lastfm") + " | " + opened);
+                             + lines.joinIntoString (" | ") + " " + tabsDiag + " " + juce::String (sw.getPage().content().getNumChildComponents()) + " contrôles");
             }
 
             if (! wasOnDesktop) main->removeFromDesktop();

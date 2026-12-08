@@ -55,6 +55,16 @@ AppController::AppController (Options options)
     libScanner = std::make_unique<LibraryScanner> (lib);
 
     credentials = std::make_unique<CredentialStore> (dataDir.getChildFile ("accounts.json"));
+    // scrobbling is gone: what an older version left (settings, tokens, offline queue) is dropped quietly
+    if (appSettings.root.getDynamicObject()->hasProperty ("scrobble"))
+    {
+        appSettings.root.getDynamicObject()->removeProperty ("scrobble");
+        appSettings.save();
+    }
+    for (const char* svc : { "listenbrainz", "lastfm", "librefm" })
+        if (credentials->get (svc, "token").isNotEmpty() || credentials->get (svc, "session_key").isNotEmpty() || credentials->get (svc, "api_key").isNotEmpty())
+            credentials->clear (svc);
+    dataDir.getChildFile ("scrobbles-pending.json").deleteFile();
     unified = std::make_unique<UnifiedMediaProvider> (lib, *credentials);
     unified->addProvider (std::make_unique<UpnpProvider>());
    #if NX_ENABLE_STREAMING
@@ -1433,158 +1443,15 @@ void AppController::pushIntegrations()
     auto cfg = DiscordConfig::fromVar (appSettings.get ("discord"));
     cfg.clientId = discordClientId();
     if (cfg.clientId.isEmpty()) cfg.enabled = false;
-    const auto scrobble = scrobbleConfig();
-    // everything switched off (the default), or no Client ID / token: no thread, no socket, no request
-    if (! cfg.enabled && ! scrobble.any()) { stopIntegrations(); return; }
+    // switched off (the default), or no Client ID: no thread, no socket, no request
+    if (! cfg.enabled) { stopIntegrations(); return; }
     if (integrations == nullptr)
     {
         integrations = std::make_unique<Integrations> (dataDir);
         integrations->discord.covers.transport = integrationsTransport;
-        integrations->scrobbler.transport = integrationsTransport;
         integrations->start();
     }
-    integrations->update (cfg, scrobble, currentPresence());
-}
-
-ScrobbleConfig AppController::scrobbleConfig()
-{
-    ScrobbleConfig c;
-    const auto s = appSettings.get ("scrobble");
-    c.listenbrainz.enabled = (bool) s.getProperty ("listenbrainz", {}).getProperty ("enabled", false);
-    c.listenbrainz.token = credentials->get ("listenbrainz", "token");
-    c.listenbrainz.user = credentials->get ("listenbrainz", "user");
-    for (auto [id, a] : { std::pair<const char*, ScrobbleConfig::Account*> { "lastfm", &c.lastfm }, { "librefm", &c.librefm } })
-    {
-        a->enabled = (bool) s.getProperty (id, {}).getProperty ("enabled", false);
-        a->token = credentials->get (id, "session_key");
-        a->user = credentials->get (id, "user");
-        a->apiKey = credentials->get (id, "api_key");
-        a->apiSecret = credentials->get (id, "api_secret");
-        if (a->apiKey.isEmpty() || a->apiSecret.isEmpty()) a->token.clear();     // cannot sign without them
-    }
-    return c;
-}
-
-bool AppController::scrobblerHasApiKey (const juce::String& service)
-{
-    return service == "listenbrainz" || (credentials->get (service, "api_key").isNotEmpty() && credentials->get (service, "api_secret").isNotEmpty());
-}
-
-void AppController::setScrobblerApiKey (const juce::String& service, const juce::String& key, const juce::String& secret)
-{
-    credentials->set (service, "api_key", key.trim());
-    credentials->set (service, "api_secret", secret.trim());
-    // a session belongs to the key it was made with
-    credentials->set (service, "session_key", {});
-    credentials->set (service, "user", {});
-    scrobbleMessages.erase (service);
-}
-
-void AppController::cancelScrobblerSignIn (const juce::String& service)
-{
-    if (const auto it = webSignIns.find (service); it != webSignIns.end())
-    {
-        *it->second = true;
-        webSignIns.erase (it);
-        scrobbleMessages[service] = "Connexion annulée"_t;
-    }
-}
-
-juce::String AppController::scrobbleStatus (const juce::String& service)
-{
-    if (const auto it = scrobbleMessages.find (service); it != scrobbleMessages.end() && it->second.isNotEmpty()) return it->second;
-    const auto cfg = scrobbleConfig();
-    const auto& a = service == "lastfm" ? cfg.lastfm : service == "librefm" ? cfg.librefm : cfg.listenbrainz;
-    if (service == "lastfm" && ! scrobblerHasApiKey (service))
-        return "Aucune clé API Last.fm dans cette version : renseignez votre clé personnelle ci-dessous (last.fm/api/account/create)"_t;
-    if (a.token.isEmpty()) return "Non connecté"_t;
-    juce::String s = "Connecté : "_t + a.user;
-    if (integrations != nullptr && integrations->scrobbler.authLost (service)) return "Jeton refusé par le service : reconnectez-vous"_t;
-    if (! a.enabled) s << " " << "(envoi désactivé)"_t;
-    if (integrations != nullptr)
-        if (const int n = integrations->scrobbler.pendingCount (service); n > 0) s << juce::String::fromUTF8 (" \xc2\xb7 ") << n << " " << "en attente d'envoi"_t;
-    return s;
-}
-
-void AppController::connectScrobbler (const juce::String& service, const juce::String& token)
-{
-    const auto t = token.trim();
-    if (service == "lastfm" || service == "librefm")
-    {
-        const auto key = credentials->get (service, "api_key"), secret = credentials->get (service, "api_secret");
-        if (key.isEmpty() || secret.isEmpty()) return;                      // the status line says what is missing
-        if (webSignIns.count (service) > 0) return;
-        auto cancel = std::make_shared<std::atomic<bool>> (false);
-        webSignIns[service] = cancel;
-        scrobbleMessages[service] = "En attente du navigateur…"_t;
-        const auto ep = service == "lastfm" ? AudioScrobblerService::lastfm() : AudioScrobblerService::librefm();
-        std::weak_ptr<int> weak = alive;
-        // done on the message thread, only if this sign-in is still the current one (not cancelled / replaced)
-        auto finish = [this, weak, service, cancel] (AudioScrobblerService::Session s, juce::String failure)
-        {
-            juce::MessageManager::callAsync ([this, weak, service, cancel, s, failure]
-            {
-                if (weak.expired() || *cancel) return;
-                const auto it = webSignIns.find (service);
-                if (it == webSignIns.end() || it->second != cancel) return;
-                webSignIns.erase (it);
-                if (s.ok)
-                {
-                    credentials->set (service, "session_key", s.key);
-                    credentials->set (service, "user", s.user);
-                    scrobbleMessages.erase (service);
-                    audioLog ((service == "lastfm" ? "Last.fm : " : "Libre.fm : ") + juce::String::fromUTF8 ("connecté (") + s.user + ")");
-                }
-                else scrobbleMessages[service] = failure;
-            });
-        };
-        juce::Thread::launch ([this, weak, ep, key, secret, cancel, finish, http = integrationsTransport, poll = signInPollMs, timeout = signInTimeoutMs]
-        {
-            const auto tok = AudioScrobblerService::getToken (ep, key, secret, http);
-            if (tok.isEmpty()) { finish ({}, ep.name + " : " + "connexion impossible (clé API refusée ou service injoignable)"_t); return; }
-            const auto url = AudioScrobblerService::authorizeUrl (ep, key, tok);
-            juce::MessageManager::callAsync ([this, weak, url, cancel] { if (! weak.expired() && ! *cancel) openBrowser (url); });
-            for (int waited = 0; waited < timeout && ! *cancel; )
-            {
-                for (int slept = 0; slept < poll && ! *cancel; slept += 50) juce::Thread::sleep (50);
-                waited += poll;
-                if (*cancel) return;
-                const auto s = AudioScrobblerService::getSession (ep, key, secret, tok, http);
-                if (s.ok) { finish (s, {}); return; }
-                if (! s.pending && s.reachable) { finish ({}, ep.name + " : " + "autorisation refusée"_t); return; }
-            }
-            if (! *cancel) finish ({}, ep.name + " : " + "délai dépassé, recommencez"_t);
-        });
-        return;
-    }
-    if (service != "listenbrainz" || t.isEmpty()) return;
-    secrets::registerSecret (t);
-    scrobbleMessages[service] = "Vérification du jeton…"_t;
-    std::weak_ptr<int> weak = alive;
-    juce::Thread::launch ([this, weak, t, service, http = integrationsTransport]
-    {
-        const auto v = ListenBrainzService::validate (t, http);
-        juce::MessageManager::callAsync ([this, weak, t, service, v]
-        {
-            if (weak.expired()) return;
-            if (v.valid)
-            {
-                credentials->set (service, "token", t);
-                credentials->set (service, "user", v.user);
-                scrobbleMessages.erase (service);
-                audioLog ("ListenBrainz : " + juce::String::fromUTF8 ("connecté (") + v.user + ")");
-            }
-            else scrobbleMessages[service] = v.reachable ? "Jeton refusé par ListenBrainz"_t : "ListenBrainz injoignable : réessayez plus tard"_t;
-        });
-    });
-}
-
-void AppController::disconnectScrobbler (const juce::String& service)
-{
-    cancelScrobblerSignIn (service);
-    if (service == "listenbrainz") credentials->clear (service);
-    else { credentials->set (service, "session_key", {}); credentials->set (service, "user", {}); }   // a personal API key stays
-    scrobbleMessages.erase (service);
+    integrations->update (cfg, currentPresence());
 }
 
 void AppController::stopIntegrations()

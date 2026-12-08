@@ -160,19 +160,7 @@ public:
     bool integrationsRunning() override { return integrations != nullptr && integrations->isRunning(); }
     void showDiscordCustomizer() override;
     Integrations* getIntegrations() noexcept { return integrations.get(); }   // tests
-    juce::String scrobbleStatus (const juce::String& service) override;
-    void connectScrobbler (const juce::String& service, const juce::String& token) override;
-    void cancelScrobblerSignIn (const juce::String& service) override;
-    void disconnectScrobbler (const juce::String& service) override;
-    bool scrobblerConnected (const juce::String& service) override { return credentials->get (service, service == "listenbrainz" ? "token" : "session_key").isNotEmpty(); }
-    bool scrobblerWaiting (const juce::String& service) override { return webSignIns.count (service) > 0; }
-    void setScrobblerApiKey (const juce::String& service, const juce::String& key, const juce::String& secret) override;
-    bool scrobblerHasApiKey (const juce::String& service) override;
-    /** Tests: the browser opened for Last.fm / Libre.fm approval, and the polling pace. */
-    std::function<void (const juce::URL&)> openBrowser = [] (const juce::URL& u) { u.launchInDefaultBrowser(); };
-    int signInPollMs = 3000, signInTimeoutMs = 5 * 60 * 1000;
-    ScrobbleConfig scrobbleConfig();
-    /** Tests: every HTTP request of the integrations (artwork, scrobbling, token checks) goes through this. */
+    /** Tests: every HTTP request of the integrations (Discord artwork) goes through this. */
     HttpTransport integrationsTransport = defaultHttpTransport();
     bool isQuitDialogOpen() const noexcept { return quitDialog; }
     /** Tests: replaces JUCEApplication::quit(). */
@@ -250,8 +238,6 @@ private:
     std::unique_ptr<Integrations> integrations;      // only while an integration is on
     double lastIntegrationsPush = 0.0;
     int playbackSerial = 0;
-    std::map<juce::String, juce::String> scrobbleMessages;     // "Vérification du jeton…", "Jeton refusé"...
-    std::map<juce::String, std::shared_ptr<std::atomic<bool>>> webSignIns;   // Last.fm / Libre.fm approvals in progress (cancel flag)
     void pushIntegrations();
     void stopIntegrations();
     bool quitDialog = false;

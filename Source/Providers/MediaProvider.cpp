@@ -41,10 +41,6 @@ juce::String CredentialStore::builtIn (const juce::String& provider, const juce:
         { { "qobuz",   "app_id" },        NX_BUILTIN_QOBUZ_APP_ID },
         { { "qobuz",   "app_secret" },    NX_BUILTIN_QOBUZ_APP_SECRET },
         { { "discord", "client_id" },     NX_BUILTIN_DISCORD_CLIENT_ID },
-        { { "lastfm",  "api_key" },       NX_BUILTIN_LASTFM_API_KEY },
-        { { "lastfm",  "api_secret" },    NX_BUILTIN_LASTFM_API_SECRET },
-        { { "librefm", "api_key" },       NX_BUILTIN_LIBREFM_API_KEY },
-        { { "librefm", "api_secret" },    NX_BUILTIN_LIBREFM_API_SECRET },
     };
     const auto it = defaults.find ({ provider, key });
     return it != defaults.end() ? juce::String (it->second) : juce::String();

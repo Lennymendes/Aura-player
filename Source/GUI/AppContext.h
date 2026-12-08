@@ -178,17 +178,6 @@ public:
     virtual juce::String discordStatus() = 0;
     virtual bool integrationsRunning() = 0;
     virtual void showDiscordCustomizer() = 0;
-    /** Scrobbling ("listenbrainz", "lastfm", "librefm"): its status line, signing in (ListenBrainz: a user token
-        checked off the UI thread; Last.fm / Libre.fm: approval in the browser, polled until done or cancelled),
-        signing out, a personal API key (Last.fm). */
-    virtual juce::String scrobbleStatus (const juce::String& service) = 0;
-    virtual void connectScrobbler (const juce::String& service, const juce::String& token) = 0;
-    virtual void cancelScrobblerSignIn (const juce::String& service) = 0;
-    virtual void disconnectScrobbler (const juce::String& service) = 0;
-    virtual bool scrobblerConnected (const juce::String& service) = 0;
-    virtual bool scrobblerWaiting (const juce::String& service) = 0;
-    virtual void setScrobblerApiKey (const juce::String& service, const juce::String& key, const juce::String& secret) = 0;
-    virtual bool scrobblerHasApiKey (const juce::String& service) = 0;
     virtual void showTagDoctor() = 0;
     /** Paroles › Modifier (sync false) / Synchronisation (true): the editor of the current track's .lrc. */
     virtual void showLyricsEditor (bool sync) = 0;
