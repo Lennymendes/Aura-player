@@ -1029,7 +1029,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         }
         for (auto* head : { "CE QUE ÇA FAIT", "GAIN RÉEL À L'ÉCOUTE", "COMPROMIS / LIMITES" })
             if (! english.hasProperty (juce::Identifier (juce::String::fromUTF8 (head)))) { translated = false; untranslated << head << " "; }
-        t.check (complete && translated, "explications « + » : 12 fiches (ce que ça fait, gain à l'écoute, compromis), toutes traduites en anglais"_t
+        t.check (complete && translated, "explications « + » : 13 fiches (ce que ça fait, gain à l'écoute, compromis), toutes traduites en anglais"_t
                  + (untranslated.isNotEmpty() ? " [" + untranslated + "]" : juce::String()));
     }
     app.plugins().setUiPluginEnabled ("nx.analog-vu", true);
@@ -1082,6 +1082,10 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         const auto lines = sv.metricLines().joinIntoString ("\n");
         const bool measures = sv.isVisible() && lines.contains ("Dynamic Range|DR") && lines.contains ("dBTP") && lines.contains ("Hi-Res|" + nx::hires::verdictName (nx::hires::Real));
         const bool live = sv.showsHiResMark() && sv.spectrogramColumns() > 0;
+        // why, if the live part fails (intermittent on CI): what the engine was playing then
+        const auto plan = app.engine().getCurrentPlan();
+        const juce::String engineState = " état " + juce::String ((int) app.engine().getState()) + ", piste « " + (app.currentTrack() != nullptr ? app.currentTrack()->title : juce::String ("-"))
+                                         + " », source " + juce::String (plan.source.sampleRate) + " Hz, sortie " + juce::String (plan.deviceRate) + " Hz";
         app.engine().setRepeat (repeatBefore);
         shoot ("48_studio_view");
         main->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
@@ -1102,7 +1106,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                  "Studio View (Extensions, En cours) : DR, True Peak, Peak / RMS, profil, Hi-Res, spectre et spectrogramme en direct avec repère 22,05 kHz ; fiche Informations : "_t
                      + hiRow + " [" + juce::String ((int) toolsShown) + juce::String ((int) measures) + juce::String ((int) live) + juce::String ((int) esc)
                      + juce::String ((int) fromNowPlaying) + "] " + lines.replace ("\n", " / ") + " {" + juce::String (app.analyzer().getSampleRate()) + " Hz, "
-                     + juce::String (sv.spectrogramColumns()) + "}");
+                     + juce::String (sv.spectrogramColumns()) + "}" + (live ? juce::String() : engineState));
         if (previous) app.playTracks ({ *previous }, 0); else app.engine().stop();
         app.navigate ({ nx::PageId::Marketplace });
         settle (100);
@@ -1705,6 +1709,105 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                              && ! (bool) app.settings().get ("convolution").getProperty ("enabled", true);
             t.check (on && off, "Convolution FIR dans l'application : activée, son gain (+6 dB à 100 Hz) dans le préampli commun ("_t + juce::String (preamp, 2)
                                     + " dB) et le DSD passe en DXD ; coupée, retour au bit-perfect ; réglage enregistré " + err);
+        }
+        {
+            // AURA DSP › Convolution FIR: the stage added with « + », two filters imported, one chosen with a real click
+            // in the list, off / on with the row's switch, the 4-channel order shown for a 4-channel .wav only, renamed,
+            // trimmed, deleted; the layout fits at 1280 x 720 with every stage shown; the choice back after a restart
+            auto wavOf = [&] (const juce::File& f, int channels, int at)
+            {
+                juce::MemoryOutputStream o;
+                const int n = 4096;
+                o.write ("RIFF", 4); o.writeInt (36 + n * channels * 8); o.write ("WAVE", 4);
+                o.write ("fmt ", 4); o.writeInt (16); o.writeShort (3); o.writeShort ((short) channels); o.writeInt (48000); o.writeInt (48000 * channels * 8);
+                o.writeShort ((short) (channels * 8)); o.writeShort (64);
+                o.write ("data", 4); o.writeInt (n * channels * 8);
+                for (int i = 0; i < n; ++i) for (int c = 0; c < channels; ++c) o.writeDouble (i == at + c ? 0.8 : (i < 200 ? 0.001 * std::sin (i * 0.3 + c) : 0.0));
+                f.replaceWithData (o.getData(), o.getDataSize());
+                return f;
+            };
+            main->player.studioButton.onClick();
+            settle (100);
+            dsp.addStage (Stage::Fir);
+            settle (60);
+            const bool firView = dsp.getView() == nx::AuraDspPanel::View::Fir && dsp.firImport.isVisible() && dsp.firList.isVisible();
+            const int before = dsp.firCount();
+            juce::String err;
+            const bool imported = dsp.importFilter (wavOf (t.tempDir.getChildFile ("Salle REW.wav"), 2, 10), err)
+                                  && dsp.importFilter (wavOf (t.tempDir.getChildFile ("Binaural 4ch.wav"), 4, 20), err) && dsp.firCount() == before + 2;
+            settle (100);
+            // the last import is chosen: a 4-channel .wav, its order option shows
+            const bool orderShown = dsp.firOrder.isVisible() && app.convolution().isEnabled();
+            int salle = -1, bin = -1;
+            for (int i = 0; i < dsp.firCount(); ++i) { if (dsp.firName (i) == "Salle REW") salle = i; if (dsp.firName (i) == "Binaural 4ch") bin = i; }
+            // a real click on « Salle REW » in the list
+            dsp.firList.scrollToEnsureRowIsOnscreen (salle);
+            settle (40);
+            const auto rowCentre = dsp.firList.getRowPosition (salle, true).getCentre();
+            if (auto* rc = dsp.firList.getComponentAt (rowCentre); rc != nullptr && rc != &dsp.firList)
+            {
+                const auto at = rc->getLocalPoint (&dsp.firList, rowCentre).toFloat();
+                const juce::MouseEvent me (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, rc, rc,
+                                           juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false);
+                rc->mouseDown (me);
+                rc->mouseUp (me);
+            }
+            for (int i = 0; i < 300 && ! app.studioTools().firActive(); ++i) settle (20);
+            std::vector<double> freqs;
+            for (int i = 0; i < 300 && app.convolution().curves (&freqs).empty(); ++i) settle (20);
+            const auto chosenId = app.convolution().filterId();
+            const bool clicked = salle >= 0 && dsp.firName (salle) == "Salle REW" && app.convolution().isEnabled() && app.studioTools().firActive()
+                                 && ! dsp.firOrder.isVisible() && app.convolution().curves().size() == 2 && freqs.size() > 100;
+            shoot ("46k_aura_dsp_convolution");
+            // the row's switch: off, then on again (same filter)
+            dsp.fir.triggerClick();
+            settle (100);
+            const bool switchedOff = ! app.convolution().isEnabled() && ! app.studioTools().firActive() && ! dsp.fir.getToggleState();
+            dsp.fir.triggerClick();
+            for (int i = 0; i < 300 && ! app.studioTools().firActive(); ++i) settle (20);
+            const bool switchedOn = app.convolution().isEnabled() && app.convolution().filterId() == chosenId;
+            // fine trim: -2 dB more on the preamp, saved
+            const double pre = app.studioTools().eqPreampDb.load();
+            dsp.firTrim.setValue (-2.0, juce::sendNotificationSync);
+            settle (60);
+            const bool trimmed = std::abs (app.studioTools().eqPreampDb.load() - (pre - 2.0)) < 1e-6 && (double) app.settings().get ("convolution").getProperty ("trimDb", 0.0) == -2.0;
+            // rename, delete the other one
+            const bool renamed = dsp.renameFir (salle, juce::String::fromUTF8 ("Salon corrigé")) && app.firLibrary().list().size() == (size_t) dsp.firCount();
+            int binNow = -1;
+            for (int i = 0; i < dsp.firCount(); ++i) if (dsp.firName (i) == "Binaural 4ch") binNow = i;
+            const bool deleted = bin >= 0 && dsp.deleteFir (binNow) && dsp.firCount() == before + 1 && app.convolution().filterId() == chosenId;
+            // every stage shown, 1280 x 720: the rows, « + » and the monitor switch fit; the view's parts do not overlap
+            const auto blockBounds = main->getBounds();
+            main->setSize (1280, 720);
+            std::vector<Stage> added;
+            for (auto st : { Stage::HeadphoneEq, Stage::ParametricEq, Stage::Polarity, Stage::Air })
+                if (! dsp.isStageShown (st)) { dsp.addStage (st); added.push_back (st); }
+            dsp.setView (nx::AuraDspPanel::View::Fir);
+            settle (100);
+            // the monitor switch: half a row under « + », then 8 + 32 px
+            const bool fits = dsp.addStageButton.getBottom() + dsp.rowH / 2 + 40 <= dsp.getHeight() - 20 && dsp.rowH >= 40
+                              && dsp.firList.getHeight() >= 100 && dsp.firCurveArea().getHeight() >= 100 && dsp.firTrim.getWidth() >= 150
+                              && ! dsp.firImport.getBounds().intersects (dsp.firRename.getBounds()) && ! dsp.firDelete.getBounds().intersects (dsp.firRename.getBounds())
+                              && dsp.firDelete.getRight() <= dsp.firList.getRight() && dsp.firCurveArea().getBottom() <= dsp.getHeight();
+            shoot ("46l_aura_dsp_convolution_1280");
+            for (auto st : added) dsp.removeStage (st);
+            main->setBounds (blockBounds);
+            settle (100);
+            // a restart: the library on disk and the setting give back the same filter, on, with its trim
+            nx::FirLibrary again (app.firLibrary().getRoot());
+            bool listed = false;
+            for (auto& en : again.list()) listed = listed || (en.id == chosenId && en.name == juce::String::fromUTF8 ("Salon corrigé"));
+            const auto saved = app.settings().get ("convolution");
+            const bool restored = listed && saved.getProperty ("filter", {}).toString() == chosenId && (bool) saved.getProperty ("enabled", false)
+                                  && (bool) app.settings().get ("dspStages").getProperty ("fir", false);
+            app.setConvolution (false, chosenId, 0.0);
+            dsp.removeStage (Stage::Fir);
+            dsp.close();
+            t.check (firView && imported && orderShown && clicked && switchedOff && switchedOn && trimmed && renamed && deleted && fits && restored,
+                     "AURA DSP › Convolution FIR : étage ajouté, deux filtres importés, choix au clic réel, interrupteur, ordre 4 canaux, réglage fin, renommer, supprimer, mise en page 1280 x 720, retour après redémarrage ["_t
+                         + juce::String ((int) firView) + juce::String ((int) imported) + juce::String ((int) orderShown) + juce::String ((int) clicked)
+                         + juce::String ((int) switchedOff) + juce::String ((int) switchedOn) + juce::String ((int) trimmed) + juce::String ((int) renamed)
+                         + juce::String ((int) deleted) + juce::String ((int) fits) + juce::String ((int) restored) + "] rangées " + juce::String (dsp.rowH) + " px " + err);
         }
         {
             // E9DS: row of AURA DSP, its own view (focus presets, amount, mode), remembered; DSD converted while it is on

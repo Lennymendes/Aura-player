@@ -1020,7 +1020,7 @@ namespace nx
 //==============================================================================
 // "+" explanations (AURA DSP, Settings › Audio)
 //==============================================================================
-juce::StringArray explainerIds() { return { "e9ds", "dxd", "crossfeed", "headroom", "truepeak", "smart", "air", "hpeq", "rate", "fades", "pcmdsd", "keepdsd" }; }
+juce::StringArray explainerIds() { return { "e9ds", "dxd", "crossfeed", "headroom", "truepeak", "smart", "air", "hpeq", "rate", "fades", "pcmdsd", "keepdsd", "fir" }; }
 
 Explainer explainer (const juce::String& id)
 {
@@ -1059,6 +1059,11 @@ Explainer explainer (const juce::String& id)
                  "Ouvre la scène sans toucher au centre. Le son est séparé en Mid (le centre : voix, grosse caisse, basses) et Side (ce qui diffère entre gauche et droite). Seul le Side reçoit un léger relèvement doux des aigus (+1 à +2 dB vers 2,5-4 kHz) ; en dessous de 200 Hz il reste neutre. Aucun retard, aucun déphasage artificiel, aucune réverbe ajoutée."_t,
                  "Compense le rendu très frontal d'un ampli casque ou d'un dongle de type THX AAA (FiiO KA17) : les réverbérations, l'air et les harmoniques s'ouvrent sur les côtés, la voix et les basses ne bougent pas. Trois réglages (Subtle Air, THX / KA17 Stage, Wide Stage) et une intensité de 0 à 100 %."_t,
                  "Plus de bit-perfect tant qu'il est actif (traitement 64 bits). Le niveau baisse de 1 à 2 dB (marge contre l'écrêtage, à rattraper au volume de l'ampli). Une source DSD en lecture native ou DoP n'est jamais convertie pour lui : elle reste intacte et Stage Air n'agit pas."_t };
+    if (id == "fir")
+        return { "Convolution FIR"_t,
+                 "Applique une réponse impulsionnelle que vous importez (.wav, paquet .zip multi-fréquences ou configuration .cfg), en 64 bits, en fin de chaîne : correction de pièce et d'enceintes calculée par REW, Acourate ou Audiolense, filtre à phase linéaire, crossfeed ou rendu binaural (True Stereo 2x2)."_t,
+                 "Corrige ce qu'aucun égaliseur ne peut : les modes de la pièce dans le grave, la phase et le temps d'arrivée des enceintes. Le filtre à la fréquence du morceau est utilisé tel quel ; sinon il est rééchantillonné en 64 bits (gain exact) et gardé en cache."_t,
+                 "Plus de bit-perfect tant qu'elle est active (une source DSD passe par le DXD) ; environ 3 ms de latence. Le préampli automatique tient compte du gain du filtre (souvent un relevé du grave) pour ne jamais écrêter. Un changement de filtre se fait en fondu, sans clic."_t };
     if (id == "hpeq")
         return { "Égaliseur casque"_t,
                  "Corrige la courbe de réponse d'un casque mesuré pour la rapprocher d'une cible neutre (profils intégrés, 64 bits)."_t,

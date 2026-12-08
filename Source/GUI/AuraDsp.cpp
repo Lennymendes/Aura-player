@@ -332,8 +332,8 @@ void BandStrip::paint (juce::Graphics& g)
 //==============================================================================
 namespace
 {
-    enum Row { Source, Headroom, TruePeak, Crossfeed, HeadphoneEq, ParametricEq, Polarity, Air, E9ds, Smart, numRows };
-    const char* const rowTitles[] = { "Source", "Gestion du headroom", "Auto-Headroom", "Smart Crossfeed", "Égaliseur casque", "Égaliseur paramétrique", "Polarité", "Stage Air", "E9DS", "Smart Ear Comfort" };
+    enum Row { Source, Headroom, TruePeak, Crossfeed, HeadphoneEq, ParametricEq, Polarity, Air, E9ds, Smart, Fir, numRows };
+    const char* const rowTitles[] = { "Source", "Gestion du headroom", "Auto-Headroom", "Smart Crossfeed", "Égaliseur casque", "Égaliseur paramétrique", "Polarité", "Stage Air", "E9DS", "Smart Ear Comfort", "Convolution FIR" };
 }
 
 AuraDspPanel::AuraDspPanel (AppContext& c)
@@ -344,7 +344,7 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     setWantsKeyboardFocus (true);
     addAndMakeVisible (closeButton);
     closeButton.onClick = [this] { close(); };
-    for (auto* t : { &headroom, &truePeak, &crossfeed, &hpEq, &peq, &phase, &stageAir, &e9ds, &smart }) addAndMakeVisible (t);
+    for (auto* t : { &headroom, &truePeak, &crossfeed, &hpEq, &peq, &phase, &stageAir, &e9ds, &smart, &fir }) addAndMakeVisible (t);
     headroom.onClick = [this]
     {
         auto& s = ctx.studioTools();
@@ -371,9 +371,10 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
         showPeq = (bool) st.getProperty ("peq", false);
         showPhase = (bool) st.getProperty ("phase", false);
         showAir = (bool) st.getProperty ("air", false);
+        showFir = (bool) st.getProperty ("fir", false);
     }
     addStageButton.setButtonText ("+ Ajouter un étage"_t);
-    addStageButton.setTooltip ("Égaliseur casque, égaliseur paramétrique, polarité, Stage Air : à ajouter à la chaîne seulement si vous en avez besoin"_t);
+    addStageButton.setTooltip ("Égaliseur casque, égaliseur paramétrique, polarité, Stage Air, convolution FIR : à ajouter à la chaîne seulement si vous en avez besoin"_t);
     addStageButton.onClick = [this] { showAddStageMenu(); };
     addAndMakeVisible (addStageButton);
     presetBox.setTextWhenNothingSelected ("Presets AURA DSP"_t);
@@ -404,8 +405,108 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     e9ds.onClick = [this] { e9Changed (true); setView (View::E9ds); };
     stageAir.onClick = [this] { airChanged (true); setView (View::Air); };
     stageAir.setTooltip ("Stage Air : ouvre la scène sur le canal Side seulement (le centre ne bouge pas)"_t);
+    fir.setTooltip ("Convolution FIR : correction de pièce (REW, Acourate, Audiolense), filtres à phase linéaire, binaural"_t);
+    fir.onClick = [this]
+    {
+        const int sel = selectedFir();
+        if (fir.getToggleState() && sel < 0)
+        {
+            // nothing chosen yet: the first imported filter, or a word on how to get one
+            if (firEntries.empty()) { fir.setToggleState (false, juce::dontSendNotification); ctx.showMessage ("Importez d'abord un filtre (.wav, .zip ou .cfg)"_t); }
+            else chooseFir (0);
+        }
+        else firChanged (fir.getToggleState(), ctx.convolution().filterId());
+        setView (View::Fir);
+    };
+    firImport.setButtonText ("Importer un filtre…"_t);
+    firImport.setTooltip ("Réponse impulsionnelle .wav (16 / 24 / 32 bits, flottant 32 / 64 bits), paquet .zip multi-fréquences, ou configuration .cfg (True Stereo)"_t);
+    firImport.onClick = [this]
+    {
+        firChooser = std::make_unique<juce::FileChooser> ("Importer un filtre de convolution"_t, juce::File(), "*.wav;*.zip;*.cfg");
+        juce::Component::SafePointer<AuraDspPanel> safe (this);
+        firChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe] (const juce::FileChooser& fc)
+        {
+            const auto file = fc.getResult();
+            if (safe == nullptr || ! file.existsAsFile()) return;
+            safe->ctx.showMessage ("Import du filtre…"_t);
+            // a .zip of several hundred MB takes a moment: read and copied off the UI thread
+            auto& lib = safe->ctx.firLibrary();
+            juce::Thread::launch ([safe, file, &lib]
+            {
+                FirLibrary::Entry e;
+                juce::String err;
+                const bool ok = lib.import (file, e, err);
+                juce::MessageManager::callAsync ([safe, ok, e, err]
+                {
+                    if (safe == nullptr) return;
+                    safe->refreshFirs();
+                    if (! ok) { safe->ctx.showMessage ("Filtre refusé : "_t + err); return; }
+                    for (int i = 0; i < safe->firCount(); ++i) if (safe->firEntries[(size_t) i].id == e.id) safe->chooseFir (i);
+                    safe->ctx.showMessage ("Filtre importé : "_t + e.name);
+                });
+            });
+        });
+    };
+    firRename.setButtonText ("Renommer…"_t);
+    firRename.onClick = [this]
+    {
+        const int sel = selectedFir();
+        if (sel < 0) return;
+        auto* w = new juce::AlertWindow ("Renommer le filtre"_t, {}, juce::MessageBoxIconType::NoIcon);
+        w->addTextEditor ("name", firEntries[(size_t) sel].name);
+        w->addButton ("Renommer"_t, 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Annuler"_t, 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        juce::Component::SafePointer<AuraDspPanel> safe (this);
+        const auto id = firEntries[(size_t) sel].id;
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, id] (int r)
+        {
+            if (r != 1 || safe == nullptr) return;
+            for (int i = 0; i < safe->firCount(); ++i) if (safe->firEntries[(size_t) i].id == id) safe->renameFir (i, w->getTextEditorContents ("name"));
+        }), true);
+    };
+    firDelete.setButtonText ("Supprimer"_t);
+    firDelete.onClick = [this]
+    {
+        const int sel = selectedFir();
+        if (sel < 0) return;
+        const auto id = firEntries[(size_t) sel].id;
+        juce::Component::SafePointer<AuraDspPanel> safe (this);
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                          .withTitle ("Supprimer le filtre"_t)
+                                          .withMessage ("« "_t + firEntries[(size_t) sel].name + " » sera retiré d'Aura (le fichier d'origine n'est pas touché)."_t)
+                                          .withButton ("Supprimer"_t).withButton ("Annuler"_t).withAssociatedComponent (this),
+                                      [safe, id] (int r)
+                                      {
+                                          if (r != 1 || safe == nullptr) return;
+                                          for (int i = 0; i < safe->firCount(); ++i) if (safe->firEntries[(size_t) i].id == id) { safe->deleteFir (i); break; }
+                                      });
+    };
+    firOrder.setButtonText ("Ordre par sortie : LL, RL, LR, RR"_t);
+    firOrder.setTooltip ("Fichier 4 canaux True Stereo : coché si ses canaux sont groupés par sortie (par défaut : LL, LR, RL, RR)"_t);
+    firOrder.onClick = [this]
+    {
+        const int sel = selectedFir();
+        if (sel < 0) return;
+        ctx.firLibrary().setOutputOrder (firEntries[(size_t) sel].id, firOrder.getToggleState());
+        ctx.convolution().reload();
+        refreshFirs();
+    };
+    firTrim.setSliderStyle (juce::Slider::LinearHorizontal);
+    firTrim.setTextBoxStyle (juce::Slider::TextBoxRight, false, 78, 22);
+    firTrim.setTextBoxIsEditable (true);
+    firTrim.setRange (-12.0, 6.0, 0.1);
+    firTrim.setDoubleClickReturnValue (true, 0.0);
+    firTrim.setTooltip ("Réglage fin du préampli de la convolution, ajouté au préampli automatique (-12 à +6 dB)"_t);
+    firTrim.textFromValueFunction = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1).replaceCharacter ('.', ',') + " dB"; };
+    firTrim.valueFromTextFunction = [] (const juce::String& t) { return t.replaceCharacter (',', '.').getDoubleValue(); };
+    firTrim.onDragEnd = [this] { firChanged (ctx.convolution().isEnabled(), ctx.convolution().filterId()); };
+    firTrim.onValueChange = [this] { if (! firTrim.isMouseButtonDown()) firChanged (ctx.convolution().isEnabled(), ctx.convolution().filterId()); };
+    firList.setModel (&firModel);
+    firList.setRowHeight (34);
+    firList.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+    for (auto* c : std::initializer_list<juce::Component*> { &firImport, &firRename, &firDelete, &firOrder, &firTrim, &firList }) addChildComponent (c);
     for (auto [row, id] : std::initializer_list<std::pair<int, const char*>> { { Headroom, "headroom" }, { TruePeak, "truepeak" }, { Crossfeed, "crossfeed" },
-                                                                            { HeadphoneEq, "hpeq" }, { Air, "air" }, { E9ds, "e9ds" }, { Smart, "smart" } })
+                                                                            { HeadphoneEq, "hpeq" }, { Air, "air" }, { E9ds, "e9ds" }, { Smart, "smart" }, { Fir, "fir" } })
     {
         infos.emplace_back (row, std::make_unique<InfoButton> (ctx, id));
         addAndMakeVisible (*infos.back().second);
@@ -579,6 +680,7 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
 void AuraDspPanel::open()
 {
     loadOpra();
+    refreshFirs();
     syncControls();
     setView (ctx.studioTools().peqActive() && ! ctx.studioTools().eqActive() ? View::Parametric : rowShown (HeadphoneEq) ? View::Headphone : View::E9ds);
     setVisible (true);
@@ -624,6 +726,8 @@ void AuraDspPanel::syncControls()
     peq.setToggleState (s.peqActive(), juce::dontSendNotification);
     phase.setToggleState (s.invertPhase.load(), juce::dontSendNotification);
     const auto& e = ctx.e9ds();
+    fir.setToggleState (ctx.convolution().isEnabled() && ctx.convolution().filterId().isNotEmpty(), juce::dontSendNotification);
+    if (! firTrim.isMouseButtonDown()) firTrim.setValue (ctx.convolution().trimDb(), juce::dontSendNotification);
     const auto& ai = ctx.stageAir();
     stageAir.setToggleState (ai.enabled.load(), juce::dontSendNotification);
     if (! airAmount.isMouseButtonDown()) airAmount.setValue (ai.intensity.load() * 100.0, juce::dontSendNotification);
@@ -669,9 +773,12 @@ void AuraDspPanel::airChanged (bool persist)
 void AuraDspPanel::setView (View v)
 {
     view = v;
-    const bool p = v == View::Parametric, h = v == View::Headphone, e = v == View::E9ds, a = v == View::Air;
+    const bool p = v == View::Parametric, h = v == View::Headphone, e = v == View::E9ds, a = v == View::Air, f = v == View::Fir;
+    for (auto* c : std::initializer_list<juce::Component*> { &firImport, &firRename, &firDelete, &firTrim, &firList }) c->setVisible (f);
+    if (f) refreshFirs();
+    else firOrder.setVisible (false);
     for (auto* c : std::initializer_list<juce::Component*> { &search, &list, &brandFilter, &typeFilter, &pinButton, &duplicateButton, &opraLink }) c->setVisible (h);
-    graph.setVisible (! e && ! a);
+    graph.setVisible (! e && ! a && ! f);
     for (auto* c : std::initializer_list<juce::Component*> { &airAmount, &airPreset[0], &airPreset[1], &airPreset[2] }) c->setVisible (a);
     for (auto* c : std::initializer_list<juce::Component*> { &e9Focus, &e9Amount, &e9Split, &e9Hf, &e9Sib, &e9Bril }) c->setVisible (e);
     addPeqButton.setVisible (h && ctx.studioTools().eqActive());
@@ -1090,6 +1197,7 @@ bool AuraDspPanel::rowShown (int row) const
         case ParametricEq:  return showPeq || s.peqActive();
         case Polarity:      return showPhase || s.invertPhase.load();
         case Air:           return showAir || ctx.stageAir().enabled.load();
+        case Fir:           return showFir || ctx.convolution().isEnabled();
         default:            return true;
     }
 }
@@ -1111,7 +1219,7 @@ juce::Rectangle<int> AuraDspPanel::rowBounds (int row) const
 
 bool AuraDspPanel::isStageShown (Stage st) const
 {
-    return rowShown (st == Stage::HeadphoneEq ? HeadphoneEq : st == Stage::ParametricEq ? ParametricEq : st == Stage::Polarity ? Polarity : Air);
+    return rowShown (st == Stage::HeadphoneEq ? HeadphoneEq : st == Stage::ParametricEq ? ParametricEq : st == Stage::Polarity ? Polarity : st == Stage::Air ? Air : Fir);
 }
 
 void AuraDspPanel::saveStages()
@@ -1121,6 +1229,7 @@ void AuraDspPanel::saveStages()
     o->setProperty ("peq", showPeq);
     o->setProperty ("phase", showPhase);
     o->setProperty ("air", showAir);
+    o->setProperty ("fir", showFir);
     ctx.settings().set ("dspStages", juce::var (o));
 }
 
@@ -1131,6 +1240,7 @@ void AuraDspPanel::addStage (Stage st)
     if (st == Stage::HeadphoneEq) setView (View::Headphone);
     else if (st == Stage::ParametricEq) setView (View::Parametric);
     else if (st == Stage::Air) setView (View::Air);
+    else if (st == Stage::Fir) setView (View::Fir);
     syncControls();
     resized();
     repaint();
@@ -1140,7 +1250,8 @@ void AuraDspPanel::removeStage (Stage st)
 {
     flagOf (st) = false;
     saveStages();
-    if ((st == Stage::HeadphoneEq && view == View::Headphone) || (st == Stage::ParametricEq && view == View::Parametric) || (st == Stage::Air && view == View::Air))
+    if ((st == Stage::HeadphoneEq && view == View::Headphone) || (st == Stage::ParametricEq && view == View::Parametric) || (st == Stage::Air && view == View::Air)
+        || (st == Stage::Fir && view == View::Fir))
         setView (View::E9ds);
     resized();
     repaint();
@@ -1154,7 +1265,8 @@ void AuraDspPanel::showAddStageMenu()
     const Item items[] = { { Stage::HeadphoneEq, "Égaliseur casque (profils mesurés)"_t, s.eqPreset.load() >= 0 },
                            { Stage::ParametricEq, "Égaliseur paramétrique (7 bandes)"_t, s.peqActive() },
                            { Stage::Polarity, "Polarité (inversion Ø)"_t, s.invertPhase.load() },
-                           { Stage::Air, "Stage Air (ouverture de scène, Side seul)"_t, ctx.stageAir().enabled.load() } };
+                           { Stage::Air, "Stage Air (ouverture de scène, Side seul)"_t, ctx.stageAir().enabled.load() },
+                           { Stage::Fir, "Convolution FIR (correction de pièce, filtres .wav)"_t, ctx.convolution().isEnabled() } };
     for (auto& it : items)
     {
         const bool shown = isStageShown (it.st);
@@ -1225,7 +1337,9 @@ void AuraDspPanel::resized()
     closeButton.setBounds (p.removeFromTop (40).removeFromRight (36).withSizeKeepingCentre (32, 32));
     p.removeFromTop (12);
     left = p.removeFromLeft (juce::jmin (390, p.getWidth() * 2 / 5));
-    juce::ToggleButton* toggles[] = { nullptr, &headroom, &truePeak, &crossfeed, &hpEq, &peq, &phase, &stageAir, &e9ds, &smart };
+    // the shown rows, "+ Ajouter un étage" and the monitor switch fit the panel: rows of 40 to 50 px
+    rowH = juce::jlimit (40, 50, (left.getHeight() - 48) / (shownRows() + 1));
+    juce::ToggleButton* toggles[] = { nullptr, &headroom, &truePeak, &crossfeed, &hpEq, &peq, &phase, &stageAir, &e9ds, &smart, &fir };
     for (int r = 1; r < numRows; ++r)
     {
         toggles[r]->setVisible (rowShown (r));
@@ -1268,6 +1382,25 @@ void AuraDspPanel::resized()
         e9Amount.setBounds (rr.removeFromTop (32));
         rr.removeFromTop (44);                              // meter label
         e9Meter = rr.removeFromTop (18);
+    }
+    else if (view == View::Fir)
+    {
+        rr.removeFromTop (8);
+        auto top = rr.removeFromTop (34);
+        firImport.setBounds (top.removeFromLeft (200));
+        top.removeFromLeft (8);
+        firRename.setBounds (top.removeFromLeft (120));
+        top.removeFromLeft (8);
+        firDelete.setBounds (top.removeFromLeft (110));
+        top.removeFromLeft (8);
+        firOrder.setBounds (top);
+        rr.removeFromTop (8);
+        firList.setBounds (rr.removeFromTop (juce::jlimit (102, 170, rr.getHeight() / 3)));
+        rr.removeFromTop (8);
+        firInfo = rr.removeFromTop (92);
+        firTrim.setBounds (firInfo.reduced (12, 8).removeFromBottom (24).removeFromRight (juce::jmin (260, firInfo.getWidth() / 2)));
+        rr.removeFromTop (8);
+        firCurve = rr;
     }
     else if (view == View::Air)
     {
@@ -1330,6 +1463,7 @@ void AuraDspPanel::mouseUp (const juce::MouseEvent& e)
     if (rowShown (HeadphoneEq) && rowBounds (HeadphoneEq).withTrimmedRight (60).contains (e.getPosition())) { setView (View::Headphone); return; }
     if (rowShown (ParametricEq) && rowBounds (ParametricEq).withTrimmedRight (60).contains (e.getPosition())) { setView (View::Parametric); return; }
     if (rowShown (Air) && rowBounds (Air).withTrimmedRight (60).contains (e.getPosition())) { setView (View::Air); return; }
+    if (rowShown (Fir) && rowBounds (Fir).withTrimmedRight (60).contains (e.getPosition())) { setView (View::Fir); return; }
     if (rowBounds (E9ds).withTrimmedRight (60).contains (e.getPosition())) { setView (View::E9ds); return; }
     for (auto& [r, i] : monitorSegs) if (r.contains (e.getPosition())) { chooseMonitor (i); return; }
 }
@@ -1364,8 +1498,9 @@ void AuraDspPanel::paint (juce::Graphics& g)
     auto drawRow = [&] (int i, bool on, const juce::String& detail)
     {
         auto row = rowBounds (i);
-        const bool selected = (i == HeadphoneEq && view == View::Headphone) || (i == ParametricEq && view == View::Parametric) || (i == E9ds && view == View::E9ds) || (i == Air && view == View::Air);
-        if (selected || ((i == HeadphoneEq || i == ParametricEq || i == Air || i == E9ds) && row.contains (mouse)))
+        const bool selected = (i == HeadphoneEq && view == View::Headphone) || (i == ParametricEq && view == View::Parametric) || (i == E9ds && view == View::E9ds)
+                              || (i == Air && view == View::Air) || (i == Fir && view == View::Fir);
+        if (selected || ((i == HeadphoneEq || i == ParametricEq || i == Air || i == E9ds || i == Fir) && row.contains (mouse)))
         {
             g.setColour (selected ? style::neutral().withAlpha (0.08f) : style::neutral().withAlpha (0.04f));
             g.fillRoundedRectangle (row.toFloat().reduced (0.0f, 3.0f), 10.0f);
@@ -1456,6 +1591,22 @@ void AuraDspPanel::paint (juce::Graphics& g)
         else detail = shortName + " (" + comfort::measures (q[(size_t) ci].dr, q[(size_t) ci].hfShareDb) + ")" + arrow + (dose > 0.0 ? "E9DS -" + num (dose) + " dB" : juce::String ("bit-perfect"));
         drawRow (Smart, st.smartComfort && dose > 0.0 && ! e.enabled.load(), detail);
     }
+    if (rowShown (Fir))
+    {
+        const auto& cv = ctx.convolution();
+        const auto stt = cv.status();
+        const int sel = selectedFir();
+        const auto dot = juce::String::fromUTF8 (" Â· ");
+        juce::String detail = "Correction de pièce, filtres .wav / .zip / .cfg"_t;
+        if (cv.isEnabled() && sel >= 0)
+        {
+            const auto khz = [] (double r) { return juce::String (r / 1000.0, r == std::floor (r / 1000.0) * 1000.0 ? 0 : 1).replaceCharacter ('.', ',') + " kHz"; };
+            detail = firEntries[(size_t) sel].name + dot
+                     + (stt.active ? (stt.resampled ? "rééch. "_t + khz (stt.sourceRate) + juce::String::fromUTF8 (" â ") + khz (stt.rate) : "natif "_t + khz (stt.rate))
+                        : stt.pending ? juce::String ("préparation…"_t) : stt.error.isNotEmpty() ? stt.error : juce::String ("en attente de lecture"_t));
+        }
+        drawRow (Fir, cv.isEnabled() && stt.active, detail);
+    }
 
     monitorSegs.clear();
     {
@@ -1479,9 +1630,11 @@ void AuraDspPanel::paint (juce::Graphics& g)
     // right: title of the view
     g.setColour (t.textDim());
     g.setFont (style::font (12.0f, true));
-    g.drawText (view == View::Headphone ? "PROFILS CASQUE"_t : view == View::E9ds ? "E9DS · DE-ESSER / ADOUCISSEUR D'AIGUS"_t : view == View::Air ? "STAGE AIR · OUVERTURE DE SCÈNE (SIDE SEUL)"_t : "ÉGALISEUR PARAMÉTRIQUE · "_t + juce::String (ctx.studioTools().parametricBands().count) + " BANDES"_t,
+    g.drawText (view == View::Headphone ? "PROFILS CASQUE"_t : view == View::E9ds ? "E9DS · DE-ESSER / ADOUCISSEUR D'AIGUS"_t : view == View::Air ? "STAGE AIR · OUVERTURE DE SCÈNE (SIDE SEUL)"_t
+                : view == View::Fir ? "CONVOLUTION FIR · 64 BITS"_t : "ÉGALISEUR PARAMÉTRIQUE · "_t + juce::String (ctx.studioTools().parametricBands().count) + " BANDES"_t,
                 right.withHeight (20), juce::Justification::centredLeft);
     if (view == View::Headphone) paintHeadphoneInfo (g);
+    if (view == View::Fir) paintFir (g);
     if (view == View::E9ds)
     {
         const auto& e = ctx.e9ds();
@@ -1553,6 +1706,213 @@ void AuraDspPanel::paint (juce::Graphics& g)
     }
     if (view == View::Parametric)
         g.drawText ("Poignées : glisser = fréquence / gain, molette = Q"_t, right.withHeight (20), juce::Justification::centredRight);
+}
+
+//==============================================================================
+// Convolution FIR view
+//==============================================================================
+void AuraDspPanel::refreshFirs()
+{
+    firEntries = ctx.firLibrary().list();
+    firList.updateContent();
+    const int sel = selectedFir();
+    firRename.setEnabled (sel >= 0);
+    firDelete.setEnabled (sel >= 0);
+    // the 4-channel order only means something for a 4-channel .wav without .cfg
+    firOrder.setVisible (view == View::Fir && sel >= 0 && firEntries[(size_t) sel].fourChannelWav);
+    firOrder.setToggleState (sel >= 0 && firEntries[(size_t) sel].byOutputOrder, juce::dontSendNotification);
+    firList.repaint();
+    repaint();
+}
+
+int AuraDspPanel::selectedFir() const
+{
+    const auto id = ctx.convolution().filterId();
+    for (int i = 0; i < firCount(); ++i) if (firEntries[(size_t) i].id == id) return i;
+    return -1;
+}
+
+void AuraDspPanel::firChanged (bool on, const juce::String& id)
+{
+    ctx.setConvolution (on && id.isNotEmpty(), id, firTrim.getValue());
+    syncControls();
+    refreshFirs();
+}
+
+void AuraDspPanel::chooseFir (int i)
+{
+    if (i < 0 || i >= firCount()) return;
+    // a click on a filter: that one, switched on
+    firChanged (true, firEntries[(size_t) i].id);
+}
+
+bool AuraDspPanel::importFilter (const juce::File& file, juce::String& error)
+{
+    FirLibrary::Entry e;
+    if (! ctx.firLibrary().import (file, e, error)) return false;
+    refreshFirs();
+    for (int i = 0; i < firCount(); ++i) if (firEntries[(size_t) i].id == e.id) chooseFir (i);
+    return true;
+}
+
+bool AuraDspPanel::renameFir (int i, const juce::String& name)
+{
+    if (i < 0 || i >= firCount() || ! ctx.firLibrary().rename (firEntries[(size_t) i].id, name)) return false;
+    refreshFirs();
+    return true;
+}
+
+bool AuraDspPanel::deleteFir (int i)
+{
+    if (i < 0 || i >= firCount()) return false;
+    const auto id = firEntries[(size_t) i].id;
+    if (id == ctx.convolution().filterId()) ctx.setConvolution (false, {}, firTrim.getValue());     // the one playing: off first
+    const bool ok = ctx.firLibrary().remove (id);
+    refreshFirs();
+    syncControls();
+    return ok;
+}
+
+juce::String AuraDspPanel::firDetail (int i) const
+{
+    if (i < 0 || i >= firCount()) return {};
+    const auto& e = firEntries[(size_t) i];
+    if (e.missing) return "Fichier manquant : réimportez-le"_t;
+    juce::StringArray rates;
+    for (double r : e.rates) rates.add (juce::String (r / 1000.0, r == std::floor (r / 1000.0) * 1000.0 ? 0 : 1).replaceCharacter ('.', ','));
+    const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
+    return e.topology + dot + juce::String (e.taps) + " taps" + dot + rates.joinIntoString (" / ") + " kHz";
+}
+
+void AuraDspPanel::paintFirRow (int row, juce::Graphics& g, int w, int h)
+{
+    if (row < 0 || row >= firCount()) return;
+    const auto& t = ctx.theme();
+    const auto& e = firEntries[(size_t) row];
+    const bool on = row == selectedFir();
+    auto area = juce::Rectangle<float> (0.0f, 1.0f, (float) w, (float) h - 2.0f);
+    if (on || firList.getRowContainingPosition (firList.getMouseXYRelative().x, firList.getMouseXYRelative().y) == row)
+    {
+        g.setColour (on ? t.accent().withAlpha (0.14f) : style::neutral().withAlpha (0.06f));
+        g.fillRoundedRectangle (area, 8.0f);
+    }
+    auto inner = area.reduced (10.0f, 2.0f);
+    if (on)
+    {
+        g.setColour (ctx.convolution().isEnabled() ? t.accent() : t.textDim());
+        g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ inner.getRight() - 6.0f, inner.getCentreY() }));
+        inner.removeFromRight (18.0f);
+    }
+    g.setColour (t.textCol());
+    g.setFont (style::font (13.5f, true));
+    g.drawText (e.name, inner.removeFromLeft (inner.getWidth() * 0.45f), juce::Justification::centredLeft, true);
+    g.setColour (e.missing ? t.accent2() : t.textDim());
+    g.setFont (style::font (11.5f));
+    g.drawText (firDetail (row), inner, juce::Justification::centredRight, true);
+}
+
+void AuraDspPanel::paintFir (juce::Graphics& g)
+{
+    const auto& t = ctx.theme();
+    const auto& cv = ctx.convolution();
+    const auto st = cv.status();
+    const int sel = selectedFir();
+    const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
+    const auto num = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1).replaceCharacter ('.', ',') + " dB"; };
+    const auto khz = [] (double r) { return juce::String (r / 1000.0, r == std::floor (r / 1000.0) * 1000.0 ? 0 : 1).replaceCharacter ('.', ',') + " kHz"; };
+
+    if (firEntries.empty())
+    {
+        g.setColour (t.textDim());
+        g.setFont (style::font (13.0f));
+        g.drawFittedText ("Aucun filtre. « Importer un filtre… » : une réponse impulsionnelle .wav exportée de REW, Acourate, Audiolense ou rePhase, un paquet .zip (un .wav par fréquence) ou une configuration .cfg."_t,
+                          firList.getBounds().reduced (8), juce::Justification::centredLeft, 4);
+    }
+
+    // the information box: the filter, what runs for the track being played, the preamp
+    g.setColour (style::neutral().withAlpha (0.04f));
+    g.fillRoundedRectangle (firInfo.toFloat(), 10.0f);
+    auto r = firInfo.reduced (12, 8);
+    const auto l1 = r.removeFromTop (20), l2 = r.removeFromTop (18), l3 = r.removeFromTop (18);
+    g.setColour (t.textCol());
+    g.setFont (style::font (14.0f, true));
+    g.drawText (sel >= 0 ? firEntries[(size_t) sel].name + dot + firEntries[(size_t) sel].topology : juce::String ("Aucun filtre choisi"_t), l1, juce::Justification::centredLeft, true);
+    juce::String now;
+    if (sel < 0) now = "Choisissez un filtre dans la liste"_t;
+    else if (! cv.isEnabled()) now = "Convolution désactivée : sortie bit-perfect"_t;
+    else if (st.active)
+        now = juce::String (st.taps) + " taps (" + juce::String (juce::roundToInt (1000.0 * st.taps / st.rate)) + " ms)" + dot
+              + (st.resampled ? "rééchantillonné de "_t + khz (st.sourceRate) + " vers "_t + khz (st.rate) : "natif à "_t + khz (st.rate))
+              + dot + "latence 3 ms"_t;
+    else if (st.pending) now = "Préparation du filtre pour "_t + khz (st.rate) + "…";
+    else if (st.error.isNotEmpty()) now = st.error;
+    else now = "Prêt : appliqué dès la lecture"_t;
+    g.setColour (st.error.isNotEmpty() && cv.isEnabled() ? t.accent2() : t.textCol());
+    g.setFont (style::font (12.0f));
+    g.drawText (now, l2, juce::Justification::centredLeft, true);
+    g.setColour (t.textDim());
+    const auto curve = cv.curve();
+    g.drawText ("Préampli appliqué "_t + num (ctx.studioTools().eqPreampDb.load())
+                    + (curve.freqs.empty() ? juce::String() : dot + "crête du filtre "_t + num (curve.peakDb)) + dot + "réglage fin :"_t,
+                l3.withTrimmedRight (firTrim.getWidth() + 8), juce::Justification::centredLeft, true);
+
+    // the filter's response, L and R (or each output), in the style of the EQ graph
+    auto c = firCurve.toFloat();
+    if (c.getHeight() < 60.0f) return;
+    g.setColour (style::neutral().withAlpha (0.03f));
+    g.fillRoundedRectangle (c, 10.0f);
+    c = c.reduced (34.0f, 12.0f).withTrimmedBottom (14.0f);
+    std::vector<double> freqs;
+    const auto curves = cv.curves (&freqs);
+    double lo = -12.0, hi = 12.0;
+    for (auto& cc : curves) for (double v : cc) { lo = std::min (lo, v); hi = std::max (hi, v); }
+    lo = std::max (-36.0, std::floor (lo / 6.0) * 6.0);
+    hi = std::min (24.0, std::ceil (hi / 6.0) * 6.0);
+    const double fLo = 10.0, fHi = freqs.empty() ? 24000.0 : freqs.back();
+    auto x = [&] (double f) { return c.getX() + (float) (std::log (f / fLo) / std::log (fHi / fLo)) * c.getWidth(); };
+    auto y = [&] (double db) { return c.getBottom() - (float) ((juce::jlimit (lo, hi, db) - lo) / (hi - lo)) * c.getHeight(); };
+    g.setFont (style::font (10.5f));
+    for (double d = lo; d <= hi + 1e-9; d += 6.0)
+    {
+        g.setColour (style::neutral().withAlpha (d == 0.0 ? 0.22f : 0.08f));
+        g.drawHorizontalLine ((int) y (d), c.getX(), c.getRight());
+        g.setColour (t.textDim());
+        g.drawText ((d > 0 ? "+" : "") + juce::String ((int) d), juce::Rectangle<float> (c.getX() - 32.0f, y (d) - 7.0f, 28.0f, 14.0f), juce::Justification::centredRight);
+    }
+    for (const double f : { 20.0, 100.0, 1000.0, 10000.0 })
+    {
+        if (f > fHi) continue;
+        g.setColour (style::neutral().withAlpha (0.08f));
+        g.drawVerticalLine ((int) x (f), c.getY(), c.getBottom());
+        g.setColour (t.textDim());
+        g.drawText (f >= 1000.0 ? juce::String ((int) (f / 1000.0)) + "k" : juce::String ((int) f), juce::Rectangle<float> (x (f) - 20.0f, c.getBottom() + 2.0f, 40.0f, 12.0f), juce::Justification::centred);
+    }
+    if (curves.empty() || freqs.size() != curves[0].size())
+    {
+        g.setColour (t.textDim());
+        g.setFont (style::font (12.0f));
+        g.drawText (sel >= 0 && cv.isEnabled() ? "Calcul de la réponse…"_t : "Réponse en fréquence du filtre (L / R)"_t, c, juce::Justification::centred);
+        return;
+    }
+    const juce::Colour cols[] = { t.accent(), t.accent2(), t.textDim(), t.textCol() };
+    for (size_t o = 0; o < curves.size(); ++o)
+    {
+        juce::Path p;
+        for (size_t i = 0; i < freqs.size(); ++i)
+        {
+            const auto pt = juce::Point<float> (x (freqs[i]), y (curves[o][i]));
+            if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+        }
+        g.setColour (cols[o % 4].withAlpha (o == 0 ? 1.0f : 0.85f));
+        g.strokePath (p, juce::PathStrokeType (o == 0 ? 2.2f : 1.6f));
+    }
+    g.setFont (style::font (11.5f, true));
+    for (size_t o = 0; o < std::min<size_t> (curves.size(), 4); ++o)
+    {
+        g.setColour (cols[o]);
+        g.drawText (curves.size() == 2 ? juce::String (o == 0 ? "L" : "R") : "Sortie "_t + juce::String ((int) o + 1),
+                    juce::Rectangle<float> (c.getRight() - 70.0f, c.getY() + 4.0f + 16.0f * (float) o, 66.0f, 14.0f), juce::Justification::centredRight);
+    }
 }
 
 } // namespace nx

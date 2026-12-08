@@ -79,6 +79,7 @@ class AuraDspPanel : public juce::Component, private juce::Timer, private juce::
 {
 public:
     explicit AuraDspPanel (AppContext& c);
+    ~AuraDspPanel() override { firList.setModel (nullptr); }      // its model is destroyed first
     void open();
     void close();
     void paint (juce::Graphics&) override;
@@ -87,7 +88,7 @@ public:
     void mouseMove (const juce::MouseEvent&) override { repaint(); }
     bool keyPressed (const juce::KeyPress& k) override { if (k == juce::KeyPress::escapeKey) { close(); return true; } return false; }
 
-    enum class View { Headphone, Parametric, E9ds, Air };
+    enum class View { Headphone, Parametric, E9ds, Air, Fir };
     void setView (View v);
     View getView() const noexcept { return view; }
 
@@ -119,9 +120,9 @@ public:
     /** Headphone view, once a profile is loaded: adds the parametric EQ on top (its own bands, the profile untouched). */
     juce::TextButton addPeqButton;
     juce::ComboBox userPresets;
-    juce::ToggleButton headroom, truePeak, crossfeed, hpEq, peq, phase, stageAir, e9ds, smart;
+    juce::ToggleButton headroom, truePeak, crossfeed, hpEq, peq, phase, stageAir, e9ds, smart, fir;
     /** The optional stages (headphone EQ, parametric EQ, polarity) stay behind "+ Ajouter un étage" until they are used. */
-    enum class Stage { HeadphoneEq, ParametricEq, Polarity, Air };
+    enum class Stage { HeadphoneEq, ParametricEq, Polarity, Air, Fir };
     bool isStageShown (Stage s) const;
     void addStage (Stage s);
     void removeStage (Stage s);                         // an unused stage goes back behind "+"
@@ -142,7 +143,23 @@ public:
     juce::Slider airAmount;
     juce::TextButton airPreset[3];
 
-    static constexpr int rowH = 50;
+    /** Convolution FIR view: import, the imported filters (click: use it), rename / delete, the 4-channel order, the
+        manual trim of the preamp, the filter's response. */
+    juce::TextButton firImport, firRename, firDelete;
+    juce::ToggleButton firOrder;
+    juce::Slider firTrim;
+    juce::ListBox firList;
+    /** Tests: what the buttons and a click in the list do, without the file / text dialogs. */
+    bool importFilter (const juce::File& file, juce::String& error);
+    int firCount() const noexcept { return (int) firEntries.size(); }
+    juce::String firName (int i) const { return i >= 0 && i < firCount() ? firEntries[(size_t) i].name : juce::String(); }
+    juce::String firDetail (int i) const;
+    void chooseFir (int i);
+    bool renameFir (int i, const juce::String& name);
+    bool deleteFir (int i);
+    juce::Rectangle<int> firCurveArea() const noexcept { return firCurve; }
+
+    int rowH = 50;                                      // 40 to 50: every row fits the window
 
 private:
     void timerCallback() override;
@@ -156,8 +173,26 @@ private:
     int shownRows() const;
     void saveStages();
     void showAddStageMenu();
-    bool showHp = false, showPeq = false, showPhase = false, showAir = false;
-    bool& flagOf (Stage s) { return s == Stage::HeadphoneEq ? showHp : s == Stage::ParametricEq ? showPeq : s == Stage::Polarity ? showPhase : showAir; }
+    bool showHp = false, showPeq = false, showPhase = false, showAir = false, showFir = false;
+    bool& flagOf (Stage s) { return s == Stage::HeadphoneEq ? showHp : s == Stage::ParametricEq ? showPeq : s == Stage::Polarity ? showPhase : s == Stage::Air ? showAir : showFir; }
+    // Convolution FIR
+    struct FirListModel : juce::ListBoxModel
+    {
+        explicit FirListModel (AuraDspPanel& p) : panel (p) {}
+        int getNumRows() override { return panel.firCount(); }
+        void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool) override { panel.paintFirRow (row, g, w, h); }
+        void listBoxItemClicked (int row, const juce::MouseEvent&) override { panel.chooseFir (row); }
+        AuraDspPanel& panel;
+    };
+    FirListModel firModel { *this };
+    std::vector<FirLibrary::Entry> firEntries;
+    juce::Rectangle<int> firInfo, firCurve;
+    std::unique_ptr<juce::FileChooser> firChooser;
+    void refreshFirs();
+    void firChanged (bool on, const juce::String& id);
+    int selectedFir() const;
+    void paintFirRow (int row, juce::Graphics&, int w, int h);
+    void paintFir (juce::Graphics&);
 
     // ListBoxModel
     int getNumRows() override { return (int) rows.size(); }
