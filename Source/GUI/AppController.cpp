@@ -1134,11 +1134,12 @@ void AppController::rebuildDspChain()
 
 void AppController::setConvolution (bool enabled, const juce::String& filterId, double trimDb)
 {
+    trimDb = std::round (juce::jlimit (-12.0, 6.0, trimDb) * 10.0) / 10.0;      // 0,1 dB steps, saved as such
     convolutionState->set (enabled, filterId, trimDb);
     auto* o = new juce::DynamicObject();
     o->setProperty ("enabled", enabled);
     o->setProperty ("filter", filterId);
-    o->setProperty ("trimDb", juce::jlimit (-12.0, 6.0, trimDb));
+    o->setProperty ("trimDb", trimDb);
     appSettings.set ("convolution", juce::var (o));
     applyFirCurve();
 }

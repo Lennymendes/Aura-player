@@ -1770,7 +1770,8 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             const double pre = app.studioTools().eqPreampDb.load();
             dsp.firTrim.setValue (-2.0, juce::sendNotificationSync);
             settle (60);
-            const bool trimmed = std::abs (app.studioTools().eqPreampDb.load() - (pre - 2.0)) < 1e-6 && (double) app.settings().get ("convolution").getProperty ("trimDb", 0.0) == -2.0;
+            const double savedTrim = app.settings().get ("convolution").getProperty ("trimDb", 0.0);
+            const bool trimmed = std::abs (app.studioTools().eqPreampDb.load() - (pre - 2.0)) < 1e-6 && std::abs (savedTrim + 2.0) < 1e-12;
             // rename, delete the other one
             const bool renamed = dsp.renameFir (salle, juce::String::fromUTF8 ("Salon corrigé")) && app.firLibrary().list().size() == (size_t) dsp.firCount();
             int binNow = -1;
