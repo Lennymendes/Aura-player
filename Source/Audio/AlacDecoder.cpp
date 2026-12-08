@@ -183,7 +183,7 @@ bool parseMp4AudioTrack (juce::InputStream& in, Mp4AudioTrack& t, juce::String& 
     TableData td;
     bool found = false;
     findAudioTrack (in, root, t, td, found);
-    if (! found) { error = "MP4 : aucune piste audio"; return false; }
+    if (! found) { error = "MP4 : aucune piste audio"_t; return false; }
 
     // Expand stsc + chunk offsets + sizes into a packet list.
     const juce::uint32 count = td.constantSize != 0 ? td.sampleCount : (juce::uint32) td.sizes.size();
@@ -221,7 +221,7 @@ std::unique_ptr<AudioDecoder> AlacDecoder::open (std::unique_ptr<juce::InputStre
     if (! parseMp4AudioTrack (*s, track, error)) return {};
     if (track.codec != "alac")
     {
-        error = track.codec == "mp4a" ? "AAC : utilisez le décodeur système"_t : "MP4 : codec " + track.codec + " non pris en charge";
+        error = track.codec == "mp4a" ? "AAC : utilisez le décodeur système"_t : "MP4 : codec "_t + track.codec + " non pris en charge"_t;
         return {};
     }
 
@@ -230,7 +230,7 @@ std::unique_ptr<AudioDecoder> AlacDecoder::open (std::unique_ptr<juce::InputStre
     if (track.codecConfig.size() < 24
         || d->impl->decoder.Init (track.codecConfig.data(), (uint32_t) track.codecConfig.size()) != 0)
     {
-        error = "ALAC : configuration invalide";
+        error = "ALAC : configuration invalide"_t;
         return {};
     }
 

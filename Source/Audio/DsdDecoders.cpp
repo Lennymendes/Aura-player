@@ -23,7 +23,7 @@ std::unique_ptr<AudioDecoder> DsfDecoder::open (std::unique_ptr<juce::InputStrea
     s->setPosition ((juce::int64) bytes::le64 (h + 4));
     if (! bytes::readExactly (*s, f, 52) || std::memcmp (f, "fmt ", 4) != 0)
     {
-        error = "DSF : chunk fmt manquant";
+        error = "DSF : chunk fmt manquant"_t;
         return {};
     }
     const auto fmtSize = bytes::le64 (f + 4);
@@ -37,7 +37,7 @@ std::unique_ptr<AudioDecoder> DsfDecoder::open (std::unique_ptr<juce::InputStrea
     if (formatId != 0 || channels < 1 || channels > 6 || (bits != 1 && bits != 8)
         || rate % 44100 != 0 || rate < 2822400 || blockSize == 0 || blockSize > (1u << 20))
     {
-        error = "DSF : format non pris en charge";
+        error = "DSF : format non pris en charge"_t;
         return {};
     }
 
@@ -46,7 +46,7 @@ std::unique_ptr<AudioDecoder> DsfDecoder::open (std::unique_ptr<juce::InputStrea
     s->setPosition (dataChunkPos);
     if (! bytes::readExactly (*s, dh, 12) || std::memcmp (dh, "data", 4) != 0)
     {
-        error = "DSF : chunk data manquant";
+        error = "DSF : chunk data manquant"_t;
         return {};
     }
 
@@ -215,7 +215,7 @@ std::unique_ptr<AudioDecoder> DffDecoder::open (std::unique_ptr<juce::InputStrea
         if (std::memcmp (ch, "PROP", 4) == 0)
         {
             uint8_t type[4];
-            if (! bytes::readExactly (*s, type, 4) || std::memcmp (type, "SND ", 4) != 0) { error = "DFF : PROP invalide"; return {}; }
+            if (! bytes::readExactly (*s, type, 4) || std::memcmp (type, "SND ", 4) != 0) { error = "DFF : PROP invalide"_t; return {}; }
             juce::int64 p = body + 4;
             while (p + 12 <= body + size)
             {

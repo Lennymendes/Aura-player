@@ -711,13 +711,13 @@ void SourcePage::buildUpnp()
             AlbumInfo a;
             a.title = e.title;
             a.artist = e.track.artist.isNotEmpty() ? e.track.artist
-                     : (e.childCount >= 0 ? juce::String (e.childCount) + " éléments"_t : juce::String ("Dossier"));
+                     : (e.childCount >= 0 ? juce::String (e.childCount) + " éléments"_t : juce::String ("Dossier"_t));
             a.artworkKey = e.track.artworkKey;
             a.source = e.id;
             folders.push_back (a);
         }
 
-        addButton (items.empty() ? juce::String ("Tout lire (sous-dossiers compris)"_t) : juce::String ("Lire ce dossier"), [safe, upnp, server, objectId, app]
+        addButton (items.empty() ? juce::String ("Tout lire (sous-dossiers compris)"_t) : juce::String ("Lire ce dossier"_t), [safe, upnp, server, objectId, app]
         {
             app->showMessage ("Préparation de la lecture…"_t);
             juce::Thread::launch ([safe, upnp, server, objectId, app]

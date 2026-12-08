@@ -130,14 +130,14 @@ std::unique_ptr<AudioDecoder> wrapJuce (std::unique_ptr<juce::InputStream> s, co
             return std::make_unique<JuceReaderDecoder> (std::move (r), codec, lossy);
         }
     }
-    error = "format non reconnu";
+    error = "format non reconnu"_t;
     return {};
 }
 } // namespace
 
 std::unique_ptr<AudioDecoder> openDecoder (std::unique_ptr<juce::InputStream> stream, const juce::String& hint, juce::String& error)
 {
-    if (stream == nullptr) { error = "flux introuvable"; return {}; }
+    if (stream == nullptr) { error = "flux introuvable"_t; return {}; }
 
     // a track of a SACD image: "<file>.iso#area=0&track=3"
     {
@@ -181,7 +181,7 @@ std::unique_ptr<AudioDecoder> openDecoder (const juce::File& file, juce::String&
 {
     if (sacd::isVirtualUri (file.getFullPathName())) return sacd::openTrack (file.getFullPathName(), error);
     auto in = std::make_unique<juce::FileInputStream> (file);
-    if (! in->openedOk()) { error = "impossible d'ouvrir " + file.getFullPathName(); return {}; }
+    if (! in->openedOk()) { error = "impossible d'ouvrir "_t + file.getFullPathName(); return {}; }
     auto buffered = std::make_unique<juce::BufferedInputStream> (in.release(), 1 << 16, true);
     return openDecoder (std::move (buffered), file.getFileName(), error);
 }

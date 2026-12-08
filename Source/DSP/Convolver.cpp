@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NX Audio. Proprietary, all rights reserved (see LICENSE).
 #include "Convolver.h"
+#include "../Core/Text.h"
 #include <pffft_double.h>
 #include <cmath>
 #include <cstring>
@@ -65,7 +66,7 @@ bool Convolver::prepare (double sampleRate, int numChannels, const std::vector<F
     catch (const std::bad_alloc&)
     {
         release();
-        if (error != nullptr) *error = juce::String::fromUTF8 ("mémoire insuffisante pour ce filtre");
+        if (error != nullptr) *error = "mémoire insuffisante pour ce filtre"_t;
         return false;
     }
 }
@@ -73,14 +74,14 @@ bool Convolver::prepare (double sampleRate, int numChannels, const std::vector<F
 bool Convolver::prepareImpl (double sampleRate, int numChannels, const std::vector<FirPath>& in, Mode m, juce::String* error)
 {
     release();
-    auto fail = [error] (const char* e) { if (error != nullptr) *error = juce::String::fromUTF8 (e); return false; };
-    if (numChannels < 1 || numChannels > 32 || sampleRate <= 0.0) return fail ("format de flux invalide");
+    auto fail = [error] (const juce::String& e) { if (error != nullptr) *error = e; return false; };
+    if (numChannels < 1 || numChannels > 32 || sampleRate <= 0.0) return fail ("format de flux invalide"_t);
     size_t longest = 1;
     for (auto& p : in)
     {
-        if (p.in < 0 || p.out < 0 || p.in >= numChannels || p.out >= numChannels) return fail ("chemin de filtre hors des canaux du flux");
-        if (p.ir.empty()) return fail ("réponse impulsionnelle vide");
-        for (double v : p.ir) if (! std::isfinite (v)) return fail ("réponse impulsionnelle non finie (NaN / infini)");
+        if (p.in < 0 || p.out < 0 || p.in >= numChannels || p.out >= numChannels) return fail ("chemin de filtre hors des canaux du flux"_t);
+        if (p.ir.empty()) return fail ("réponse impulsionnelle vide"_t);
+        for (double v : p.ir) if (! std::isfinite (v)) return fail ("réponse impulsionnelle non finie (NaN / infini)"_t);
         longest = std::max (longest, p.ir.size());
     }
     mode = m;
@@ -109,7 +110,7 @@ bool Convolver::prepareImpl (double sampleRate, int numChannels, const std::vect
 
     setup0 = pffftd_new_setup (N0, PFFFT_REAL);
     if (P1 > 0) setup1 = pffftd_new_setup (N1, PFFFT_REAL);
-    if (setup0 == nullptr || (P1 > 0 && setup1 == nullptr)) { release(); return fail ("taille de FFT non prise en charge"); }
+    if (setup0 == nullptr || (P1 > 0 && setup1 == nullptr)) { release(); return fail ("taille de FFT non prise en charge"_t); }
 
     for (auto* b : { &spec0, &time0, &work0 }) b->alloc ((size_t) N0);
     if (P1 > 0) for (auto* b : { &spec1, &time1, &work1, &wspec, &wtime, &wwork }) b->alloc ((size_t) N1);

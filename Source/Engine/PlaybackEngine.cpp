@@ -1688,6 +1688,13 @@ bool PlaybackEngine::configureDevice (int planId)
         coldPreroll.store (true, std::memory_order_relaxed);
     }
     activePlanId = planId;
+    {
+        // the visualisers' format follows the plan now, not the first audio callback: a DAC slow to start (or a busy
+        // machine) used to leave Studio View on the previous track's rate (44,1 kHz for a 96 kHz track)
+        const auto& w = planWires[(size_t) (planId & 63)];
+        analyzer.isDsdDensity = w.wire != WireFormat::Pcm;
+        analyzer.rate = w.wire == WireFormat::DoP ? w.rate * 2.0 : w.wire == WireFormat::NativeDsd ? w.rate / 8.0 : w.rate;
+    }
     int expected = planId;
     reconfigurePlanId.compare_exchange_strong (expected, 0);
     stats.reconfigurations.fetch_add (1);
@@ -1992,7 +1999,7 @@ SignalPath PlaybackEngine::getSignalPath() const
 
     if (plan.source.sampleRate <= 0 || ! status.open)
     {
-        path.summary = "Aucune lecture";
+        path.summary = "Aucune lecture"_t;
         return path;
     }
 
@@ -2001,7 +2008,7 @@ SignalPath PlaybackEngine::getSignalPath() const
               src.lossy ? PathQuality::LowQuality : PathQuality::BitPerfect);
 
     if (src.isDsd())
-        path.add ("Décodage"_t, src.codec + " -> flux 1 bit", "Lecture directe, aucune conversion", PathQuality::BitPerfect);
+        path.add ("Décodage"_t, src.codec + " -> flux 1 bit", "Lecture directe, aucune conversion"_t, PathQuality::BitPerfect);
     else if (src.kind == SampleKind::PcmFloat)
         path.add ("Décodage"_t, src.codec + " -> 64 bits flottant", src.lossy ? "Décodeur avec pertes"_t : "Échantillons flottants"_t,
                   src.lossy ? PathQuality::LowQuality : PathQuality::HighQuality);

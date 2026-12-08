@@ -14,7 +14,6 @@ namespace nx
 namespace
 {
     constexpr double graphFs = 48000.0;
-    constexpr double graphRangeDb = 12.0;
 
     juce::String hz (double f)
     {
@@ -60,9 +59,9 @@ namespace
 //==============================================================================
 juce::Rectangle<float> EqGraph::plotArea() const { return getLocalBounds().toFloat().reduced (36.0f, 16.0f).withTrimmedBottom (6.0f); }
 float EqGraph::xOf (double f) const { const auto p = plotArea(); return p.getX() + (float) (std::log10 (juce::jmax (20.0, f) / 20.0) / 3.0) * p.getWidth(); }
-float EqGraph::yOf (double db) const { const auto p = plotArea(); return p.getCentreY() - (float) (db / graphRangeDb) * p.getHeight() * 0.5f; }
+float EqGraph::yOf (double db) const { const auto p = plotArea(); return p.getCentreY() - (float) (db / rangeDb) * p.getHeight() * 0.5f; }
 double EqGraph::freqAt (float x) const { const auto p = plotArea(); return 20.0 * std::pow (1000.0, juce::jlimit (0.0, 1.0, (double) ((x - p.getX()) / p.getWidth()))); }
-double EqGraph::dbAt (float y) const { const auto p = plotArea(); return (double) ((p.getCentreY() - y) / (p.getHeight() * 0.5f)) * graphRangeDb; }
+double EqGraph::dbAt (float y) const { const auto p = plotArea(); return (double) ((p.getCentreY() - y) / (p.getHeight() * 0.5f)) * rangeDb; }
 
 juce::Point<float> EqGraph::handlePosition (int band) const
 {
@@ -119,6 +118,24 @@ void EqGraph::paint (juce::Graphics& g)
     auto area = getLocalBounds().toFloat();
     g.setColour (style::neutral().withAlpha (0.04f));
     g.fillRoundedRectangle (area, 12.0f);
+    const auto& hpBands = s.headphone().bands;
+    const auto peqBands = s.parametricBands();
+    const bool hp = s.hasHeadphone(), free = peqBands.count != 7;
+    const double preamp = s.autoHeadroom.load() ? s.eqPreampDb.load() : 0.0;
+    auto hpDb = [&] (double f) { return hpeq::responseDb (hpBands.data(), (int) hpBands.size(), graphFs, f); };
+    auto peqDb = [&] (double f) { return hpeq::responseDb (peqBands.data(), peqBands.count, graphFs, f); };
+    if (dragging < 0)       // the scale holds still while a handle is dragged
+    {
+        double top = 0.0;
+        for (auto& b : peqBands) top = juce::jmax (top, std::abs (b.gain));
+        for (int i = 0; i <= 60; ++i)
+        {
+            const double f = 20.0 * std::pow (1000.0, i / 60.0);
+            top = juce::jmax (top, std::abs (peqDb (f)), hp ? std::abs (hpDb (f)) : 0.0,
+                              s.eqActive() || s.peqActive() ? std::abs (s.combinedDb (graphFs, f) + preamp) : 0.0);
+        }
+        rangeDb = juce::jlimit (12.0, 30.0, std::ceil ((top + 1.0) / 6.0) * 6.0);
+    }
     const auto plot = plotArea();
     g.setFont (style::font (10.5f));
     for (double f : { 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0 })
@@ -129,7 +146,8 @@ void EqGraph::paint (juce::Graphics& g)
         g.drawText (f >= 1000.0 ? juce::String ((int) (f / 1000.0)) + "k" : juce::String ((int) f),
                     juce::Rectangle<float> (40, 14).withCentre ({ xOf (f), plot.getBottom() + 9.0f }), juce::Justification::centred);
     }
-    for (int db : { -12, -6, 0, 6, 12 })
+    const int step = rangeDb > 18.0 ? 12 : 6;
+    for (int db = -(int) rangeDb / step * step; db <= (int) rangeDb; db += step)
     {
         g.setColour (db == 0 ? t.textDim().withAlpha (0.6f) : t.border());
         g.fillRect (plot.getX(), yOf (db), plot.getWidth(), 1.0f);
@@ -143,18 +161,12 @@ void EqGraph::paint (juce::Graphics& g)
         for (int i = 0; i <= 200; ++i)
         {
             const double f = 20.0 * std::pow (1000.0, i / 200.0);
-            const auto pt = juce::Point<float> (xOf (f), yOf (juce::jlimit (-graphRangeDb, graphRangeDb, dbOf (f))));
+            const auto pt = juce::Point<float> (xOf (f), yOf (juce::jlimit (-rangeDb, rangeDb, dbOf (f))));
             if (i == 0) path.startNewSubPath (pt); else path.lineTo (pt);
         }
         g.setColour (c);
         g.strokePath (path, juce::PathStrokeType (width, juce::PathStrokeType::curved));
     };
-    const auto& hpBands = s.headphone().bands;
-    const auto peqBands = s.parametricBands();
-    const bool hp = s.hasHeadphone(), free = peqBands.count != 7;
-    const double preamp = s.autoHeadroom.load() ? s.eqPreampDb.load() : 0.0;
-    auto hpDb = [&] (double f) { return hpeq::responseDb (hpBands.data(), (int) hpBands.size(), graphFs, f); };
-    auto peqDb = [&] (double f) { return hpeq::responseDb (peqBands.data(), peqBands.count, graphFs, f); };
     // the two equalisers on their own, faint, then the combined curve with the headroom
     if (hp && s.eqActive() && s.peqActive())
     {
@@ -1527,7 +1539,7 @@ void AuraDspPanel::paint (juce::Graphics& g)
         const juce::String src = tr0 != nullptr ? tr0->resolutionBadge() + "  ·  " + ctx.engine().getDeviceName() : juce::String ("Rien en lecture"_t);
         drawRow (Source, bitPerfect, src + (bitPerfect ? "  ·  Bit-perfect"_t : juce::String()));
     }
-    const bool anyEq = s.eqActive() || s.peqActive();
+    const bool anyEq = s.eqActive() || s.peqActive() || s.firActive();     // a ready FIR counts before playback too
     drawRow (Headroom, anyEq && s.autoHeadroom.load(),
              s.autoHeadroom.load() ? (anyEq ? "Automatique : "_t + juce::String (preampDb, 1).replaceCharacter ('.', ',') + " dB, jamais d'écrêtage"_t : juce::String ("Automatique (aucun gain à compenser)"_t))
                                    : juce::String ("Désactivé : attention à l'écrêtage"_t));
@@ -1548,12 +1560,13 @@ void AuraDspPanel::paint (juce::Graphics& g)
         else detail = "TP " + num (tp) + " dBTP" + juce::String::fromUTF8 ("  \xe2\x86\x92  ") + (att > 0.0 ? num (-att) + " dB" : juce::String ("0 dB"));
         drawRow (TruePeak, st.autoTruePeak && att > 0.0, detail);
     }
-    drawRow (Crossfeed, s.crossfeed.load(), "Casque : un peu de chaque voie dans l'autre, comme sur enceintes"_t);
+    drawRow (Crossfeed, s.crossfeed.load(), "Casque : scène proche des enceintes"_t);
     if (rowShown (HeadphoneEq)) drawRow (HeadphoneEq, s.eqActive(), s.hasHeadphone() ? s.headphone().displayName() + (s.eqBypass.load() ? "  ·  contourné"_t : juce::String()) : juce::String ("Choisissez un profil dans la liste"_t));
     {
         int moved = 0;
         for (auto& b : s.parametricBands()) if (b.gain != 0.0) ++moved;
-        if (rowShown (ParametricEq)) drawRow (ParametricEq, s.peqActive(), moved > 0 ? juce::String (moved) + " bande(s) réglée(s) sur 7"_t : juce::String ("7 bandes à plat (0 dB)"_t));
+        if (rowShown (ParametricEq)) drawRow (ParametricEq, s.peqActive(), moved > 0 ? juce::String (moved) + " bande(s) réglée(s) sur "_t + juce::String (s.parametricBands().count)
+                                                                         : juce::String (s.parametricBands().count) + " bandes à plat (0 dB)"_t);
     }
     if (rowShown (Polarity)) drawRow (Polarity, s.invertPhase.load(), "Inversion de polarité absolue (Ø)"_t);
     if (rowShown (Air))
@@ -1596,13 +1609,13 @@ void AuraDspPanel::paint (juce::Graphics& g)
         const auto& cv = ctx.convolution();
         const auto stt = cv.status();
         const int sel = selectedFir();
-        const auto dot = juce::String::fromUTF8 (" Â· ");
+        const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
         juce::String detail = "Correction de pièce, filtres .wav / .zip / .cfg"_t;
         if (cv.isEnabled() && sel >= 0)
         {
             const auto khz = [] (double r) { return juce::String (r / 1000.0, r == std::floor (r / 1000.0) * 1000.0 ? 0 : 1).replaceCharacter ('.', ',') + " kHz"; };
             detail = firEntries[(size_t) sel].name + dot
-                     + (stt.active ? (stt.resampled ? "rééch. "_t + khz (stt.sourceRate) + juce::String::fromUTF8 (" â ") + khz (stt.rate) : "natif "_t + khz (stt.rate))
+                     + (stt.active ? (stt.resampled ? "rééch. "_t + khz (stt.sourceRate) + juce::String::fromUTF8 (" \xe2\x86\x92 ") + khz (stt.rate) : "natif "_t + khz (stt.rate))
                         : stt.pending ? juce::String ("préparation…"_t) : stt.error.isNotEmpty() ? stt.error : juce::String ("en attente de lecture"_t));
         }
         drawRow (Fir, cv.isEnabled() && stt.active, detail);
@@ -1864,15 +1877,18 @@ void AuraDspPanel::paintFir (juce::Graphics& g)
     c = c.reduced (34.0f, 12.0f).withTrimmedBottom (14.0f);
     std::vector<double> freqs;
     const auto curves = cv.curves (&freqs);
+    // framed on the filter: its peak always inside (a +30 dB bass lift is no longer flattened at the top edge),
+    // at most 60 dB tall so the useful part keeps its detail
     double lo = -12.0, hi = 12.0;
     for (auto& cc : curves) for (double v : cc) { lo = std::min (lo, v); hi = std::max (hi, v); }
-    lo = std::max (-36.0, std::floor (lo / 6.0) * 6.0);
-    hi = std::min (24.0, std::ceil (hi / 6.0) * 6.0);
+    hi = std::ceil (hi / 6.0) * 6.0;
+    lo = std::max (hi - 60.0, std::floor (lo / 6.0) * 6.0);
+    const double step = hi - lo > 48.0 ? 12.0 : 6.0;
     const double fLo = 10.0, fHi = freqs.empty() ? 24000.0 : freqs.back();
     auto x = [&] (double f) { return c.getX() + (float) (std::log (f / fLo) / std::log (fHi / fLo)) * c.getWidth(); };
     auto y = [&] (double db) { return c.getBottom() - (float) ((juce::jlimit (lo, hi, db) - lo) / (hi - lo)) * c.getHeight(); };
     g.setFont (style::font (10.5f));
-    for (double d = lo; d <= hi + 1e-9; d += 6.0)
+    for (double d = std::ceil (lo / step) * step; d <= hi + 1e-9; d += step)
     {
         g.setColour (style::neutral().withAlpha (d == 0.0 ? 0.22f : 0.08f));
         g.drawHorizontalLine ((int) y (d), c.getX(), c.getRight());

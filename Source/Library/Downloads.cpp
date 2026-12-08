@@ -162,7 +162,7 @@ bool DownloadManager::downloadOne (const TrackInfo& t, juce::String& error)
             }
         }
         out.flush();
-        if (threadShouldExit()) { part.deleteFile(); error = "interrompu"; return false; }
+        if (threadShouldExit()) { part.deleteFile(); error = "interrompu"_t; return false; }
         if (total > 0 && done < total) { part.deleteFile(); error = "téléchargement incomplet ("_t + juce::String (done) + " / " + juce::String (total) + ")"; return false; }
     }
     dest.deleteFile();

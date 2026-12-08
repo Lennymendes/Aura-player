@@ -76,7 +76,7 @@ private:
 
 //==============================================================================
 MarketCard::MarketCard (AppContext& c, Data d)
-    : ctx (c), data (std::move (d)), toggle (c), installButton ("Installer"), removeButton (style::Icon::Trash, "Retirer de votre dossier", c),
+    : ctx (c), data (std::move (d)), toggle (c), installButton ("Installer"), removeButton (style::Icon::Trash, "Retirer de votre dossier"_t, c),
       settingsButton (style::Icon::Settings, "Réglages du plug-in"_t, c)
 {
     toggle.setOn (data.enabled);
@@ -264,7 +264,7 @@ void MarketCard::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-MarketplacePage::MarketplacePage (AppContext& c) : ScrollPage (c), importButton ("Importer un plugin…"_t), folderButton ("Ouvrir le dossier des plugins"),
+MarketplacePage::MarketplacePage (AppContext& c) : ScrollPage (c), importButton ("Importer un plugin…"_t), folderButton ("Ouvrir le dossier des plugins"_t),
       studioViewTool ("Studio View : DR, True Peak, Faux Hi-Res, spectre"_t), doctorTool ("Tag & Cover Doctor : doublons, pochettes, étiquettes"_t)
 {
     contentComp.addAndMakeVisible (header);
@@ -501,7 +501,7 @@ void MarketplacePage::build()
 bool MarketplacePage::installFromCatalogue (const juce::String& id, juce::String& error)
 {
     const auto src = catalogue->getPluginFolder (id);
-    if (! src.isDirectory()) { error = "plugin introuvable dans le catalogue"; return false; }
+    if (! src.isDirectory()) { error = "plugin introuvable dans le catalogue"_t; return false; }
     bool isDsp = false;
     for (auto& p : catalogue->getDspPlugins()) if (p.id == id) isDsp = true;
     auto dest = userPluginsRoot().getChildFile (isDsp ? "DSP" : "UI").getChildFile (src.getFileName());
@@ -540,7 +540,7 @@ bool MarketplacePage::removeUserPlugin (const juce::String& id, juce::String& er
 
 void MarketplacePage::importPlugin()
 {
-    auto chooser = std::make_shared<juce::FileChooser> ("Plugin NX (dossier ou archive .zip)", juce::File(), "*.zip");
+    auto chooser = std::make_shared<juce::FileChooser> ("Plugin NX (dossier ou archive .zip)"_t, juce::File(), "*.zip");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories,
                           [this, chooser] (const juce::FileChooser& fc)
     {

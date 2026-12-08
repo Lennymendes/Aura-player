@@ -17,6 +17,7 @@
 #pragma once
 
 #include "../Engine/DspChain.h"
+#include "../Core/Text.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -71,9 +72,9 @@ public:
 
     juce::String getName() const override
     {
-        return "Stage Air " + juce::String (state->current().name) + " " + juce::String (juce::roundToInt (state->intensity.load() * 100.0)) + " %";
+        return "Stage Air " + tr (juce::String (state->current().name)) + " " + juce::String (juce::roundToInt (state->intensity.load() * 100.0)) + " %";
     }
-    juce::String getDescription() const override { return "Ouvre la scène sur le canal Side seulement (Mid intact), 64 bits"; }
+    juce::String getDescription() const override { return "Ouvre la scène sur le canal Side seulement (Mid intact), 64 bits"_t; }
     bool isBypassed() const noexcept override { return ! stereo || (! state->enabled.load() && ! audible.load (std::memory_order_relaxed)); }
 
     bool prepare (double sampleRate, int numChannels, int) override

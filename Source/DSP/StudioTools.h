@@ -14,6 +14,7 @@
 
 #include "../Engine/DspChain.h"
 #include "HeadphoneEq.h"
+#include "../Core/Text.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -216,8 +217,8 @@ class StudioToolsProcessor : public DspProcessor
 public:
     explicit StudioToolsProcessor (std::shared_ptr<StudioToolsState> s) : state (std::move (s)) {}
 
-    juce::String getName() const override { return "Outils Studio : " + state->describe(); }
-    juce::String getDescription() const override { return "Mono, solo Mid / Side, phase, crossfeed, égaliseurs (64 bits)"; }
+    juce::String getName() const override { return "Outils Studio : "_t + state->describe(); }
+    juce::String getDescription() const override { return "Mono, solo Mid / Side, phase, crossfeed, égaliseurs (64 bits)"_t; }
     // after the last tool goes off, the EQ still runs until its fade-out is done
     bool isBypassed() const noexcept override { return ! state->anyActive() && ! eqRunning.load(); }
 
@@ -382,10 +383,10 @@ inline juce::String StudioToolsState::describe() const
         case Monitor::Stereo:   break;
     }
     if (invertPhase.load()) parts.add (juce::String::fromUTF8 ("Phase \xc3\x98"));
-    if (crossfeed.load()) parts.add (monitor.load() == Monitor::Stereo ? "Crossfeed" : "Crossfeed (inactif en mono)");
+    if (crossfeed.load()) parts.add (monitor.load() == Monitor::Stereo ? "Crossfeed" : "Crossfeed (inactif en mono)"_t);
     if (eqActive()) parts.add ("EQ " + hp.displayName());
-    if (peqActive()) parts.add (juce::String::fromUTF8 ("EQ param\xc3\xa9trique"));
-    return parts.isEmpty() ? juce::String ("aucun") : parts.joinIntoString (" + ");
+    if (peqActive()) parts.add ("EQ paramétrique"_t);
+    return parts.isEmpty() ? "aucun"_t : parts.joinIntoString (" + ");
 }
 
 } // namespace nx

@@ -235,7 +235,7 @@ static PlaybackPlan planFollowingSource (const StreamFormat& src, const DeviceCa
         p.ringBitsHint = juce::jlimit (16, 32, src.bitsPerSample);
         p.needsRequantize = src.bitsPerSample > caps.maxBits;
         p.reason = p.needsRequantize ? "Le DAC est limité à "_t + juce::String (caps.maxBits) + " bits"
-                                     : "Bit-perfect : aucun traitement";
+                                     : "Bit-perfect : aucun traitement"_t;
     }
     p.reason += dsdNote;
     if (p.downmix)

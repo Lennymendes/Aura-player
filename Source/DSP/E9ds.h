@@ -57,7 +57,7 @@ public:
         const juce::String f = juce::String (state->focusHz.load() / 1000.0, 1).replaceCharacter ('.', ',');
         return "E9DS " + juce::String (state->mode.load() == E9dsState::DynamicHf ? "Dynamic HF " : "Split-Band ") + f + " kHz";
     }
-    juce::String getDescription() const override { return "De-esser / adoucisseur d'aigus transparent (64 bits)"; }
+    juce::String getDescription() const override { return "De-esser / adoucisseur d'aigus transparent (64 bits)"_t; }
     bool isBypassed() const noexcept override
     {
         return ! state->enabled.load() && comfort.load (std::memory_order_relaxed) <= 0.0 && ! audible.load (std::memory_order_relaxed);

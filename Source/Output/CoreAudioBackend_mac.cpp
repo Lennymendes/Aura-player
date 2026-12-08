@@ -93,7 +93,7 @@ public:
     {
         if (c.wire == WireFormat::NativeDsd)
         {
-            error = "DSD natif indisponible avec CoreAudio (utilisez DoP)";
+            error = "DSD natif indisponible avec CoreAudio (utilisez DoP)"_t;
             return false;
         }
         if (useJuce) { juceBackend->close(); useJuce = false; }

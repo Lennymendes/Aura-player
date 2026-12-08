@@ -122,7 +122,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openWav (std::unique_ptr<juce::Inpu
 {
     uint8_t h[12];
     s->setPosition (0);
-    if (! bytes::readExactly (*s, h, 12)) { error = "fichier trop court"; return {}; }
+    if (! bytes::readExactly (*s, h, 12)) { error = "fichier trop court"_t; return {}; }
 
     const bool rf64 = std::memcmp (h, "RF64", 4) == 0 || std::memcmp (h, "BW64", 4) == 0;
     if (! (std::memcmp (h, "RIFF", 4) == 0 || rf64) || std::memcmp (h + 8, "WAVE", 4) != 0)
@@ -154,7 +154,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openWav (std::unique_ptr<juce::Inpu
         {
             uint8_t f[40] {};
             const int toRead = (int) std::min<juce::uint64> (size, 40);
-            if (! bytes::readExactly (*s, f, toRead) || toRead < 16) { error = "chunk fmt invalide"; return {}; }
+            if (! bytes::readExactly (*s, f, toRead) || toRead < 16) { error = "chunk fmt invalide"_t; return {}; }
             formatTag = bytes::le16 (f);
             l.numChannels = bytes::le16 (f + 2);
             l.sampleRate = (double) bytes::le32 (f + 4);
@@ -172,7 +172,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openWav (std::unique_ptr<juce::Inpu
         }
         else if (std::memcmp (ch, "data", 4) == 0)
         {
-            if (! haveFmt) { error = "chunk data avant fmt"; return {}; }
+            if (! haveFmt) { error = "chunk data avant fmt"_t; return {}; }
             if (rf64 && size == 0xFFFFFFFFu) size = ds64DataSize;
             if (streamLength > 0 && dataStart + (juce::int64) size > streamLength)
                 size = (juce::uint64) (streamLength - dataStart);   // file still being written or truncated
@@ -184,7 +184,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openWav (std::unique_ptr<juce::Inpu
                 || (l.isFloat && l.bytesPerSample != 4 && l.bytesPerSample != 8)
                 || (! l.isFloat && l.bytesPerSample > 4))
             {
-                error = "format WAV non pris en charge";
+                error = "format WAV non pris en charge"_t;
                 return {};
             }
             l.validBits = juce::jlimit (1, l.bytesPerSample * 8, l.validBits);
@@ -198,7 +198,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openWav (std::unique_ptr<juce::Inpu
         if (streamLength > 0 && pos >= streamLength) break;
     }
 
-    error = "chunk data introuvable";
+    error = "chunk data introuvable"_t;
     return {};
 }
 
@@ -206,7 +206,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openAiff (std::unique_ptr<juce::Inp
 {
     uint8_t h[12];
     s->setPosition (0);
-    if (! bytes::readExactly (*s, h, 12)) { error = "fichier trop court"; return {}; }
+    if (! bytes::readExactly (*s, h, 12)) { error = "fichier trop court"_t; return {}; }
     if (std::memcmp (h, "FORM", 4) != 0) return {};
     const bool aifc = std::memcmp (h + 8, "AIFC", 4) == 0;
     if (! aifc && std::memcmp (h + 8, "AIFF", 4) != 0) return {};
@@ -231,7 +231,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openAiff (std::unique_ptr<juce::Inp
         {
             uint8_t c[22] {};
             const int toRead = (int) std::min<juce::uint64> (size, 22);
-            if (! bytes::readExactly (*s, c, toRead) || toRead < 18) { error = "chunk COMM invalide"; return {}; }
+            if (! bytes::readExactly (*s, c, toRead) || toRead < 18) { error = "chunk COMM invalide"_t; return {}; }
             l.numChannels = bytes::be16 (c);
             numFrames = bytes::be32 (c + 2);
             l.validBits = bytes::be16 (c + 6);
@@ -249,7 +249,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openAiff (std::unique_ptr<juce::Inp
                 else if (type == "42ni")                     { l.bytesPerSample = 4; l.validBits = 32; l.bigEndian = false; }
                 else if (type != "NONE" && type != "twos" && type != "raw ")
                 {
-                    error = "AIFF-C compressé ("_t + type + ") non pris en charge";
+                    error = "AIFF-C compressé ("_t + type + ") non pris en charge"_t;
                     return {};
                 }
                 if (! l.isFloat && l.bigEndian == false && type == "sowt") l.codec = "AIFF-C";
@@ -258,7 +258,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openAiff (std::unique_ptr<juce::Inp
         }
         else if (std::memcmp (ch, "SSND", 4) == 0)
         {
-            if (! haveComm) { error = "chunk SSND avant COMM"; return {}; }
+            if (! haveComm) { error = "chunk SSND avant COMM"_t; return {}; }
             uint8_t o[8];
             if (! bytes::readExactly (*s, o, 8)) { error = "chunk SSND tronqué"_t; return {}; }
             const auto offset = bytes::be32 (o);
@@ -269,7 +269,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openAiff (std::unique_ptr<juce::Inp
             l.dataBytes = juce::jmin (available, numFrames * frameBytes);
             if (l.numChannels <= 0 || l.sampleRate <= 0 || l.bytesPerSample <= 0 || l.bytesPerSample > 8)
             {
-                error = "format AIFF non pris en charge";
+                error = "format AIFF non pris en charge"_t;
                 return {};
             }
             return std::make_unique<RawPcmDecoder> (std::move (s), l);
@@ -279,7 +279,7 @@ std::unique_ptr<AudioDecoder> RawPcmDecoder::openAiff (std::unique_ptr<juce::Inp
         if (streamLength > 0 && pos >= streamLength) break;
     }
 
-    error = "chunk SSND introuvable";
+    error = "chunk SSND introuvable"_t;
     return {};
 }
 

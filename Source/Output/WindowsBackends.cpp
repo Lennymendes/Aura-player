@@ -27,9 +27,18 @@ namespace nx
 
 namespace
 {
+    /** A message of the native devices (plain C++, French): translated whole, or its head before " : " (the name or
+        number after it kept). Their keys are in en.json by hand: tools/i18n_extract.py skips Source/Output/win. */
+    juce::String winText (const std::string& message)
+    {
+        const auto s = juce::String::fromUTF8 (message.c_str());
+        if (tr (s) != s || ! s.contains (" : ")) return tr (s);
+        return tr (s.upToLastOccurrenceOf (" : ", true, false)) + s.fromLastOccurrenceOf (" : ", false, false);
+    }
+
     void postError (OutputBackend* b, const std::string& message)
     {
-        auto msg = juce::String::fromUTF8 (message.c_str());
+        auto msg = winText (message);
         std::weak_ptr<int> alive = b->lifeToken;
         juce::MessageManager::callAsync ([b, msg, alive]
         {
@@ -77,12 +86,12 @@ public:
 
     bool open (const OutputConfig& c, juce::String& error) override
     {
-        if (c.wire == WireFormat::NativeDsd) { error = "DSD natif : utilisez ASIO (ou DoP)"; return false; }
+        if (c.wire == WireFormat::NativeDsd) { error = "DSD natif : utilisez ASIO (ou DoP)"_t; return false; }
         if (ids.empty()) getDeviceNames();
         std::string err;
         if (! device.open (idFor (c.deviceName), c.sampleRate, c.numChannels, c.bufferFrames, err))
         {
-            error = juce::String::fromUTF8 (err.c_str());
+            error = winText (err);
             return false;
         }
         status = {};
@@ -288,7 +297,7 @@ public:
             error = hungMessage (c.deviceName);
             return false;
         }
-        if (! res->ok) { error = juce::String::fromUTF8 (res->err.c_str()); return false; }
+        if (! res->ok) { error = winText (res->err); return false; }
         status = {};
         status.open = true;
         status.backendName = getTypeName();

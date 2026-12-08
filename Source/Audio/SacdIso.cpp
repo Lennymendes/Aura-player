@@ -369,7 +369,7 @@ juce::File realFile (const juce::String& pathOrUri)
 
 std::unique_ptr<AudioDecoder> openTrack (std::unique_ptr<juce::InputStream> in, int areaIndex, int trackNumber, juce::String& error)
 {
-    if (in == nullptr) { error = "flux introuvable"; return {}; }
+    if (in == nullptr) { error = "flux introuvable"_t; return {}; }
     Disc disc;
     if (! readDisc (*in, disc, error)) return {};
     for (auto& a : disc.areas)

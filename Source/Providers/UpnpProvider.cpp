@@ -199,7 +199,7 @@ bool UpnpProvider::isSignedIn() const
 juce::String UpnpProvider::getStatusText() const
 {
     const juce::ScopedLock l (lock);
-    return servers.empty() ? "Aucun serveur trouvé"_t : juce::String ((int) servers.size()) + " serveur(s)";
+    return servers.empty() ? "Aucun serveur trouvé"_t : juce::String ((int) servers.size()) + " serveur(s)"_t;
 }
 
 std::vector<UpnpServer> UpnpProvider::getServers() const

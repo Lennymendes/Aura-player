@@ -40,7 +40,7 @@ namespace
     std::string hrText (const char* what, HRESULT hr)
     {
         char buf[160];
-        std::snprintf (buf, sizeof (buf), "%s (HRESULT 0x%08lX)", what, (unsigned long) hr);
+        std::snprintf (buf, sizeof (buf), "%s : HRESULT 0x%08lX", what, (unsigned long) hr);
         return buf;
     }
 
@@ -177,7 +177,7 @@ bool WasapiExclusiveDevice::open (const std::wstring& endpointId, double sampleR
     {
         c->Release(); dev->Release();
         char buf[128];
-        std::snprintf (buf, sizeof (buf), "le DAC refuse %.0f Hz en mode exclusif (formats entiers 16 à 32 bits)", sampleRate);
+        std::snprintf (buf, sizeof (buf), "fréquence refusée par le DAC en mode exclusif (formats entiers 16 à 32 bits) : %.0f Hz", sampleRate);
         error = buf;
         return false;
     }

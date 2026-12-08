@@ -47,6 +47,7 @@ public:
 private:
     AppContext& ctx;
     int dragging = -1;
+    double rangeDb = 12.0;      // ± dB shown: 12, widened (to 30) for bands / OPRA profiles that go further
 };
 
 /** One band of the parametric EQ: name, filter type (Band 1 and 5; every band past the 7-band layout), gain / frequency / Q knobs. */

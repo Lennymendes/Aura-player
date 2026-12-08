@@ -1479,6 +1479,13 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         const bool peqView = dsp.getView() == nx::AuraDspPanel::View::Parametric && app.studioTools().peqActive() && dsp.getBand (3).isVisible();
         dsp.getBand (3).gain.setValue (5.5, juce::sendNotificationSync);
         const bool knob = std::abs (app.studioTools().parametricBands()[3].gain - 5.5) < 1e-9;
+        // a +20 dB band: the graph widens its scale (was ±12 dB), the handle stays inside the plot and can be grabbed
+        dsp.getBand (3).gain.setValue (20.0, juce::sendNotificationSync);
+        auto& graph = dsp.getGraph();
+        juce::ignoreUnused (graph.createComponentSnapshot (graph.getLocalBounds()));     // paint: the scale is set there
+        const bool scaled = graph.plotArea().contains (graph.handlePosition (3)) && graph.handleAt (graph.handlePosition (3)) == 3
+                            && std::abs (graph.dbAt (graph.handlePosition (3).y) - 20.0) < 0.01;
+        dsp.getBand (3).gain.setValue (5.5, juce::sendNotificationSync);
         dsp.getGraph().moveHandle (5, 8000.0, -3.2, true);
         const auto b5 = app.studioTools().parametricBands()[5];
         const bool handle = std::abs (b5.freq - 8000.0) < 0.5 && std::abs (b5.gain + 3.2) < 1e-9
@@ -1528,9 +1535,9 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         app.setParametricEq (nx::hpeq::flatParametric(), false, true);
         t.check (open && all == 11 && search && search2 && clOn && mono, "AURA DSP : liste des profils casque (11), recherche « hd 650 » / « momentum », profil M2 CL, monitoring"_t
                  + " [" + juce::String (all) + juce::String ((int) open) + juce::String ((int) search) + juce::String ((int) search2) + juce::String ((int) clOn) + juce::String ((int) mono) + " " + main->audioStatus.eqLabel() + " " + juce::String ((int) app.studioTools().eqActive()) + " " + app.settings().get ("headphoneEq").getProperty ("preset", {}).toString() + "]");
-        t.check (peqView && knob && handle && typeChange && persisted && flat && copied && loaded && headroom,
-                 "égaliseur paramétrique 7 bandes : potentiomètre, poignée sur la courbe, type de filtre, sauvegarde, réinitialiser, copier le casque, preset utilisateur, headroom combiné"_t
-                 + " [" + juce::String ((int) peqView) + juce::String ((int) knob) + juce::String ((int) handle) + juce::String ((int) typeChange) + juce::String ((int) persisted)
+        t.check (peqView && knob && scaled && handle && typeChange && persisted && flat && copied && loaded && headroom,
+                 "égaliseur paramétrique 7 bandes : potentiomètre, poignée sur la courbe (aussi à +20 dB), type de filtre, sauvegarde, réinitialiser, copier le casque, preset utilisateur, headroom combiné"_t
+                 + " [" + juce::String ((int) peqView) + juce::String ((int) knob) + juce::String ((int) scaled) + juce::String ((int) handle) + juce::String ((int) typeChange) + juce::String ((int) persisted)
                  + juce::String ((int) flat) + juce::String ((int) copied) + juce::String ((int) loaded) + juce::String ((int) headroom) + "]");
         t.check (chipShown && bypassed && backOn && fromChip && ! app.studioTools().anyActive(),
                  "en-tête : témoin Bit-Perfect, EQ casque contourné / réactivé d'un clic, ouvre AURA DSP"_t

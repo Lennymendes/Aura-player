@@ -71,7 +71,7 @@ bool JuceDeviceBackend::open (const OutputConfig& c, juce::String& error)
 {
     if (c.wire == WireFormat::NativeDsd)
     {
-        error = "DSD natif indisponible avec " + typeName + " (utilisez DoP)";
+        error = "DSD natif indisponible avec "_t + typeName + " (utilisez DoP)"_t;
         return false;
     }
 

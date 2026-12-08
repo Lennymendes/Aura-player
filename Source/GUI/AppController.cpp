@@ -87,7 +87,7 @@ AppController::AppController (Options options)
         {
             auto silent = std::make_unique<CaptureBackend>();
             silent->record = false;
-            silent->name = "Sortie silencieuse (aucun pilote audio)";
+            silent->name = "Sortie silencieuse (aucun pilote audio)"_t;
             backend = std::move (silent);
         }
     }

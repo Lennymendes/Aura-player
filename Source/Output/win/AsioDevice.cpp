@@ -204,7 +204,7 @@ bool AsioDevice::open (const std::string& name, double rate, int numChannels, bo
         default:
             ASIODisposeBuffers();
             buffersCreated = false;
-            error = "format d'échantillon ASIO non pris en charge (" + std::to_string (sampleType) + ")";
+            error = "format d'échantillon ASIO non pris en charge : " + std::to_string (sampleType);
             return false;
     }
     if (dsd != (sampleBits == 1))
