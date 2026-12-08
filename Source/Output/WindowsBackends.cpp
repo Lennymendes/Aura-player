@@ -13,6 +13,7 @@
 #endif
 #include <windows.h>
 #include <objbase.h>
+#undef DeviceCapabilities           // a winspool macro: it would rename nx::DeviceCapabilities below
 #include <atomic>
 #include <condition_variable>
 #include <deque>
