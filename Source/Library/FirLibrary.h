@@ -53,7 +53,7 @@ private:
     juce::File sourceOf (const juce::String& id) const;
     Entry read (const juce::File& dir) const;
     void writeMeta (const juce::File& dir, const Entry& e) const;
-    void trimCache();
+    void trimCache (const juce::File& keep);
 
     juce::File root;
     mutable juce::CriticalSection lock;

@@ -224,7 +224,7 @@ fir::Prepared FirLibrary::prepare (const juce::String& id, double rate, int chan
             }
             out.flush();
         }
-        trimCache();
+        trimCache (cache);
     }
     return p;
 }
@@ -235,10 +235,12 @@ bool FirLibrary::quick (const juce::String& id, double rate, int channels) const
     return find (id, e) && ! e.missing && (e.rates.contains (rate) || cacheFile (id, rate, channels).existsAsFile());
 }
 
-void FirLibrary::trimCache()
+void FirLibrary::trimCache (const juce::File& keep)
 {
+    // oldest first; the one just written is never the one to go (file times are whole seconds on some systems: ties)
     auto files = root.findChildFiles (juce::File::findFiles, true, "*.fir");
-    juce::int64 total = 0;
+    files.removeFirstMatchingValue (keep);
+    juce::int64 total = keep.getSize();
     for (auto& f : files) total += f.getSize();
     std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b) { return a.getLastModificationTime() < b.getLastModificationTime(); });
     for (auto& f : files)
