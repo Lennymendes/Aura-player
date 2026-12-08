@@ -1665,6 +1665,48 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                          + juce::String (dsp.getList().getHeight()) + " " + st.headphone().id + "]");
         }
         {
+            // Convolution FIR in the app: a filter imported and switched on joins the preamp and takes DSD through DXD;
+            // off, the stream is bit-perfect again; the choice is saved
+            const auto file = t.tempDir.getChildFile ("Piece_48k.wav");
+            {
+                // 48 kHz stereo, +6 dB at 100 Hz (a REW-style bass correction), 64-bit float
+                const nx::hpeq::Band shelf { nx::hpeq::BandType::LowShelf, 100.0, 6.0, 0.707 };
+                nx::hpeq::Coeffs c[4];
+                nx::hpeq::sections (&shelf, 1, 48000.0, c, 4);
+                const int n = 16384;
+                juce::MemoryOutputStream o;
+                o.write ("RIFF", 4); o.writeInt (36 + n * 16); o.write ("WAVE", 4);
+                o.write ("fmt ", 4); o.writeInt (16); o.writeShort (3); o.writeShort (2); o.writeInt (48000); o.writeInt (48000 * 16); o.writeShort (16); o.writeShort (64);
+                o.write ("data", 4); o.writeInt (n * 16);
+                double z1 = 0.0, z2 = 0.0;
+                for (int i = 0; i < n; ++i)
+                {
+                    const double x = i == 0 ? 1.0 : 0.0, y = c[0].b0 * x + z1;
+                    z1 = c[0].b1 * x - c[0].a1 * y + z2;
+                    z2 = c[0].b2 * x - c[0].a2 * y;
+                    o.writeDouble (y); o.writeDouble (y);
+                }
+                file.replaceWithData (o.getData(), o.getDataSize());
+            }
+            const bool needBefore = app.engine().getSettings().dspNeedsPcm;
+            nx::FirLibrary::Entry en;
+            juce::String err;
+            const bool imported = app.firLibrary().import (file, en, err);
+            app.setConvolution (true, en.id, 0.0);
+            for (int i = 0; i < 300 && ! app.studioTools().firActive(); ++i) settle (20);
+            const auto saved = app.settings().get ("convolution");
+            const bool on = imported && app.studioTools().firActive() && app.engine().getSettings().dspNeedsPcm
+                            && std::abs (app.studioTools().eqPreampDb.load() + 6.1) < 0.1
+                            && saved.getProperty ("filter", {}).toString() == en.id && (bool) saved.getProperty ("enabled", false);
+            const double preamp = app.studioTools().eqPreampDb.load();
+            app.setConvolution (false, en.id, 0.0);
+            settle (100);
+            const bool off = ! app.studioTools().firActive() && app.engine().getSettings().dspNeedsPcm == needBefore && app.studioTools().eqPreampDb.load() == 0.0
+                             && ! (bool) app.settings().get ("convolution").getProperty ("enabled", true);
+            t.check (on && off, "Convolution FIR dans l'application : activée, son gain (+6 dB à 100 Hz) dans le préampli commun ("_t + juce::String (preamp, 2)
+                                    + " dB) et le DSD passe en DXD ; coupée, retour au bit-perfect ; réglage enregistré " + err);
+        }
+        {
             // E9DS: row of AURA DSP, its own view (focus presets, amount, mode), remembered; DSD converted while it is on
             main->player.studioButton.onClick();
             dsp.e9ds.triggerClick();

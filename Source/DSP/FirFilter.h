@@ -68,7 +68,8 @@ Prepared prepare (const Filter& f, double rate, int streamChannels);
 std::vector<double> resample (const std::vector<double>& ir, double from, double to);
 /** Magnitude (dB) of output `out` on `freqs`: the sum of the magnitudes of the paths into it (worst case). `peakDb`:
     its maximum over every frequency bin. */
-std::vector<double> responseDb (const std::vector<dsp::FirPath>& paths, int out, double rate, const std::vector<double>& freqs, double* peakDb = nullptr);
+std::vector<double> responseDb (const std::vector<dsp::FirPath>& paths, int out, double rate, const std::vector<double>& freqs, double* peakDb = nullptr,
+                                double* peakHz = nullptr);
 /** The worst-case peak (dB) over every output. */
 double peakDb (const std::vector<dsp::FirPath>& paths, double rate);
 

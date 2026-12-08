@@ -14,6 +14,7 @@
 
 #include "../Engine/DspChain.h"
 #include "HeadphoneEq.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -53,7 +54,36 @@ struct StudioToolsState
     bool hasHeadphone() const noexcept { return hpChosen.load(); }
     bool eqActive() const noexcept { return hpChosen.load() && ! eqBypass.load(); }
     bool peqActive() const noexcept { return peqEnabled.load(); }
-    bool anyActive() const noexcept { return monitor.load() != Monitor::Stereo || invertPhase.load() || crossfeed.load() || eqActive() || peqActive(); }
+    bool anyActive() const noexcept { return monitor.load() != Monitor::Stereo || invertPhase.load() || crossfeed.load() || eqActive() || peqActive() || firActive(); }
+
+    // FIR convolution (it runs at the end of the chain): its magnitude curve, so the one preamp here covers EQ + FIR
+    // together, plus its manual trim. Message thread only, except firActive().
+    struct FirCurve
+    {
+        std::vector<double> freqs, db;      // ascending, log-spaced; worst case over the outputs
+        double peakDb = 0.0, peakHz = 1000.0;
+    };
+    void setFir (bool on, FirCurve curve, double trimDb)
+    {
+        fir = std::move (curve);
+        firOn = on && fir.freqs.size() >= 2;
+        firTrimDb = juce::jlimit (-12.0, 6.0, trimDb);
+        updateHeadroom();
+    }
+    bool firActive() const noexcept { return firOn.load(); }
+    double firTrim() const noexcept { return firTrimDb; }
+    const FirCurve& firCurve() const noexcept { return fir; }
+    /** The FIR's dB at f (linear in log f between its points). */
+    double firDb (double f) const
+    {
+        const auto& x = fir.freqs;
+        if (x.size() < 2) return 0.0;
+        if (f <= x.front()) return fir.db.front();
+        if (f >= x.back()) return fir.db.back();
+        const auto i = (size_t) (std::upper_bound (x.begin(), x.end(), f) - x.begin());
+        const double t = std::log (f / x[i - 1]) / std::log (x[i] / x[i - 1]);
+        return fir.db[i - 1] + t * (fir.db[i] - fir.db[i - 1]);
+    }
     const hpeq::Preset* eqPresetInfo() const noexcept
     {
         const int i = eqPreset.load();
@@ -108,18 +138,20 @@ struct StudioToolsState
         double db = 0.0;
         if (eqActive()) db += hpeq::responseDb (hp.bands.data(), (int) hp.bands.size(), fs, freq);
         if (peqActive()) db += hpeq::responseDb (peqBands.data(), peqBands.count, fs, freq);
+        if (firActive()) db += firDb (freq);
         return db;
     }
     /** Headroom: the lower of the profile's own preamp and the one that cancels the peak of the combined curve, so
         nothing ever clips. Publishes everything to the audio thread. */
     void updateHeadroom()
     {
-        const bool any = eqActive() || peqActive();
-        const double peak = any ? hpeq::peakBoostOf ([this] (double f) { return combinedDb (48000.0, f); }) : 0.0;
+        const bool any = eqActive() || peqActive() || firActive();
+        double peak = any ? hpeq::peakBoostOf ([this] (double f) { return combinedDb (48000.0, f); }) : 0.0;
+        if (firActive()) peak = std::max (peak, combinedDb (48000.0, fir.peakHz));     // a narrow FIR peak between grid points
         const double profile = eqActive() ? hp.preampDb : 0.0;
         const double headroom = peak > 0.0 ? -(peak + 0.1) : 0.0;
         eqProfilePreampDb = profile;
-        eqPreampDb = ! any ? 0.0 : autoHeadroom.load() ? std::min (profile, headroom) : profile;
+        eqPreampDb = ! any ? 0.0 : (autoHeadroom.load() ? std::min (profile, headroom) : profile) + (firActive() ? firTrimDb : 0.0);
         publish();
     }
 
@@ -168,7 +200,9 @@ private:
 
     HeadphoneProfile hp;
     hpeq::ParametricBands peqBands;
-    std::atomic<bool> hpChosen { false }, peqEnabled { false };
+    std::atomic<bool> hpChosen { false }, peqEnabled { false }, firOn { false };
+    FirCurve fir;
+    double firTrimDb = 0.0;
     std::array<AtomicBand, maxHeadphoneBands> aHp;
     std::array<AtomicBand, hpeq::ParametricBands::capacity> aPeq;
     std::atomic<int> aHpCount { 0 }, aPeqCount { 0 }, sequence { 0 };
@@ -277,7 +311,7 @@ private:
         auto& next = banks[(size_t) (1 - current)];
         next.n = hpeq::sections (params.hp.data(), params.numHp, fs, next.c.data(), hpeq::maxSections);
         next.n += hpeq::sections (params.peq.data(), params.numPeq, fs, next.c.data() + next.n, hpeq::maxSections);
-        next.preamp = params.numHp + params.numPeq > 0 ? std::pow (10.0, params.preampDb / 20.0) : 1.0;
+        next.preamp = std::pow (10.0, params.preampDb / 20.0);      // also alone: the FIR's headroom
         next.z = {};
         return true;
     }

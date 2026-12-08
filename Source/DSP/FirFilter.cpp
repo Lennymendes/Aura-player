@@ -359,7 +359,7 @@ namespace
     }
 }
 
-std::vector<double> responseDb (const std::vector<dsp::FirPath>& paths, int out, double rate, const std::vector<double>& freqs, double* peak)
+std::vector<double> responseDb (const std::vector<dsp::FirPath>& paths, int out, double rate, const std::vector<double>& freqs, double* peak, double* peakHz)
 {
     const int n = gridFor (paths);
     std::vector<double> sum ((size_t) n / 2 + 1, 0.0);
@@ -370,7 +370,9 @@ std::vector<double> responseDb (const std::vector<dsp::FirPath>& paths, int out,
             for (size_t k = 0; k < sum.size(); ++k) sum[k] += m[k];
         }
     auto db = [] (double v) { return 20.0 * std::log10 (std::max (v, 1e-12)); };
-    if (peak != nullptr) *peak = db (*std::max_element (sum.begin(), sum.end()));
+    const auto top = std::max_element (sum.begin(), sum.end());
+    if (peak != nullptr) *peak = db (*top);
+    if (peakHz != nullptr) *peakHz = (double) (top - sum.begin()) * rate / n;
     std::vector<double> r;
     for (double f : freqs) r.push_back (db (sum[(size_t) juce::jlimit (0, n / 2, (int) std::lround (f / rate * n))]));
     return r;

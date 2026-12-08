@@ -74,6 +74,11 @@ public:
     RemoteServer& remote() override            { return *remoteServer; }
     StudioToolsState& studioTools() override   { return *studio; }
     E9dsState& e9ds() override                 { return *e9dsState; }
+    FirLibrary& firLibrary() override          { return *firLib; }
+    ConvolutionState& convolution() override   { return *convolutionState; }
+    void setConvolution (bool enabled, const juce::String& filterId, double trimDb) override;
+    /** The FIR's curve into the shared preamp, then DSD / bit-perfect re-planned (message thread). */
+    void applyFirCurve();
     StageAirState& stageAir() override         { return *stageAirState; }
     TrackAnalyzer& trackAnalyzer() override    { return *trackScan; }
     std::shared_ptr<const TrackAnalysis> currentAnalysis() override { return analysisPath.isNotEmpty() ? trackScan->get (analysisPath) : nullptr; }
@@ -253,6 +258,8 @@ private:
     juce::String remoteArtKey (const juce::String& key);
     std::shared_ptr<StudioToolsState> studio = std::make_shared<StudioToolsState>();
     std::shared_ptr<E9dsState> e9dsState = std::make_shared<E9dsState>();
+    std::shared_ptr<FirLibrary> firLib;
+    std::shared_ptr<ConvolutionState> convolutionState;
     std::shared_ptr<StageAirState> stageAirState = std::make_shared<StageAirState>();
     std::unique_ptr<TrackAnalyzer> trackScan = std::make_unique<TrackAnalyzer>();   // outlives the windows (listeners)
     juce::String analysisPath;                     // local file of the current track

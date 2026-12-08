@@ -189,8 +189,17 @@ AppController::AppController (Options options)
                         (double) e9.getProperty ("amount", 6.0), (int) e9.getProperty ("mode", 0));
         const auto air = appSettings.get ("stageAir");
         stageAirState->set ((bool) air.getProperty ("enabled", false), (int) air.getProperty ("preset", 1), (double) air.getProperty ("intensity", 1.0));
+        // FIR convolution: its filters in <data>/Convolution, built in the background; the curve joins the preamp
+        firLib = std::make_shared<FirLibrary> (dataDir.getChildFile ("Convolution"));
+        convolutionState = std::make_shared<ConvolutionState> (firLib);
+        std::weak_ptr<int> weak = alive;
+        convolutionState->onChange = [this, weak] { juce::MessageManager::callAsync ([this, weak] { if (! weak.expired()) applyFirCurve(); }); };
+        const auto cv = appSettings.get ("convolution");
+        convolutionState->set ((bool) cv.getProperty ("enabled", false), cv.getProperty ("filter", {}).toString(), (double) cv.getProperty ("trimDb", 0.0));
     }
-    if (studio->anyActive() || e9dsState->enabled.load()) applyStudioTools(); else rebuildDspChain();
+    // the chain is always built (its processors follow their states); then DSD / bit-perfect planned for what is on
+    rebuildDspChain();
+    applyStudioTools();
 
     sleep = std::make_unique<SleepTimer> (*eng);
     sleep->albumOf = [this] (int i) { return i >= 0 && i < (int) queueTracks.size() ? queueTracks[(size_t) i].albumKey() : juce::String(); };
@@ -1115,9 +1124,30 @@ void AppController::rebuildDspChain()
         chain->processors.push_back (std::make_unique<StudioToolsProcessor> (studio));
         chain->processors.push_back (std::make_unique<StageAirProcessor> (stageAirState));   // before E9DS: the de-esser sees what the stage adds
         chain->processors.push_back (std::make_unique<E9dsProcessor> (e9dsState));
+        // last: a room / speaker correction sees the final signal; the decoder's copy runs ahead of real time
+        chain->processors.push_back (std::make_unique<ConvolutionProcessor> (convolutionState, forDecoder ? dsp::Convolver::Mode::Synchronous
+                                                                                                           : dsp::Convolver::Mode::Threaded));
         if (forDecoder) eng->setDecoderDspChain (std::move (chain));
         else eng->setDspChain (std::move (chain));
     }
+}
+
+void AppController::setConvolution (bool enabled, const juce::String& filterId, double trimDb)
+{
+    convolutionState->set (enabled, filterId, trimDb);
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("enabled", enabled);
+    o->setProperty ("filter", filterId);
+    o->setProperty ("trimDb", juce::jlimit (-12.0, 6.0, trimDb));
+    appSettings.set ("convolution", juce::var (o));
+    applyFirCurve();
+}
+
+void AppController::applyFirCurve()
+{
+    // off, or its curve not loaded yet: no FIR in the preamp (the processor is bypassed until its engine is ready too)
+    studio->setFir (convolutionState->isEnabled() && convolutionState->filterId().isNotEmpty(), convolutionState->curve(), convolutionState->trimDb());
+    applyStudioTools();
 }
 
 void AppController::applyStudioTools()

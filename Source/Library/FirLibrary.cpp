@@ -165,7 +165,7 @@ bool FirLibrary::load (const juce::String& id, fir::Filter& out, juce::String& e
 fir::Prepared FirLibrary::prepare (const juce::String& id, double rate, int channels, bool* fromCache)
 {
     if (fromCache != nullptr) *fromCache = false;
-    const auto cache = dirOf (id).getChildFile ("cache").getChildFile (juce::String (juce::roundToInt (rate)) + "_" + juce::String (channels) + ".fir");
+    const auto cache = cacheFile (id, rate, channels);
     {
         const juce::ScopedLock l (lock);
         if (juce::FileInputStream in (cache); in.openedOk() && in.readInt64() == cacheMagic)
@@ -227,6 +227,12 @@ fir::Prepared FirLibrary::prepare (const juce::String& id, double rate, int chan
         trimCache();
     }
     return p;
+}
+
+bool FirLibrary::quick (const juce::String& id, double rate, int channels) const
+{
+    Entry e;
+    return find (id, e) && ! e.missing && (e.rates.contains (rate) || cacheFile (id, rate, channels).existsAsFile());
 }
 
 void FirLibrary::trimCache()

@@ -37,6 +37,8 @@ public:
     bool load (const juce::String& id, fir::Filter& out, juce::String& error) const;
     /** For a chain: from the cache when it was resampled before (fromCache), else prepared and, if resampled, cached. */
     fir::Prepared prepare (const juce::String& id, double rate, int channels, bool* fromCache = nullptr);
+    /** True when prepare() needs no resampling (a variant at that rate, or a cached one): fast enough to wait for. */
+    bool quick (const juce::String& id, double rate, int channels) const;
 
     static constexpr juce::int64 maxImportBytes = (juce::int64) 200 * 1024 * 1024;
     juce::int64 maxCacheBytes = (juce::int64) 512 * 1024 * 1024;   // tests lower it
@@ -44,6 +46,10 @@ public:
 
 private:
     juce::File dirOf (const juce::String& id) const { return root.getChildFile (id); }
+    juce::File cacheFile (const juce::String& id, double rate, int channels) const
+    {
+        return dirOf (id).getChildFile ("cache").getChildFile (juce::String (juce::roundToInt (rate)) + "_" + juce::String (channels) + ".fir");
+    }
     juce::File sourceOf (const juce::String& id) const;
     Entry read (const juce::File& dir) const;
     void writeMeta (const juce::File& dir, const Entry& e) const;

@@ -10,6 +10,7 @@
 #include "../Ext/ThemeEngine.h"
 #include "../DSP/HeadphoneEq.h"
 #include "../DSP/StudioTools.h"
+#include "../DSP/ConvolutionFir.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace nx
@@ -78,6 +79,10 @@ public:
     virtual RemoteServer& remote() = 0;
     virtual StudioToolsState& studioTools() = 0;
     virtual E9dsState& e9ds() = 0;
+    /** AURA DSP › Convolution FIR: the imported filters, the chains' state, and the setting (on, filter, trim; saved). */
+    virtual FirLibrary& firLibrary() = 0;
+    virtual ConvolutionState& convolution() = 0;
+    virtual void setConvolution (bool enabled, const juce::String& filterId, double trimDb) = 0;
     virtual StageAirState& stageAir() = 0;
     /** Background scan of the current track (waveform, Peak / RMS / DR); broadcasts a change when one finishes. */
     virtual TrackAnalyzer& trackAnalyzer() = 0;
