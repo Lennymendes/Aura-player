@@ -22,10 +22,11 @@ namespace
     const char* sheetText (const char* file)
     {
         static juce::String s;
-        s = juce::String ("REM GENRE Jazz\nREM DATE 2021\nREM DISCID 9B0A7F0C\nPERFORMER \"Nora Vale\"\nTITLE \"Lumi\xc3\xa8re d'hiver\"\nFILE \"") + file
-            + "\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Ouverture\"\n    INDEX 01 00:00:00\n"
+        // fromUTF8: a juce::String built from a char* with bytes >= 0x80 does not read them as UTF-8
+        s = juce::String::fromUTF8 ("REM GENRE Jazz\nREM DATE 2021\nREM DISCID 9B0A7F0C\nPERFORMER \"Nora Vale\"\nTITLE \"Lumi\xc3\xa8re d'hiver\"\nFILE \"") + file
+            + juce::String::fromUTF8 ("\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Ouverture\"\n    INDEX 01 00:00:00\n"
               "  TRACK 02 AUDIO\n    TITLE \"\xc3\x89" "chos\"\n    PERFORMER \"Nora Vale & Ilan\"\n    INDEX 00 00:01:60\n    INDEX 01 00:02:00\n"
-              "  TRACK 03 AUDIO\n    TITLE \"Final\"\n    INDEX 01 00:04:00\n";
+              "  TRACK 03 AUDIO\n    TITLE \"Final\"\n    INDEX 01 00:04:00\n");
         return s.toRawUTF8();
     }
 
@@ -35,6 +36,13 @@ namespace
         i.id = i.uri = uri;
         i.title = uri.fromLastOccurrenceOf ("=", false, false);
         return i;
+    }
+
+    /** The capture holds `ref` exactly, then only silence (the last device block is completed with zeros). */
+    bool playedExactly (const std::vector<int32_t>& got, const std::vector<int32_t>& ref)
+    {
+        return got.size() >= ref.size() && got.size() < ref.size() + 2048 * 2 && std::equal (ref.begin(), ref.end(), got.begin())
+               && std::all_of (got.begin() + (std::ptrdiff_t) ref.size(), got.end(), [] (int32_t v) { return v == 0; });
     }
 
     /** Plays the queue to its end on a virtual DAC, bit-perfect (no fades). */
@@ -176,8 +184,7 @@ NX_TEST_SECTION (143, "Feuilles CUE : UTF-8 / Windows-1252, INDEX 00 / 01, bibli
     {
         std::unique_ptr<nx::PlaybackEngine> engine;
         auto* cap = play (engine, { item (nx::cue::externalUri (cueFile, 1)), item (nx::cue::externalUri (cueFile, 2)), item (nx::cue::externalUri (cueFile, 3)) });
-        bool same = cap->capturedInt.size() == image.size();
-        for (size_t i = 0; same && i < image.size(); ++i) same = cap->capturedInt[i] == image[i];
+        const bool same = playedExactly (cap->capturedInt, image);
         t.check (same && cap->opens == 1, "lecture des 3 pistes : enchaînement gapless identique à l'image bit à bit, DAC ouvert une seule fois ("_t
                                                + juce::String ((int) cap->capturedInt.size() / 2) + " / " + juce::String (total) + " échantillons)");
     }
@@ -186,8 +193,7 @@ NX_TEST_SECTION (143, "Feuilles CUE : UTF-8 / Windows-1252, INDEX 00 / 01, bibli
         std::unique_ptr<nx::PlaybackEngine> engine;
         auto* cap = play (engine, { item (nx::cue::externalUri (cueFile, 2)) });
         const size_t start2 = (size_t) 2 * 44100 * 2, len2 = (size_t) 2 * 44100 * 2;
-        bool exact = cap->capturedInt.size() == len2;
-        for (size_t i = 0; exact && i < len2; ++i) exact = cap->capturedInt[i] == image[start2 + i];
+        const bool exact = playedExactly (cap->capturedInt, std::vector<int32_t> (image.begin() + (std::ptrdiff_t) start2, image.begin() + (std::ptrdiff_t) (start2 + len2)));
         std::unique_ptr<nx::PlaybackEngine> e2;
         size_t mark = 0;
         auto* c2 = play (e2, { item (nx::cue::externalUri (cueFile, 3)) }, 1.0, &mark);
@@ -263,8 +269,9 @@ NX_TEST_SECTION (143, "Feuilles CUE : UTF-8 / Windows-1252, INDEX 00 / 01, bibli
         // the embedded FLAC track 2 plays its 2 s exactly (16-bit image, left-justified)
         std::unique_ptr<nx::PlaybackEngine> engine;
         auto* cap = play (engine, { item (nx::cue::embeddedUri (emb.getChildFile ("disque.flac"), 2)) });
-        bool exact = cap->capturedInt.size() == (size_t) 2 * 44100 * 2;
-        for (size_t i = 0; exact && i < cap->capturedInt.size(); ++i) exact = cap->capturedInt[i] == (int32_t) ((uint32_t) pcm16[(size_t) 2 * 44100 * 2 + i] << 16);
+        std::vector<int32_t> want ((size_t) 2 * 44100 * 2);
+        for (size_t i = 0; i < want.size(); ++i) want[i] = (int32_t) ((uint32_t) pcm16[(size_t) 2 * 44100 * 2 + i] << 16);
+        const bool exact = playedExactly (cap->capturedInt, want);
         // an external sheet for the same FLAC: it takes over, the embedded addresses go
         emb.getChildFile ("disque.cue").replaceWithText (juce::String::fromUTF8 (sheetText ("disque.flac")));
         emb.getChildFile ("disque.cue").setLastModificationTime (juce::Time::getCurrentTime() + juce::RelativeTime::seconds (5));
