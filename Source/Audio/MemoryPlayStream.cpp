@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "MemoryPlayStream.h"
+#include <mutex>
 
 namespace nx
 {
@@ -29,6 +30,17 @@ std::unique_ptr<MemoryPlayStream> MemoryPlayStream::open (const juce::File& file
     const auto size = file.getSize();
     if (size <= 0 || size > maxBytes || ! file.existsAsFile()) return nullptr;
 
+    // the tracks of one cue sheet image follow each other: they share one copy (the previous track still holds it)
+    static std::mutex cacheLock;
+    static std::weak_ptr<Shared> lastShared;
+    static juce::String lastKey;
+    const auto key = file.getFullPathName() + "|" + juce::String (size) + "|" + juce::String (file.getLastModificationTime().toMilliseconds());
+    {
+        std::lock_guard<std::mutex> l (cacheLock);
+        if (auto s = lastShared.lock(); s != nullptr && lastKey == key && ! s->failed.load() && ! s->cancel.load())
+            return std::unique_ptr<MemoryPlayStream> (new MemoryPlayStream (std::move (s)));
+    }
+
     std::shared_ptr<Shared> shared;
     try { shared = std::make_shared<Shared> (size); }
     catch (...) { return nullptr; }
@@ -56,12 +68,17 @@ std::unique_ptr<MemoryPlayStream> MemoryPlayStream::open (const juce::File& file
         }
         ++completed;
     });
+    {
+        std::lock_guard<std::mutex> l (cacheLock);
+        lastShared = shared;
+        lastKey = key;
+    }
     return std::unique_ptr<MemoryPlayStream> (new MemoryPlayStream (std::move (shared)));
 }
 
 MemoryPlayStream::~MemoryPlayStream()
 {
-    shared->cancel = true;
+    if (shared.use_count() == 1) shared->cancel = true;     // the last stream on this copy: the loader may stop
 }
 
 int MemoryPlayStream::read (void* dest, int numBytes)

@@ -9,6 +9,7 @@
 #include "SacdIso.h"
 #include "WavPackDecoder.h"
 #include "OpusFileDecoder.h"
+#include "CueSheet.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace nx
@@ -185,6 +186,13 @@ std::unique_ptr<AudioDecoder> openDecoder (std::unique_ptr<juce::InputStream> st
 
 std::unique_ptr<AudioDecoder> openDecoder (const juce::File& file, juce::String& error)
 {
+    // a track of a cue sheet: its part of the image
+    if (cue::isVirtualUri (file.getFullPathName()))
+    {
+        cue::Location where;
+        if (! cue::resolve (file.getFullPathName(), where, error)) return {};
+        return cue::wrap (openDecoder (where.audio, error), where, error);
+    }
     if (sacd::isVirtualUri (file.getFullPathName())) return sacd::openTrack (file.getFullPathName(), error);
     auto in = std::make_unique<juce::FileInputStream> (file);
     if (! in->openedOk()) { error = "impossible d'ouvrir "_t + file.getFullPathName(); return {}; }

@@ -266,6 +266,7 @@ namespace
             const bool last = (h[0] & 0x80) != 0;
             const int type = h[0] & 0x7f;
             const juce::int64 len = (h[1] << 16) | (h[2] << 8) | h[3];
+            if (type == 5) t.flacCueSheet = readBlock (in, pos + 4, len);
             if (type == 4)
             {
                 auto mb = readBlock (in, pos + 4, len);

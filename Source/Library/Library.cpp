@@ -1,5 +1,7 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "Library.h"
+#include "../Audio/CueSheet.h"
+#include <map>
 #include "../Audio/AudioDecoder.h"
 #include "../Audio/SacdIso.h"
 #include "../Core/ImageDecode.h"
@@ -1088,6 +1090,70 @@ bool readLocalTrack (const juce::File& file, Library& library, TrackInfo& t)
     const auto lrc = file.withFileExtension ("lrc"), txt = file.withFileExtension ("txt");
     t.lyricsPath = lrc.existsAsFile() ? lrc.getFullPathName() : txt.existsAsFile() ? txt.getFullPathName() : juce::String();
     return true;
+}
+
+std::vector<TrackInfo> readCueTracks (const juce::File& sheetOrAudio, bool embedded, Library& library)
+{
+    std::vector<TrackInfo> out;
+    cue::Sheet sheet;
+    juce::String err;
+    if (! (embedded ? cue::readEmbedded (sheetOrAudio, sheet) : cue::readSheet (sheetOrAudio, sheet, err))) return out;
+
+    // what the sheet does not say comes from the image's own tags (an embedded sheet: always)
+    const auto first = sheet.tracks.front().file;
+    TagData tags;
+    readTags (first, tags);
+    juce::String artworkKey;
+    if (tags.picture.getSize() > 0) artworkKey = library.storeArtwork (tags.picture, tags.pictureMime);
+    else if (const auto img = Library::findFolderCover (first.getParentDirectory()); img.existsAsFile())
+    {
+        juce::MemoryBlock mb;
+        img.loadFileAsData (mb);
+        artworkKey = library.storeArtwork (mb, img.getFileExtension().containsIgnoreCase ("png") ? "image/png" : "image/jpeg");
+    }
+    const auto album = sheet.title.isNotEmpty() ? sheet.title : tags.get ("album").isNotEmpty() ? tags.get ("album") : first.getFileNameWithoutExtension();
+    const auto albumArtist = sheet.performer.isNotEmpty() ? sheet.performer : tags.get ("albumartist").isNotEmpty() ? tags.get ("albumartist") : tags.get ("artist");
+    const int year = sheet.date.isNotEmpty() ? sheet.date.substring (0, 4).getIntValue() : tags.getInt ("year");
+
+    std::map<juce::String, std::unique_ptr<AudioDecoder>> files;           // each image opened once
+    for (size_t i = 0; i < sheet.tracks.size(); ++i)
+    {
+        const auto& tr = sheet.tracks[i];
+        const auto where = cue::locate (sheet, i);
+        auto& whole = files[where.audio.getFullPathName()];
+        if (whole == nullptr) whole = openDecoder (where.audio, err);
+        if (whole == nullptr) return {};                                    // an image that does not open: no track at all
+        const auto fmt = whole->getFormat();
+        const double unitRate = fmt.isDsd() ? fmt.sampleRate / 8.0 : fmt.sampleRate;
+        const double perUnit = where.inSamples ? (fmt.isDsd() ? 8.0 * unitRate : unitRate) : 75.0;
+        const double end = where.end < 0 ? (double) whole->getLength() / unitRate : (double) where.end / perUnit;
+        TrackInfo t;
+        t.source = "local";
+        t.externalId = t.uri = embedded ? cue::embeddedUri (sheetOrAudio, tr.number) : cue::externalUri (sheetOrAudio, tr.number);
+        t.codec = fmt.codec;
+        t.sampleRate = fmt.sampleRate;
+        t.bitsPerSample = fmt.isDsd() ? 1 : fmt.bitsPerSample;
+        t.channels = fmt.numChannels;
+        t.isDsd = fmt.isDsd();
+        t.lossy = fmt.lossy;
+        t.duration = juce::jmax (0.0, end - (double) where.start / perUnit);
+        t.fileSize = where.audio.getSize();
+        // a change of the sheet or of its image: read again
+        t.modified = juce::jmax (sheetOrAudio.getLastModificationTime().toMilliseconds(), where.audio.getLastModificationTime().toMilliseconds());
+        t.title = tr.title.isNotEmpty() ? tr.title : "Piste "_t + juce::String (tr.number);
+        t.artist = tr.performer.isNotEmpty() ? tr.performer : albumArtist;
+        t.albumArtist = albumArtist;
+        t.album = album;
+        t.genre = sheet.genre.isNotEmpty() ? sheet.genre : tags.get ("genre");
+        t.composer = tr.songwriter;
+        t.year = year;
+        t.trackNumber = tr.number;
+        t.discNumber = 1;
+        if (tr.isrc.isNotEmpty()) t.credits = "Isrc : " + tr.isrc;
+        t.artworkKey = artworkKey;
+        out.push_back (t);
+    }
+    return out;
 }
 
 std::vector<TrackInfo> readSacdIso (const juce::File& iso, Library& library)

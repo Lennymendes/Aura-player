@@ -1640,5 +1640,12 @@
  "Opus : durée inconnue": "Opus: unknown length",
  "WavPack : ": "WavPack: ",
  "WavPack : nombre de canaux non pris en charge": "WavPack: unsupported channel count",
- "WavPack : durée inconnue": "WavPack: unknown length"
+ "WavPack : durée inconnue": "WavPack: unknown length",
+ "fichier audio introuvable : ": "audio file not found: ",
+ "aucune piste audio": "no audio track",
+ "feuille illisible": "unreadable sheet",
+ "feuille CUE introuvable dans ": "no cue sheet found in ",
+ "piste absente de la feuille CUE": "track not in the cue sheet",
+ "piste CUE hors du fichier audio": "cue track outside the audio file",
+ "recherche impossible dans le fichier de la feuille CUE": "cannot seek in the cue sheet's audio file"
 }

@@ -2,6 +2,8 @@
 #include "LibraryScanner.h"
 #include "../Audio/AudioDecoder.h"
 #include "../Audio/SacdIso.h"
+#include "../Audio/CueSheet.h"
+#include <algorithm>
 #include <set>
 
 namespace nx
@@ -45,13 +47,26 @@ int LibraryScanner::scanDirectory (const juce::File& dir, bool recursive)
 {
     int changed = 0;
     juce::StringArray present;
-    std::vector<juce::File> toRead, isoToRead;
+    std::vector<juce::File> toRead, isoToRead, cues;
 
     for (const auto& entry : juce::RangedDirectoryIterator (dir, recursive, "*", juce::File::findFiles))
     {
         if (threadShouldExit()) return changed;
         const auto f = entry.getFile();
+        if (f.hasFileExtension ("cue")) { cues.push_back (f); continue; }
         if (! isAudioFile (f)) continue;
+        if (f.hasFileExtension ("flac;wv"))
+        {
+            // a sheet embedded in the file: its tracks "<file>#cuetrack=<n>" instead of the file itself
+            const auto existing = library.getLocalPathsWithPrefix (f.getFullPathName() + "#cuetrack=");
+            const auto first = existing.isEmpty() ? std::nullopt : library.findTrack ("local", existing[0]);
+            if (first && first->modified == f.getLastModificationTime().toMilliseconds() && first->fileSize == f.getSize())
+            {
+                present.addArray (existing);
+                ++progress.seen;
+                continue;
+            }
+        }
         if (f.hasFileExtension ("iso"))
         {
             // SACD image: its tracks are stored as "<file>.iso#area=<a>&track=<n>"
@@ -68,12 +83,62 @@ int LibraryScanner::scanDirectory (const juce::File& dir, bool recursive)
         if (needsUpdate (f)) toRead.push_back (f);
     }
 
+    // External cue sheets: the image(s) they name are not tracks of their own (no 60-minute duplicate)
+    std::vector<juce::File> cuesToRead;
+    for (auto& c : cues)
+    {
+        cue::Sheet sheet;
+        juce::String err;
+        if (! cue::readSheet (c, sheet, err)) continue;                 // a file it names is missing: ignored, the image stays
+        juce::int64 newest = c.getLastModificationTime().toMilliseconds();
+        for (auto& tr : sheet.tracks)
+        {
+            const auto path = tr.file.getFullPathName();
+            present.removeString (path);
+            for (int k = present.size(); --k >= 0;)                   // its embedded sheet's tracks too: this one wins
+                if (present[k].startsWith (path + "#cuetrack=")) present.remove (k);
+            toRead.erase (std::remove (toRead.begin(), toRead.end(), tr.file), toRead.end());
+            newest = juce::jmax (newest, tr.file.getLastModificationTime().toMilliseconds());
+        }
+        const auto existing = library.getLocalPathsWithPrefix (c.getFullPathName() + "#track=");
+        present.addArray (existing);
+        ++progress.seen;
+        const auto first = existing.isEmpty() ? std::nullopt : library.findTrack ("local", existing[0]);
+        if (! first || first->modified != newest) cuesToRead.push_back (c);
+    }
+    for (auto& c : cuesToRead)
+    {
+        if (threadShouldExit()) break;
+        const auto tracks = readCueTracks (c, false, library);
+        SqliteDb::Transaction tx (library.getDb());
+        juce::StringArray uris;
+        for (auto t : tracks) { library.upsert (t); uris.add (t.uri); present.add (t.uri); }
+        for (auto& old : library.getLocalPathsWithPrefix (c.getFullPathName() + "#track="))
+            if (! uris.contains (old)) { library.remove ("local", old); ++progress.removed; }
+        tx.commit();
+        changed += (int) tracks.size();
+        progress.updated += (int) tracks.size();
+    }
+
     size_t i = 0;
     while (i < toRead.size() && ! threadShouldExit())
     {
         SqliteDb::Transaction tx (library.getDb());
         for (int n = 0; n < 100 && i < toRead.size(); ++n, ++i)
         {
+            if (toRead[i].hasFileExtension ("flac;wv"))
+            {
+                const auto embedded = readCueTracks (toRead[i], true, library);
+                if (! embedded.empty())
+                {
+                    library.remove ("local", toRead[i].getFullPathName());
+                    present.removeString (toRead[i].getFullPathName());
+                    for (auto t : embedded) { library.upsert (t); present.add (t.uri); }
+                    changed += (int) embedded.size();
+                    progress.updated += (int) embedded.size();
+                    continue;
+                }
+            }
             TrackInfo t;
             if (readLocalTrack (toRead[i], library, t))
             {

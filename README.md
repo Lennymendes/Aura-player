@@ -18,6 +18,9 @@ Windows (ASIO, WASAPI exclusif) · Linux (ALSA). Logiciel **propriétaire** (voi
   paramétriques hors ligne), égaliseur paramétrique 7 à 20 bandes, **convolution FIR 64 bits** (correction de pièce :
   .wav REW / Acourate / rePhase, paquets .zip multi-fréquences, .cfg True Stereo ; FFT `pffft` en double), Stage Air,
   E9DS, Smart Ear Comfort, Auto-Headroom True Peak. Tout coupé : sortie bit-perfect.
+- **Feuilles CUE** : `.cue` externes (image WAV, FLAC, AIFF, WavPack, ou plusieurs fichiers) et embarquées (texte
+  CUESHEET des tags, bloc natif FLAC), UTF-8 / Windows-1252 ; l'image n'apparaît pas en double ; pistes gapless sans
+  rouvrir le DAC, une seule copie Memory Play pour toute l'image.
 - **SACD / DSD** : images .iso (zones 2 et 6 canaux, SACD Text), DSF, DFF, y compris **DST** (DFF / SACD compressés).
 - **Matériel** : profils dédiés Merging Anubis et RME ADI-2 (sélecteur dans la barre de lecture), Memory Play
   (morceau entier en RAM), veille empêchée pendant la lecture, Outils Studio (mono, Mid / Side, phase, crossfeed),
@@ -57,7 +60,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-62 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+63 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -104,6 +107,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 140 | Préréglages AURA DSP : bibliothèque (enregistrer, modifié *, renommer, dupliquer, supprimer, import / export .json), ancien profil et redémarrage |
 | 141 | Préréglages AURA DSP par sortie : liaison, changement de port USB (2- / (2)), identifiant système, option coupée, sortie non liée, DAC rebranché |
 | 142 | WavPack (PCM, flottant, hybride .wvc, DSD) et Opus (pre-skip, gain, R128) : décodage, tags APEv2 / OpusTags |
+| 143 | Feuilles CUE : UTF-8 / Windows-1252, INDEX 00 / 01, bibliothèque sans doublon, lecture gapless bit-perfect, recherche, CUE embarqués |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

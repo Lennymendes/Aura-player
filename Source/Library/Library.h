@@ -231,5 +231,8 @@ bool readLocalTrack (const juce::File& file, Library& library, TrackInfo& out);
 /** Every track of a SACD image (.iso): one entry per area (2ch / multichannel) and track, virtual paths
     "<file>.iso#area=<a>&track=<n>". Empty when the file is not a SACD image. */
 std::vector<TrackInfo> readSacdIso (const juce::File& iso, Library& library);
+/** The tracks of a cue sheet: an external .cue ("<sheet>.cue#track=N"), or the one embedded in an audio file
+    ("<file>#cuetrack=N"). Empty when it is not valid (a file it names is missing...). */
+std::vector<TrackInfo> readCueTracks (const juce::File& sheetOrAudio, bool embedded, Library& library);
 
 } // namespace nx

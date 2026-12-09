@@ -6,6 +6,7 @@
 #include "../Audio/SacdIso.h"
 #include "../Core/AudioLog.h"
 #include "../Audio/MemoryPlayStream.h"
+#include "../Audio/CueSheet.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include "../DSP/DsdToPcm.h"
 #include "../DSP/Resampler.h"
@@ -703,24 +704,30 @@ bool PlaybackEngine::openItem (int index, double startSeconds, bool flush)
         auto f = std::make_unique<juce::FileInputStream> (sacd::realFile (item.uri));
         if (f->openedOk()) stream = std::make_unique<juce::BufferedInputStream> (f.release(), 1 << 17, true);
     }
-    if (stream == nullptr && juce::File::isAbsolutePath (item.uri) && ! sacd::isVirtualUri (item.uri))
+    // a track of a cue sheet: its image is what is read (once in RAM for all its tracks), cut to the track below
+    cue::Location cueTrack;
+    juce::String cueError;
+    const bool fromCue = stream == nullptr && cue::isVirtualUri (item.uri) && cue::resolve (item.uri, cueTrack, cueError);
+    const auto filePath = fromCue ? cueTrack.audio.getFullPathName() : item.uri;
+    if (stream == nullptr && juce::File::isAbsolutePath (filePath) && ! sacd::isVirtualUri (filePath) && (fromCue || ! cue::isVirtualUri (filePath)))
     {
         // Memory Play: the file is copied into RAM (in the background, playback starts at once).
         if (s.memoryPlay)
-            if (auto m = MemoryPlayStream::open (juce::File (item.uri), (juce::int64) juce::jmax (1, s.memoryPlayMaxMb) * 1024 * 1024))
+            if (auto m = MemoryPlayStream::open (juce::File (filePath), (juce::int64) juce::jmax (1, s.memoryPlayMaxMb) * 1024 * 1024))
             {
                 stream = std::move (m);
                 inMemory = true;
             }
         if (stream == nullptr)
         {
-            auto f = std::make_unique<juce::FileInputStream> (juce::File (item.uri));
+            auto f = std::make_unique<juce::FileInputStream> (juce::File (filePath));
             if (f->openedOk()) stream = std::make_unique<juce::BufferedInputStream> (f.release(), 1 << 17, true);
         }
     }
 
-    juce::String err;
-    auto dec = stream != nullptr ? openDecoder (std::move (stream), item.uri, err) : nullptr;
+    juce::String err = cueError;
+    auto dec = stream != nullptr ? openDecoder (std::move (stream), filePath, err) : nullptr;
+    if (fromCue) dec = cue::wrap (std::move (dec), cueTrack, err);
     if (dec == nullptr)
     {
         std::lock_guard<std::mutex> l (controlLock);

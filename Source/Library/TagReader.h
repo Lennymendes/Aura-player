@@ -14,6 +14,7 @@ struct TagData
     juce::StringPairArray fields;
     juce::StringArray credits;          // "Role : Name" entries (TIPL / TMCL / PERFORMER=...)
     juce::MemoryBlock picture;
+    juce::MemoryBlock flacCueSheet;     // FLAC's native CUESHEET block (type 5), raw
     juce::String pictureMime;
 
     juce::String get (const juce::String& key) const { return fields.getValue (key, {}); }
