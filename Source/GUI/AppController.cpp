@@ -1502,27 +1502,6 @@ juce::var AppController::captureDspState()
     return juce::var (o);
 }
 
-juce::var AppController::allStagesOff (const juce::var& state)
-{
-    // every switch off, every setting kept (the headphone profile, the bands, the filter come back when switched on)
-    auto off = juce::JSON::parse (juce::JSON::toString (state, true));
-    auto set = [&off] (const char* stage, const char* key, const juce::var& v)
-    {
-        if (auto* o = off.getProperty (stage, {}).getDynamicObject()) o->setProperty (key, v);
-    };
-    set ("engine", "autoTruePeak", false);
-    set ("engine", "smartComfort", false);
-    set ("listening", "monitor", 0);
-    set ("listening", "crossfeed", false);
-    set ("listening", "invertPhase", false);
-    set ("headphoneEq", "bypass", true);
-    set ("parametricEq", "enabled", false);
-    set ("stageAir", "enabled", false);
-    set ("e9ds", "enabled", false);
-    set ("convolution", "enabled", false);
-    return off;
-}
-
 juce::String AppController::applyDspState (const juce::var& p)
 {
     juce::String message;
@@ -1584,7 +1563,7 @@ juce::String AppController::applyDspState (const juce::var& p)
 
 juce::String AppController::applyBitPerfect()
 {
-    auto message = applyDspState (allStagesOff (captureDspState()));
+    auto message = applyDspState (DspPresets::allStagesOff (captureDspState()));
     // community DSP plug-ins: bit-perfect means nothing touches the stream (they come back from Extensions)
     juce::StringArray off;
     for (auto& d : pluginManager.getDspPlugins())

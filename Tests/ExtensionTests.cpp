@@ -1873,8 +1873,22 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             shoot ("49d_aura_dsp_preset_casque");
             dsp.applyPreset (0);
             settle (80);
-            const bool bp = ! app.engine().getSettings().smartComfort && ! app.engine().getSettings().autoTruePeak && ! app.studioTools().anyActive();
+            const bool bp = ! app.engine().getSettings().smartComfort && ! app.engine().getSettings().autoTruePeak && ! app.studioTools().anyActive()
+                            && ! app.stageAir().enabled.load() && ! app.convolution().isEnabled();
+            // the menu button names the preset loaded, then shows « * » once a setting changes (the preset untouched)
+            const bool named = dsp.presetButtonText() == nx::AuraDspPanel::presetName (0);
+            app.setListening (nx::StudioToolsState::Monitor::Stereo, true, false);
+            settle (700);
+            const bool starred = dsp.presetButtonText() == nx::AuraDspPanel::presetName (0) + " *" && app.dspPresets().isModified();
+            app.setListening (nx::StudioToolsState::Monitor::Stereo, false, false);
+            settle (700);
+            const auto pb = dsp.presetButton.getBounds();
+            const bool fits = dsp.presetButton.isVisible() && pb.getX() >= 0 && pb.getRight() <= dsp.getWidth() - 40 && pb.getWidth() >= 200
+                              && dsp.presetButtonText() == nx::AuraDspPanel::presetName (0);
+            shoot ("49e_aura_dsp_preset_menu");
             dsp.close();
+            t.check (named && starred && fits, "AURA DSP : bouton des préréglages (nom du préréglage chargé, « * » dès qu'un réglage change, retiré quand on revient au même état), dans le panneau à "_t
+                     + juce::String (main->getWidth()) + " px [" + juce::String ((int) named) + juce::String ((int) starred) + juce::String ((int) fits) + "]");
             t.check (safe && cans && bp, "AURA DSP : presets (ZEYN Safe EarMaster = Smart Ear Comfort + E9DS auto + Auto-Headroom, casque prêt à l'emploi Momentum M2, Bit-Perfect = tout désactivé)"_t
                      + " [" + juce::String ((int) safe) + juce::String ((int) cans) + juce::String ((int) bp) + "]");
         }

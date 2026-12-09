@@ -31,6 +31,7 @@
 #include "../Library/ArtistInfo.h"
 #include "../Remote/RemoteServer.h"
 #include "../DSP/StudioTools.h"
+#include "DspPresets.h"
 #include "../Platform/SystemMonitor.h"
 
 namespace nx
@@ -77,8 +78,7 @@ public:
     juce::var captureDspState() override;
     juce::String applyDspState (const juce::var& preset) override;
     juce::String applyBitPerfect() override;
-    /** The same chain with every stage switched off (what Bit-Perfect applies). */
-    static juce::var allStagesOff (const juce::var& state);
+    DspPresets& dspPresets() override { return *chainPresets; }
     E9dsState& e9ds() override                 { return *e9dsState; }
     FirLibrary& firLibrary() override          { return *firLib; }
     ConvolutionState& convolution() override   { return *convolutionState; }
@@ -258,6 +258,7 @@ private:
     std::unique_ptr<UnifiedMediaProvider> unified;
     std::unique_ptr<PlaybackEngine> eng;
     std::unique_ptr<SleepTimer> sleep;
+    std::unique_ptr<DspPresets> chainPresets = std::make_unique<DspPresets> (*this);
     std::unique_ptr<Integrations> integrations;      // only while an integration is on
     double lastIntegrationsPush = 0.0;
     int playbackSerial = 0;

@@ -24,6 +24,7 @@ class LibraryScanner;
 class DownloadManager;
 class ArtistInfoService;
 class RemoteServer;
+class DspPresets;
 struct StudioToolsState;
 struct E9dsState;
 struct StageAirState;
@@ -167,6 +168,8 @@ public:
     virtual juce::String applyDspState (const juce::var& preset) = 0;
     /** Bit-Perfect: every stage off (their settings kept) and the community DSP plug-ins too. Message as above. */
     virtual juce::String applyBitPerfect() = 0;
+    /** The chain presets of AURA DSP (built-in and the user's). */
+    virtual DspPresets& dspPresets() = 0;
     /** User presets of the parametric EQ, kept in settings.json ("peqPresets"). */
     virtual juce::StringArray getParametricPresetNames() = 0;
     virtual void saveParametricPreset (const juce::String& name) = 0;

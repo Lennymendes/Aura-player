@@ -5,6 +5,8 @@
 #include "../DSP/SmartComfort.h"
 #include "../DSP/E9ds.h"
 #include "../DSP/StageAir.h"
+#include "../DSP/ConvolutionFir.h"
+#include "DspPresets.h"
 #include <NXPlayerData.h>
 #include <set>
 
@@ -389,17 +391,10 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
     addStageButton.setTooltip ("Égaliseur casque, égaliseur paramétrique, polarité, Stage Air, convolution FIR : à ajouter à la chaîne seulement si vous en avez besoin"_t);
     addStageButton.onClick = [this] { showAddStageMenu(); };
     addAndMakeVisible (addStageButton);
-    presetBox.setTextWhenNothingSelected ("Presets AURA DSP"_t);
-    presetBox.setTooltip ("Réglages prêts à l'emploi pour toute la chaîne"_t);
-    for (int i = 0; i < numPresets; ++i) presetBox.addItem (presetName (i), i + 1);
-    presetBox.onChange = [this]
-    {
-        const int id = presetBox.getSelectedId();
-        if (id <= 0) return;
-        applyPreset (id - 1);
-        presetBox.setSelectedId (0, juce::dontSendNotification);
-    };
-    addAndMakeVisible (presetBox);
+    presetButton.setTooltip ("Préréglages de toute la chaîne : charger, enregistrer, importer, exporter (* : modifié depuis le chargement)"_t);
+    presetButton.onClick = [this] { showPresetMenu(); };
+    addAndMakeVisible (presetButton);
+    refreshPresetButton();
     crossfeed.onClick = [this] { auto& s = ctx.studioTools(); ctx.setListening (s.monitor.load(), crossfeed.getToggleState(), s.invertPhase.load()); repaint(); };
     phase.onClick = [this] { auto& s = ctx.studioTools(); ctx.setListening (s.monitor.load(), s.crossfeed.load(), phase.getToggleState()); repaint(); };
     hpEq.onClick = [this]
@@ -728,6 +723,7 @@ void AuraDspPanel::bandsChanged (const hpeq::ParametricBands& b, bool final)
 
 void AuraDspPanel::syncControls()
 {
+    refreshPresetButton();
     const auto& s = ctx.studioTools();
     headroom.setToggleState (s.autoHeadroom.load(), juce::dontSendNotification);
     truePeak.setToggleState (ctx.engine().getSettings().autoTruePeak, juce::dontSendNotification);
@@ -1314,31 +1310,137 @@ juce::String AuraDspPanel::presetSummary (int i)
 
 void AuraDspPanel::applyPreset (int index)
 {
-    const auto& e = ctx.e9ds();
-    const bool off = index == 0;
-    juce::String note;
-    if (off)
-    {
-        note = ctx.applyBitPerfect();       // every stage, the FIR, Stage Air and the community DSP plug-ins included
-    }
-    else
-    {
-        ctx.setE9ds (false, e.focusHz.load(), e.amountDb.load(), e.mode.load());       // E9DS by hand off: Smart Ear Comfort drives it
-        ctx.setSmartComfort (true);
-        ctx.setAutoTruePeak (true, -1.0);
-    }
-    if (index == 2)
-    {
-        for (int i = 0; i < (int) hpeq::presets().size(); ++i)
-            if (juce::String (hpeq::presets()[(size_t) i].id) == "momentum-m2") { ctx.setHeadphoneEq (i, false); break; }
-        showHp = true;
-        saveStages();
-    }
+    const char* ids[] = { DspPresets::bitPerfectId, DspPresets::safeEarId, DspPresets::readyCansId };
+    loadChainPreset (ids[juce::jlimit (0, numPresets - 1, index)]);
+}
+
+void AuraDspPanel::loadChainPreset (const juce::String& id)
+{
+    auto& presets = ctx.dspPresets();
+    const auto note = presets.load (id);
+    // a stage the preset switches on is shown (the optional ones stay behind "+" otherwise)
+    const auto& s = ctx.studioTools();
+    showHp = showHp || s.eqActive();
+    showPeq = showPeq || s.peqActive();
+    showPhase = showPhase || s.invertPhase.load();
+    showAir = showAir || ctx.stageAir().enabled.load();
+    showFir = showFir || ctx.convolution().isEnabled();
+    saveStages();
     syncControls();
-    if (index == 2) setView (View::Headphone); else if (view == View::Headphone && ! rowShown (HeadphoneEq)) setView (View::E9ds);
+    if (id == DspPresets::readyCansId) setView (View::Headphone);
+    else if (view == View::Headphone && ! rowShown (HeadphoneEq)) setView (View::E9ds);
     resized();
     repaint();
-    ctx.showMessage (presetName (index) + " : " + presetSummary (index) + (note.isNotEmpty() ? "\n" + note : juce::String()));
+    juce::String what = presets.nameOf (id);
+    for (int i = 0; i < numPresets; ++i)
+        if (id == juce::String (i == 0 ? DspPresets::bitPerfectId : i == 1 ? DspPresets::safeEarId : DspPresets::readyCansId)) what << " : " << presetSummary (i);
+    ctx.showMessage (what + (note.isNotEmpty() ? "\n" + note : juce::String()));
+}
+
+void AuraDspPanel::refreshPresetButton()
+{
+    auto& presets = ctx.dspPresets();
+    const auto id = presets.activeId();
+    const auto name = presets.exists (id) ? presets.nameOf (id) : juce::String();
+    const auto text = name.isEmpty() ? juce::String ("Presets AURA DSP"_t) : name + (presets.isModified() ? " *" : "");
+    if (presetButton.getButtonText() != text) presetButton.setButtonText (text);
+}
+
+void AuraDspPanel::askPresetName (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done)
+{
+    auto* w = new juce::AlertWindow (title, "Nom du préréglage :"_t, juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", initial);
+    w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Annuler"_t, 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<AuraDspPanel> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, done] (int r)
+    {
+        const auto name = w->getTextEditorContents ("name").trim();
+        if (safe != nullptr && r == 1 && name.isNotEmpty()) done (name);
+    }), true);
+}
+
+void AuraDspPanel::showPresetMenu()
+{
+    auto& presets = ctx.dspPresets();
+    const auto active = presets.activeId();
+    const bool known = presets.exists (active);
+    const bool userActive = known && ! active.startsWith ("builtin.");
+    juce::PopupMenu m;
+    m.addSectionHeader ("Préréglages intégrés"_t);
+    bool userHeader = false;
+    for (auto& p : presets.list())
+    {
+        if (! p.builtIn && ! userHeader) { m.addSectionHeader ("Mes préréglages"_t); userHeader = true; }
+        m.addItem (p.name, true, p.id == active, [this, id = p.id] { loadChainPreset (id); });
+    }
+    m.addSeparator();
+    juce::Component::SafePointer<AuraDspPanel> safe (this);
+    m.addItem ("Enregistrer"_t, userActive && presets.isModified(), false, [this]
+    {
+        if (ctx.dspPresets().save()) ctx.showMessage ("Préréglage enregistré : "_t + ctx.dspPresets().nameOf (ctx.dspPresets().activeId()));
+        refreshPresetButton();
+    });
+    m.addItem ("Enregistrer sous…"_t, [this]
+    {
+        askPresetName ("Enregistrer la chaîne AURA DSP"_t, {}, [this] (const juce::String& n)
+        {
+            const auto id = ctx.dspPresets().saveAs (n);
+            ctx.showMessage ("Préréglage enregistré : "_t + ctx.dspPresets().nameOf (id));
+            refreshPresetButton();
+        });
+    });
+    m.addItem ("Renommer…"_t, userActive, false, [this, active]
+    {
+        askPresetName ("Renommer le préréglage"_t, ctx.dspPresets().nameOf (active), [this, active] (const juce::String& n)
+        {
+            ctx.dspPresets().rename (active, n);
+            refreshPresetButton();
+        });
+    });
+    m.addItem ("Dupliquer"_t, known, false, [this, active]
+    {
+        const auto id = ctx.dspPresets().duplicate (active);
+        ctx.showMessage ("Copie créée : "_t + ctx.dspPresets().nameOf (id));
+    });
+    m.addItem ("Supprimer…"_t, userActive, false, [this, active, safe]
+    {
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                          .withTitle ("Supprimer le préréglage"_t)
+                                          .withMessage ("« "_t + ctx.dspPresets().nameOf (active) + " » sera supprimé (la chaîne en cours ne change pas)."_t)
+                                          .withButton ("Supprimer"_t).withButton ("Annuler"_t).withAssociatedComponent (this),
+                                      [safe, active] (int r)
+                                      {
+                                          if (r != 1 || safe == nullptr) return;
+                                          safe->ctx.dspPresets().remove (active);
+                                          safe->refreshPresetButton();
+                                      });
+    });
+    m.addSeparator();
+    m.addItem ("Importer…"_t, [this, safe]
+    {
+        presetChooser = std::make_unique<juce::FileChooser> ("Importer un préréglage AURA DSP"_t, juce::File(), "*.json");
+        presetChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe] (const juce::FileChooser& fc)
+        {
+            if (safe == nullptr || ! fc.getResult().existsAsFile()) return;
+            juce::String err;
+            const auto id = safe->ctx.dspPresets().importFrom (fc.getResult(), err);
+            safe->ctx.showMessage (id.isEmpty() ? "Préréglage refusé : "_t + err : "Préréglage importé : "_t + safe->ctx.dspPresets().nameOf (id));
+        });
+    });
+    m.addItem ("Exporter…"_t, known, false, [this, safe, active]
+    {
+        presetChooser = std::make_unique<juce::FileChooser> ("Exporter le préréglage"_t,
+                                                             juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                                                                 .getChildFile (juce::File::createLegalFileName (ctx.dspPresets().nameOf (active)) + ".json"), "*.json");
+        presetChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [safe, active] (const juce::FileChooser& fc)
+        {
+            if (safe == nullptr || fc.getResult() == juce::File()) return;
+            const auto f = fc.getResult().withFileExtension ("json");
+            safe->ctx.showMessage (safe->ctx.dspPresets().exportTo (active, f) ? "Préréglage exporté : "_t + f.getFileName() : juce::String ("Export impossible"_t));
+        });
+    });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presetButton));
 }
 
 void AuraDspPanel::resized()
@@ -1360,7 +1462,7 @@ void AuraDspPanel::resized()
     {
         auto head = panelBounds().reduced (24, 20).removeFromTop (40);
         head.removeFromRight (44);
-        presetBox.setBounds (head.removeFromRight (250).withSizeKeepingCentre (250, 32));
+        presetButton.setBounds (head.removeFromRight (250).withSizeKeepingCentre (250, 32));
     }
     for (auto& [r, b] : infos)
     {

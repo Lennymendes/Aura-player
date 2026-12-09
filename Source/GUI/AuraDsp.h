@@ -127,14 +127,22 @@ public:
     bool isStageShown (Stage s) const;
     void addStage (Stage s);
     void removeStage (Stage s);                         // an unused stage goes back behind "+"
-    /** Presets of the chain: 0 Bit-Perfect (everything off), 1 ZEYN Safe EarMaster, 2 ZEYN ready-to-use headphone (Momentum M2). */
+    /** Built-in presets of the chain: 0 Bit-Perfect (everything off), 1 ZEYN Safe EarMaster, 2 ZEYN ready-to-use headphone. */
     void applyPreset (int index);
     static juce::String presetName (int index);
     static juce::String presetSummary (int index);
     static constexpr int numPresets = 3;
+    /** Loads any chain preset (built-in or the user's), shows the stages it uses, says what it did. */
+    void loadChainPreset (const juce::String& id);
+    /** "Presets AURA DSP" button: the active preset's name, " *" once a setting changed since. */
+    juce::String presetButtonText() const { return presetButton.getButtonText(); }
+    juce::TextButton presetButton;
+    void showPresetMenu();
     bool headphoneListVisible() const { return list.isVisible(); }
     juce::TextButton addStageButton;
-    juce::ComboBox presetBox;
+    void refreshPresetButton();
+    void askPresetName (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done);
+    std::unique_ptr<juce::FileChooser> presetChooser;
     /** Auto-Headroom True Peak: ceiling -1,0 / -0,5 dBTP (a click switches). */
     juce::TextButton tpCeiling;
     /** E9DS view: Focus 4-12 kHz (presets 6.5 / 9 kHz), Amount 0 to -6 dB, Split-Band / Dynamic HF. */

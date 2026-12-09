@@ -7,6 +7,7 @@
 #include "TestAudioFiles.h"
 #include "LicenseFixture.h"
 #include "../Source/GUI/AppController.h"
+#include "../Source/GUI/DspPresets.h"
 #include "../Source/Output/CaptureBackend.h"
 #include "../Source/DSP/FilterDesign.h"
 #include "../Source/DSP/E9ds.h"
@@ -173,7 +174,7 @@ NX_TEST_SECTION (139, "Préréglages AURA DSP : chaîne entière basculée sans 
         const double preampFull = st.eqPreampDb.load();
 
         // 2. -> the FIR alone, Mid solo and polarity: the preamp may not rise until the FIR has faded in
-        firChain = nx::AppController::allStagesOff (fullChain);
+        firChain = nx::DspPresets::allStagesOff (fullChain);
         put (firChain, "convolution", "enabled", true);
         put (firChain, "convolution", "filter", entry.id);
         put (firChain, "listening", "monitor", 2);
@@ -279,3 +280,79 @@ NX_TEST_SECTION (139, "Préréglages AURA DSP : chaîne entière basculée sans 
                      + juce::String (rig.dac->opens - opens) + "] " + app.engine().getLastError());
     }
 }
+
+NX_TEST_SECTION (140, "Préréglages AURA DSP : bibliothèque (enregistrer, modifié *, renommer, dupliquer, supprimer, import / export .json), ancien profil et redémarrage")
+{
+    auto data = t.tempDir.getChildFile ("presets140");
+    data.createDirectory();
+    // a profile from before the chain presets: its live settings and its parametric EQ presets must come through as they are
+    data.getChildFile ("settings.json").replaceWithText (R"({ "parametricEq": { "enabled": true, "bands": [ { "type": "peak", "freq": 100.0, "gain": 3.0, "q": 0.7 } ] },
+        "e9ds": { "enabled": true, "focus": 9000.0, "amount": 4.0, "mode": 1 },
+        "peqPresets": { "Ancien": [ { "type": "peak", "freq": 2000.0, "gain": -2.0, "q": 1.0 } ] } })");
+    juce::String soireeId;
+    juce::var soireeState;
+    {
+        PresetRig rig (data);
+        auto& app = *rig.app;
+        auto& p = app.dspPresets();
+        const bool legacy = app.studioTools().peqActive() && app.e9ds().enabled.load() && app.e9ds().mode.load() == 1
+                            && app.getParametricPresetNames().contains ("Ancien") && p.activeId().isEmpty() && ! p.isModified();
+
+        // save as: the current chain becomes a preset, active, not modified
+        soireeId = p.saveAs ("Soirée");
+        const bool saved = p.exists (soireeId) && p.activeId() == soireeId && ! p.isModified() && p.nameOf (soireeId) == "Soirée";
+        soireeState = p.stateOf (soireeId);
+        // a setting changed: modified, the preset itself untouched until "Enregistrer"
+        app.setStageAir (true, 1, 0.5);
+        const bool modified = p.isModified() && ! (bool) p.stateOf (soireeId).getProperty ("stageAir", {}).getProperty ("enabled", false);
+        const bool savedAgain = p.save() && ! p.isModified() && (bool) p.stateOf (soireeId).getProperty ("stageAir", {}).getProperty ("enabled", false);
+        soireeState = p.stateOf (soireeId);
+        // a built-in preset is never overwritten nor deleted; loading it is active, unmodified
+        p.load (nx::DspPresets::safeEarId);
+        const bool builtIn = ! p.save() && ! p.remove (nx::DspPresets::safeEarId) && p.activeId() == nx::DspPresets::safeEarId && ! p.isModified()
+                             && app.engine().getSettings().smartComfort && ! app.stageAir().enabled.load() && ! app.studioTools().peqActive();
+        // names stay unique; rename, duplicate, delete
+        const auto twin = p.saveAs ("soirée");
+        const bool unique = p.nameOf (twin) == "soirée (2)";
+        const bool renamed = p.rename (twin, "Nuit") && p.nameOf (twin) == "Nuit" && ! p.rename (nx::DspPresets::bitPerfectId, "X");
+        const auto copy = p.duplicate (nx::DspPresets::bitPerfectId);
+        const bool duplicated = copy.isNotEmpty() && ! (bool) p.stateOf (copy).getProperty ("convolution", {}).getProperty ("enabled", true)
+                                && p.nameOf (copy) == p.nameOf (nx::DspPresets::bitPerfectId) + " " + "(copie)"_t;
+        const bool removed = p.remove (twin) && ! p.exists (twin) && p.activeId().isEmpty();
+        t.check (legacy && saved && modified && savedAgain && builtIn && unique && renamed && duplicated && removed,
+                 "ancien profil repris tel quel (EQ paramétrique, E9DS, presets « peqPresets »), enregistrer sous, modifié (*) sans écraser, enregistrer, intégrés protégés, noms uniques, renommer, dupliquer, supprimer ["_t
+                     + juce::String ((int) legacy) + juce::String ((int) saved) + juce::String ((int) modified) + juce::String ((int) savedAgain) + juce::String ((int) builtIn)
+                     + juce::String ((int) unique) + juce::String ((int) renamed) + juce::String ((int) duplicated) + juce::String ((int) removed) + "]");
+
+        // export / import: the same chain back; a foreign or tampered file is refused or bounded
+        const auto file = t.tempDir.getChildFile ("soiree.json");
+        const bool exported = p.exportTo (soireeId, file);
+        juce::String err;
+        const auto imported = p.importFrom (file, err);
+        const bool same = imported.isNotEmpty() && juce::JSON::toString (p.stateOf (imported), true) == juce::JSON::toString (nx::DspPresets::sanitize (soireeState), true)
+                          && p.nameOf (imported) == "Soirée (2)";
+        auto bad = t.tempDir.getChildFile ("bad.json");
+        bad.replaceWithText (R"({ "hello": 1 })");
+        juce::String badErr;
+        const bool refused = p.importFrom (bad, badErr).isEmpty() && badErr.isNotEmpty();
+        auto evil = t.tempDir.getChildFile ("evil.json");
+        evil.replaceWithText (R"({ "format": "aura-dsp-preset", "version": 1, "name": "Boost", "state": { "evil": 1,
+            "parametricEq": { "enabled": true, "bands": [ { "type": "peak", "freq": 1000.0, "gain": 99.0, "q": 1.0, "script": "x" } ] } } })");
+        juce::String evilErr;
+        const auto e = p.importFrom (evil, evilErr);
+        const auto eb = p.stateOf (e).getProperty ("parametricEq", {}).getProperty ("bands", {})[0];
+        const bool bounded = e.isNotEmpty() && ! p.stateOf (e).hasProperty ("evil") && (double) eb.getProperty ("gain", 0.0) == 30.0 && ! eb.hasProperty ("script");
+        p.load (soireeId);
+        t.check (exported && same && refused && bounded && p.activeId() == soireeId && ! p.isModified(),
+                 "export puis import .json : la même chaîne ; fichier étranger refusé ("_t + badErr + "), clés inconnues retirées et valeurs bornées"_t);
+    }
+    {
+        // restart: presets, the active one, no "*" (the chain restored is the one loaded), the old EQ presets kept
+        PresetRig again (data);
+        auto& p = again.app->dspPresets();
+        t.check (p.exists (soireeId) && p.activeId() == soireeId && ! p.isModified() && again.app->stageAir().enabled.load()
+                     && again.app->getParametricPresetNames().contains ("Ancien"),
+                 "redémarrage : préréglages et préréglage actif conservés, aucun « * » parasite, presets de l'EQ paramétrique intacts"_t);
+    }
+}
+
