@@ -1634,5 +1634,11 @@
  "Profils AURA DSP par sortie": "AURA DSP profiles per output",
  "En choisissant une sortie liée (ou en rebranchant son DAC), son préréglage AURA DSP est chargé. Lier : menu Presets AURA DSP › Lier à la sortie actuelle.": "Choosing a linked output (or plugging its DAC back in) loads its AURA DSP preset. To link: AURA DSP Presets menu › Link to the current output.",
  "préréglage supprimé": "preset deleted",
- "Dissocier": "Unlink"
+ "Dissocier": "Unlink",
+ "Opus : flux illisible (": "Opus: unreadable stream (",
+ "Opus : nombre de canaux non pris en charge": "Opus: unsupported channel count",
+ "Opus : durée inconnue": "Opus: unknown length",
+ "WavPack : ": "WavPack: ",
+ "WavPack : nombre de canaux non pris en charge": "WavPack: unsupported channel count",
+ "WavPack : durée inconnue": "WavPack: unknown length"
 }

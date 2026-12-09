@@ -7,6 +7,8 @@
 #include "DsdDecoders.h"
 #include "AlacDecoder.h"
 #include "SacdIso.h"
+#include "WavPackDecoder.h"
+#include "OpusFileDecoder.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace nx
@@ -159,6 +161,10 @@ std::unique_ptr<AudioDecoder> openDecoder (std::unique_ptr<juce::InputStream> st
     else if (std::memcmp (magic, "FRM8", 4) == 0)  opener = &DffDecoder::open;
     else if (std::memcmp (magic + 4, "ftyp", 4) == 0) opener = &AlacDecoder::open;
 
+    // WavPack (with its .wvc correction file when the full path is known) and Opus, before JUCE's Ogg Vorbis
+    if (wavpack::isWavPack (magic)) return wavpack::open (stream, hint, error);
+    if (std::memcmp (magic, "OggS", 4) == 0 && opus::isOpus (*stream)) return opus::open (stream, error);
+
     if (opener != nullptr)
     {
         juce::String err;
@@ -183,13 +189,14 @@ std::unique_ptr<AudioDecoder> openDecoder (const juce::File& file, juce::String&
     auto in = std::make_unique<juce::FileInputStream> (file);
     if (! in->openedOk()) { error = "impossible d'ouvrir "_t + file.getFullPathName(); return {}; }
     auto buffered = std::make_unique<juce::BufferedInputStream> (in.release(), 1 << 16, true);
-    return openDecoder (std::move (buffered), file.getFileName(), error);
+    return openDecoder (std::move (buffered), file.getFullPathName(), error);     // the path: a .wvc next to a .wv
 }
 
 const juce::StringArray& supportedAudioExtensions()
 {
     static const juce::StringArray exts { "wav", "wave", "bwf", "rf64", "aif", "aiff", "aifc", "flac",
-                                          "m4a", "alac", "mp4", "dsf", "dff", "mp3", "ogg", "iso" };   // iso: SACD images
+                                          "m4a", "alac", "mp4", "dsf", "dff", "mp3", "ogg", "iso",    // iso: SACD images
+                                          "wv", "opus" };                                             // .wvc: read with its .wv
     return exts;
 }
 

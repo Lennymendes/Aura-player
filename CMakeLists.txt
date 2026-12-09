@@ -85,6 +85,27 @@ if(MSVC)
 else()
     target_compile_options(nx_pffft PRIVATE -w)
 endif()
+# WavPack 5.9.0 (David Bryant, BSD-3-Clause): PCM, float, hybrid .wvc, native DSD (ENABLE_DSD), APEv2 tags. Plain C,
+# no assembly (one build for arm64 + x86_64 and MSVC); its encoder only serves the self-test.
+file(GLOB NX_WAVPACK_SOURCES CONFIGURE_DEPENDS ThirdParty/wavpack/src/*.c)
+add_library(nx_wavpack STATIC ${NX_WAVPACK_SOURCES})
+target_include_directories(nx_wavpack PUBLIC ThirdParty/wavpack/include)
+target_compile_definitions(nx_wavpack PRIVATE ENABLE_DSD $<$<BOOL:${MSVC}>:_CRT_SECURE_NO_WARNINGS>)
+# Opus 1.6.1 + libogg 1.3.6 + opusfile 0.12 (Xiph.Org, BSD-3-Clause): .opus files. Float build, no run-time CPU
+# dispatch, no deep-learning extensions; opusfile without its HTTP part (so without OpenSSL).
+file(GLOB_RECURSE NX_OPUS_SOURCES CONFIGURE_DEPENDS ThirdParty/opus/*.c)
+add_library(nx_opus STATIC ${NX_OPUS_SOURCES} ThirdParty/ogg/src/bitwise.c ThirdParty/ogg/src/framing.c
+            ThirdParty/opusfile/src/opusfile.c ThirdParty/opusfile/src/info.c ThirdParty/opusfile/src/internal.c ThirdParty/opusfile/src/stream.c)
+target_include_directories(nx_opus PUBLIC ThirdParty/opus/include ThirdParty/ogg/include ThirdParty/opusfile/include
+                           PRIVATE ThirdParty/opus ThirdParty/opus/celt ThirdParty/opus/silk ThirdParty/opus/silk/float ThirdParty/opus/src)
+target_compile_definitions(nx_opus PRIVATE OPUS_BUILD OP_DISABLE_HTTP $<$<BOOL:${MSVC}>:USE_ALLOCA> $<$<BOOL:${MSVC}>:_CRT_SECURE_NO_WARNINGS> $<$<NOT:$<BOOL:${MSVC}>>:VAR_ARRAYS>)
+foreach(t nx_wavpack nx_opus)
+    if(MSVC)
+        target_compile_options(${t} PRIVATE /W0)
+    else()
+        target_compile_options(${t} PRIVATE -w)
+    endif()
+endforeach()
 add_library(nx_qrcodegen STATIC ThirdParty/qrcodegen/qrcodegen.cpp)
 target_include_directories(nx_qrcodegen PUBLIC ThirdParty/qrcodegen)
 target_include_directories(nx_alac PUBLIC ThirdParty/alac)
@@ -232,6 +253,8 @@ target_link_libraries(NXPlayer PRIVATE
     NXPlayerData
     nx_alac
     nx_pffft
+    nx_wavpack
+    nx_opus
     nx_imagedec
     nx_qrcodegen
     nx_monocypher

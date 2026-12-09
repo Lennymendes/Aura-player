@@ -57,7 +57,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-61 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+62 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -103,6 +103,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 139 | Préréglages AURA DSP : chaîne entière basculée sans clic en 384 kHz et PCM → DSD, Bit-Perfect complet, filtre FIR supprimé, persistance |
 | 140 | Préréglages AURA DSP : bibliothèque (enregistrer, modifié *, renommer, dupliquer, supprimer, import / export .json), ancien profil et redémarrage |
 | 141 | Préréglages AURA DSP par sortie : liaison, changement de port USB (2- / (2)), identifiant système, option coupée, sortie non liée, DAC rebranché |
+| 142 | WavPack (PCM, flottant, hybride .wvc, DSD) et Opus (pre-skip, gain, R128) : décodage, tags APEv2 / OpusTags |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |
@@ -133,7 +134,7 @@ Le DAC du banc est virtuel (`CaptureBackend`) : il enregistre ce que le moteur e
 | Dossier | Contenu |
 |---|---|
 | `Source/Core` | formats, ring SPSC sans verrou, encodeur exact float ↔ entier, littéraux UTF-8 |
-| `Source/Audio` | décodeurs WAV / RF64 / BWF, AIFF / AIFF-C, FLAC, ALAC (MP4), DSF, DFF, MP3 / Vorbis (avec pertes) |
+| `Source/Audio` | décodeurs WAV / RF64 / BWF, AIFF / AIFF-C, FLAC, ALAC (MP4), WavPack (PCM, flottant, hybride .wvc, DSD), DSF, DFF, MP3 / Vorbis / Opus (avec pertes) |
 | `Source/DSP` | DSD → PCM (FIR à tables, 150 dB), rééchantillonneur polyphase L/M (160 dB), requantification TPDF, DoP, décodeur DST, modulateur PCM → DSD, égaliseurs (OPRA, paramétrique), convolution FIR 64 bits (partitionnée, pffft) |
 | `Source/Engine` | plan de lecture, moteur (fil de décodage → ring → fil audio), chaîne DSP, Signal Path |
 | `Source/Output` | sorties : JUCE (CoreAudio + Hog Mode, ALSA, WASAPI partagé), `win/` WASAPI exclusif et ASIO natifs, DAC virtuel |
@@ -148,6 +149,8 @@ Le DAC du banc est virtuel (`CaptureBackend`) : il enregistre ce que le moteur e
 | `ThirdParty/alac` | codec ALAC d'Apple (Apache 2.0), endianness corrigée pour arm64 |
 | `ThirdParty/qrcodegen` | générateur de QR codes de Project Nayuki (MIT) |
 | `ThirdParty/pffft` | FFT en double précision de la convolution FIR (licence de type BSD) |
+| `ThirdParty/wavpack` | WavPack 5.9.0 : PCM, flottant, hybride `.wvc`, DSD natif, tags APEv2 (BSD-3-Clause) |
+| `ThirdParty/opus`, `ogg`, `opusfile` | Opus 1.6.1, libogg 1.3.6, opusfile 0.12 sans HTTP (Xiph.Org, BSD-3-Clause) |
 | `ThirdParty/monocypher` | Ed25519 des clés de licence hors ligne (BSD-2 / CC0) |
 | `Resources/opra` | instantané de la base OPRA de profils casque (CC BY-SA 4.0), `tools/opra_snapshot.py` |
 | `tools` | dictionnaire (`i18n_check.py`), instantané OPRA, icône, générateur de clés `nx_keygen.cpp` (non livré) |
@@ -338,7 +341,7 @@ Thèmes : `docs/THEMES.md`. Plug-ins : `docs/PLUGINS.md`.
   compilée ici : la CI macOS / Windows est la première vraie compilation de ces fichiers, et un essai avec un DAC
   (RME ADI-2, Merging) reste à faire.
 - **DSD** : le DoP suppose un DAC qui reconnaît les marqueurs.
-- **Formats** : AAC seulement sous macOS (décodeur système) ; pas de WavPack, APE, MQA.
+- **Formats** : AAC seulement sous macOS (décodeur système) ; pas d'APE ni de MQA.
 - **Streaming** : retiré de l'interface pour l'instant. Qobuz et Tidal demandent un accès partenaire (la clé
   « Third party » de Tidal ne donne que des extraits de 30 s) ; Spotify ne délivre pas de flux audio aux applications
   tierces.

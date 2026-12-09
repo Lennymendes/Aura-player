@@ -1,5 +1,7 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "TagReader.h"
+#include "../Audio/WavPackDecoder.h"
+#include "../Audio/OpusFileDecoder.h"
 #include "../Audio/AudioDecoder.h"
 #include <cstring>
 
@@ -179,6 +181,22 @@ void parseId3v2 (const uint8_t* data, size_t size, TagData& t)
     }
 }
 
+void parseFlacPicture (const uint8_t* p, size_t n, TagData& t)
+{
+    if (n < 32) return;
+    size_t o = 4;
+    const auto mimeLen = bytes::be32 (p + o); o += 4;
+    if (o + mimeLen > n) return;
+    const auto mime = juce::String ((const char*) p + o, (size_t) mimeLen); o += mimeLen;
+    if (o + 4 > n) return;
+    const auto dl = bytes::be32 (p + o); o += 4;
+    if (dl > n - o) return;
+    o += dl + 16;
+    if (o + 4 > n) return;
+    const auto dataLen = bytes::be32 (p + o); o += 4;
+    if (dataLen <= n - o) { t.picture.replaceAll (p + o, dataLen); t.pictureMime = mime; }
+}
+
 void parseVorbisComment (const uint8_t* p, size_t n, TagData& t)
 {
     if (n < 8) return;
@@ -193,9 +211,22 @@ void parseVorbisComment (const uint8_t* p, size_t n, TagData& t)
         if (pos + len > n) break;
         const auto entry = juce::String::fromUTF8 ((const char*) p + pos, (int) len);
         pos += len;
-        const auto key = entry.upToFirstOccurrenceOf ("=", false, false).toLowerCase();
-        const auto value = entry.fromFirstOccurrenceOf ("=", false, false);
-        if (key == "date")                                   t.set ("year", value.substring (0, 4));
+        addVorbisField (entry.upToFirstOccurrenceOf ("=", false, false), entry.fromFirstOccurrenceOf ("=", false, false), t);
+    }
+}
+
+void addVorbisField (const juce::String& name, const juce::String& value, TagData& t)
+{
+    const auto key = name.toLowerCase();
+    {
+        if (key == "metadata_block_picture")
+        {
+            // Ogg (Opus, Vorbis): a FLAC PICTURE block in base64
+            juce::MemoryOutputStream decoded;
+            if (t.picture.getSize() == 0 && juce::Base64::convertFromBase64 (decoded, value))
+                parseFlacPicture ((const uint8_t*) decoded.getData(), decoded.getDataSize(), t);
+        }
+        else if (key == "date")                                   t.set ("year", value.substring (0, 4));
         else if (key == "album artist" || key == "albumartist") t.set ("albumartist", value);
         else if (key == "unsyncedlyrics" || key == "lyrics")  t.set ("lyrics", value);
         else if (key == "totaltracks")                       t.set ("tracktotal", value);
@@ -243,21 +274,7 @@ namespace
             else if (type == 6 && t.picture.getSize() == 0)
             {
                 auto mb = readBlock (in, pos + 4, len);
-                const auto* p = (const uint8_t*) mb.getData();
-                const size_t n = mb.getSize();
-                if (n >= 32)
-                {
-                    size_t o = 4;
-                    const auto mimeLen = bytes::be32 (p + o); o += 4;
-                    const auto mime = juce::String ((const char*) p + o, (size_t) std::min<uint32_t> (mimeLen, (uint32_t) (n - o))); o += mimeLen;
-                    if (o + 4 <= n) { const auto dl = bytes::be32 (p + o); o += 4 + dl; }
-                    o += 16;
-                    if (o + 4 <= n)
-                    {
-                        const auto dataLen = bytes::be32 (p + o); o += 4;
-                        if (o + dataLen <= n) { t.picture.replaceAll (p + o, dataLen); t.pictureMime = mime; }
-                    }
-                }
+                parseFlacPicture ((const uint8_t*) mb.getData(), mb.getSize(), t);
             }
             pos += 4 + len;
             if (last) return;
@@ -415,6 +432,27 @@ bool readTags (juce::InputStream& in, const juce::String&, TagData& t)
     else if (std::memcmp (magic, "RIFF", 4) == 0 || std::memcmp (magic, "RF64", 4) == 0 || std::memcmp (magic, "BW64", 4) == 0) readRiffChunks (in, t);
     else if (std::memcmp (magic, "FORM", 4) == 0) readAiffChunks (in, t);
     else if (std::memcmp (magic + 4, "ftyp", 4) == 0) readMp4 (in, 0, in.getTotalLength(), 0, t);
+    else if (wavpack::isWavPack (magic))
+    {
+        // APEv2: "Title", "Track" (n/total), "Disc", "Year", "Album Artist", "Cuesheet", "REPLAYGAIN_*"...
+        wavpack::Tags w;
+        if (wavpack::readTags (in, w))
+        {
+            for (int i = 0; i < w.items.size(); ++i)
+            {
+                const auto key = w.items.getAllKeys()[i].toLowerCase();
+                const auto value = w.items.getAllValues()[i];
+                addVorbisField (key == "track" ? "tracknumber" : key == "disc" ? "discnumber" : key == "year" ? "date" : key, value, t);
+            }
+            if (w.cover.getSize() > 0 && t.picture.getSize() == 0) t.picture = w.cover;
+        }
+    }
+    else if (std::memcmp (magic, "OggS", 4) == 0 && opus::isOpus (in))
+    {
+        std::vector<juce::String> comments;
+        if (opus::readComments (in, comments))
+            for (auto& c : comments) addVorbisField (c.upToFirstOccurrenceOf ("=", false, false), c.fromFirstOccurrenceOf ("=", false, false), t);
+    }
     else if (std::memcmp (magic, "DSD ", 4) == 0)
     {
         const auto meta = (juce::int64) bytes::le64 (magic + 20 - 0) ;
