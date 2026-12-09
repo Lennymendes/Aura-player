@@ -299,7 +299,7 @@ NX_TEST_SECTION (140, "Préréglages AURA DSP : bibliothèque (enregistrer, modi
                             && app.getParametricPresetNames().contains ("Ancien") && p.activeId().isEmpty() && ! p.isModified();
 
         // save as: the current chain becomes a preset, active, not modified
-        soireeId = p.saveAs ("Soirée");
+        soireeId = p.saveAs (juce::String::fromUTF8 ("Soirée"));
         const bool saved = p.exists (soireeId) && p.activeId() == soireeId && ! p.isModified() && p.nameOf (soireeId) == "Soirée";
         soireeState = p.stateOf (soireeId);
         // a setting changed: modified, the preset itself untouched until "Enregistrer"
@@ -312,7 +312,7 @@ NX_TEST_SECTION (140, "Préréglages AURA DSP : bibliothèque (enregistrer, modi
         const bool builtIn = ! p.save() && ! p.remove (nx::DspPresets::safeEarId) && p.activeId() == nx::DspPresets::safeEarId && ! p.isModified()
                              && app.engine().getSettings().smartComfort && ! app.stageAir().enabled.load() && ! app.studioTools().peqActive();
         // names stay unique; rename, duplicate, delete
-        const auto twin = p.saveAs ("soirée");
+        const auto twin = p.saveAs (juce::String::fromUTF8 ("soirée"));
         const bool unique = p.nameOf (twin) == "soirée (2)";
         const bool renamed = p.rename (twin, "Nuit") && p.nameOf (twin) == "Nuit" && ! p.rename (nx::DspPresets::bitPerfectId, "X");
         const auto copy = p.duplicate (nx::DspPresets::bitPerfectId);
