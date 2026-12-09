@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "LibraryActions.h"
+#include "../Library/PlaylistFiles.h"
 #include "../Providers/MediaProvider.h"
 #include "../Providers/UpnpProvider.h"
 
@@ -126,6 +127,61 @@ juce::PopupMenu playlistSubmenu (AppContext& ctx, std::vector<juce::int64> ids)
     for (auto& pl : lists)
         m.addItem (pl.name + "  (" + juce::String (pl.trackCount) + ")", ! ids.empty(), false, [app, id = pl.id, ids] { addToPlaylist (*app, id, ids); });
     return m;
+}
+
+void importPlaylistFile (AppContext& ctx)
+{
+    static std::unique_ptr<juce::FileChooser> chooser;
+    chooser = std::make_unique<juce::FileChooser> ("Importer une playlist"_t, juce::File(), "*.m3u;*.m3u8;*.pls");
+    auto* app = &ctx;
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [app] (const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+        if (! file.existsAsFile()) return;
+        juce::String err;
+        const auto r = playlistfile::importInto (app->library(), file, err);
+        app->library().notifyChanged();
+        if (r.playlistId == 0) { app->showMessage ("Playlist non importée : "_t + err); return; }
+        juce::String msg = "Playlist importée : "_t + file.getFileNameWithoutExtension() + " (" + juce::String (r.found) + " morceaux)"_t;
+        if (! r.missing.isEmpty())
+        {
+            msg << "\n" << juce::String (r.missing.size()) << " introuvable(s) : "_t;
+            for (int i = 0; i < juce::jmin (5, r.missing.size()); ++i) msg << (i > 0 ? ", " : "") << juce::File::createFileWithoutCheckingPath (r.missing[i]).getFileName();
+            if (r.missing.size() > 5) msg << "…";
+        }
+        app->showMessage (msg);
+        app->navigate ({ PageId::PlaylistDetail, juce::String (r.playlistId) });
+    });
+}
+
+void exportPlaylistMenu (AppContext& ctx, juce::int64 id, juce::Component* target)
+{
+    auto* app = &ctx;
+    auto run = [app, id] (playlistfile::Format format, bool relative)
+    {
+        static std::unique_ptr<juce::FileChooser> chooser;
+        juce::String name;
+        for (auto& pl : app->library().getPlaylists()) if (pl.id == id) name = pl.name;
+        const auto ext = format == playlistfile::Format::PLS ? ".pls" : ".m3u8";
+        chooser = std::make_unique<juce::FileChooser> ("Exporter la playlist"_t,
+                                                       juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (juce::File::createLegalFileName (name) + ext),
+                                                       juce::String ("*") + ext);
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [app, id, format, relative, ext] (const juce::FileChooser& fc)
+        {
+            if (fc.getResult() == juce::File()) return;
+            const auto f = fc.getResult().withFileExtension (ext);
+            int skipped = 0;
+            if (! playlistfile::exportFrom (app->library(), id, f, format, relative, skipped)) { app->showMessage ("Export impossible"_t); return; }
+            app->showMessage ("Playlist exportée : "_t + f.getFileName()
+                              + (skipped > 0 ? " (" + juce::String (skipped) + " piste(s) sans fichier propre non incluses : CUE, streaming)"_t : juce::String()));
+        });
+    };
+    juce::PopupMenu m;
+    m.addItem (".m3u8 (chemins relatifs)"_t, [run] { run (playlistfile::Format::M3U8, true); });
+    m.addItem (".m3u8 (chemins absolus)"_t, [run] { run (playlistfile::Format::M3U8, false); });
+    m.addItem (".pls (chemins relatifs)"_t, [run] { run (playlistfile::Format::PLS, true); });
+    m.addItem (".pls (chemins absolus)"_t, [run] { run (playlistfile::Format::PLS, false); });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target));
 }
 
 void confirm (AppContext& ctx, const juce::String& title, const juce::String& message, const juce::String& button, std::function<void()> action)

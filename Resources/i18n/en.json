@@ -1647,5 +1647,22 @@
  "feuille CUE introuvable dans ": "no cue sheet found in ",
  "piste absente de la feuille CUE": "track not in the cue sheet",
  "piste CUE hors du fichier audio": "cue track outside the audio file",
- "recherche impossible dans le fichier de la feuille CUE": "cannot seek in the cue sheet's audio file"
+ "recherche impossible dans le fichier de la feuille CUE": "cannot seek in the cue sheet's audio file",
+ "Importer une playlist": "Import a playlist",
+ "Playlist non importée : ": "Playlist not imported: ",
+ "Playlist importée : ": "Playlist imported: ",
+ " introuvable(s) : ": " not found: ",
+ "Exporter la playlist": "Export the playlist",
+ "Playlist exportée : ": "Playlist exported: ",
+ " piste(s) sans fichier propre non incluses : CUE, streaming)": " track(s) without a file of their own left out: cue sheet, streaming)",
+ ".m3u8 (chemins relatifs)": ".m3u8 (relative paths)",
+ ".m3u8 (chemins absolus)": ".m3u8 (absolute paths)",
+ ".pls (chemins relatifs)": ".pls (relative paths)",
+ ".pls (chemins absolus)": ".pls (absolute paths)",
+ "Importer une playlist…": "Import a playlist…",
+ "Exporter la playlist…": "Export the playlist…",
+ "Exporter (.m3u8, .pls)…": "Export (.m3u8, .pls)…",
+ "playlist illisible": "unreadable playlist",
+ "aucune entrée dans la playlist": "no entry in the playlist",
+ "aucune piste de la playlist trouvée": "none of the playlist's tracks found"
 }

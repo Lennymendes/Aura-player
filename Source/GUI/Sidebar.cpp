@@ -196,6 +196,7 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
         juce::PopupMenu m;
         auto* app = &ctx;
         m.addItem ("Lire"_t, [app, id] { app->playTracks (app->library().getPlaylistTracks (id), 0); });
+        m.addItem ("Exporter (.m3u8, .pls)…"_t, [app, id, this] { actions::exportPlaylistMenu (*app, id, this); });
         m.addItem ("Supprimer la playlist"_t, [app, id, name = it.label]
         {
             actions::confirm (*app, "Supprimer la playlist"_t, "« "_t + name + " » sera supprimée (les morceaux restent dans la bibliothèque)."_t, "Supprimer"_t,

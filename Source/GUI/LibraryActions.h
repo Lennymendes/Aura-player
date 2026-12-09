@@ -30,6 +30,9 @@ int removeNasAlbums (AppContext& ctx, const std::vector<AlbumInfo>& albums);
 int removeUnavailableNasAlbums (AppContext& ctx);
 int purgeNas (AppContext& ctx);
 /** Asks before a removal (async), then runs it. */
+/** Playlists: import a .m3u / .m3u8 / .pls (a report of what was not found), export one as .m3u8 or .pls. */
+void importPlaylistFile (AppContext& ctx);
+void exportPlaylistMenu (AppContext& ctx, juce::int64 playlistId, juce::Component* target);
 void confirm (AppContext& ctx, const juce::String& title, const juce::String& message, const juce::String& button, std::function<void()> action);
 
 /** Drag & drop payload: { "nxTracks": [ids], "label": "…" }. */

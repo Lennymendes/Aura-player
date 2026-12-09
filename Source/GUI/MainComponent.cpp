@@ -834,6 +834,8 @@ void MainComponent::open (const PageRequest& r)
                     cards.push_back (c);
                 }
                 p.title = "Playlists"; p.subtitle = cards.empty() ? juce::String ("Importez vos playlists depuis une source, ou créez-en une."_t) : juce::String();
+                p.ctaText = "Importer une playlist…"_t;
+                p.ctaAction = [this] { actions::importPlaylistFile (ctx); };
                 p.grid.setAlbums (cards);
                 p.grid.onOpen = [this] (const AlbumInfo& a) { navigate ({ PageId::PlaylistDetail, a.source }); };
                 p.grid.onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getPlaylistTracks (a.source.getLargeIntValue()), 0); };
@@ -841,7 +843,7 @@ void MainComponent::open (const PageRequest& r)
             };
             break;
         case PageId::PlaylistDetail:
-            listing.loader = [&lib, r] (ListingPage& p)
+            listing.loader = [this, &lib, r] (ListingPage& p)
             {
                 const auto id = r.a.getLargeIntValue();
                 juce::String name;
@@ -852,6 +854,8 @@ void MainComponent::open (const PageRequest& r)
                 p.list.setTracks (tracks);
                 p.list.playlistContext = id;
                 p.heroTracks = tracks;
+                p.ctaText = "Exporter la playlist…"_t;
+                p.ctaAction = [this, &p, id] { actions::exportPlaylistMenu (ctx, id, &p); };
             };
             break;
         case PageId::Search:
