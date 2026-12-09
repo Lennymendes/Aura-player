@@ -51,15 +51,18 @@ namespace
         void play (double seconds, std::function<void()> perBlock = {})
         {
             const double rate = dac->config.sampleRate > 0 ? dac->config.sampleRate : 384000.0;
-            const int frames = dac->config.wire == nx::WireFormat::NativeDsd ? 64 : 512;
-            const double perPump = dac->config.wire == nx::WireFormat::NativeDsd ? frames * 8.0 / rate : frames / rate;
+            const bool dsd = dac->config.wire == nx::WireFormat::NativeDsd;
+            const int frames = dsd ? 2048 : 512;                     // DSD: bytes per channel
+            const double perPump = dsd ? frames * 8.0 / rate : frames / rate;
             const auto t0 = juce::Time::getMillisecondCounter();
             for (double done = 0.0; done < seconds && juce::Time::getMillisecondCounter() - t0 < 60000;)
             {
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
                 app->engine().serviceMessageThread();
                 if (! dac->isRunning()) { juce::Thread::sleep (1); continue; }
-                for (int w = 0; w < 2000 && app->engine().isDecoderBusy() && app->engine().getBufferedBytes() < (1u << 19); ++w) juce::Thread::sleep (1);
+                // the decoder keeps ahead of what is pulled (PCM -> DSD with a FIR runs well under real time on CI)
+                const size_t need = (size_t) frames * (size_t) juce::jmax (1, dac->config.numChannels) * (dsd ? 4u : 16u);
+                for (int w = 0; w < 2000 && app->engine().isDecoderBusy() && app->engine().getBufferedBytes() < need; ++w) juce::Thread::sleep (1);
                 dac->renderFlag = &nxtest_countAllocations;
                 dac->pump (frames);
                 dac->renderFlag = nullptr;

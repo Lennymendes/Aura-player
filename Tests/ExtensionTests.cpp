@@ -1711,8 +1711,10 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                             && saved.getProperty ("filter", {}).toString() == en.id && (bool) saved.getProperty ("enabled", false);
             const double preamp = app.studioTools().eqPreampDb.load();
             app.setConvolution (false, en.id, 0.0);
-            settle (100);
-            const bool off = ! app.studioTools().firActive() && app.engine().getSettings().dspNeedsPcm == needBefore && app.studioTools().eqPreampDb.load() == 0.0
+            // the preamp stays down while the FIR fades out, then comes back to 0 dB
+            const bool held = app.studioTools().eqPreampDb.load() <= preamp + 1e-9;
+            for (int i = 0; i < 100 && app.studioTools().eqPreampDb.load() != 0.0; ++i) settle (20);
+            const bool off = held && ! app.studioTools().firActive() && app.engine().getSettings().dspNeedsPcm == needBefore && app.studioTools().eqPreampDb.load() == 0.0
                              && ! (bool) app.settings().get ("convolution").getProperty ("enabled", true);
             t.check (on && off, "Convolution FIR dans l'application : activée, son gain (+6 dB à 100 Hz) dans le préampli commun ("_t + juce::String (preamp, 2)
                                     + " dB) et le DSD passe en DXD ; coupée, retour au bit-perfect ; réglage enregistré " + err);
