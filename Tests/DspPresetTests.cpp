@@ -1,0 +1,278 @@
+// Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
+// AURA DSP chain presets, through the real application on a virtual DAC: a whole chain switched while playing 384 kHz
+// (EQ casque + EQ paramétrique + crossfeed + E9DS + Stage Air -> FIR + Mid solo + polarité -> Bit-Perfect) with no
+// allocation, no click, no NaN and a preamp that never rises before the FIR has faded; Bit-Perfect bit-identical,
+// community DSP plug-ins included; a preset whose FIR filter was deleted; the state kept across a restart; PCM -> DSD.
+#include "TestFramework.h"
+#include "TestAudioFiles.h"
+#include "LicenseFixture.h"
+#include "../Source/GUI/AppController.h"
+#include "../Source/Output/CaptureBackend.h"
+#include "../Source/DSP/FilterDesign.h"
+#include "../Source/DSP/E9ds.h"
+#include "../Source/DSP/StageAir.h"
+#include "../Source/DSP/ConvolutionFir.h"
+
+extern thread_local bool nxtest_countAllocations;
+extern std::atomic<long> nxtest_allocationCount;
+
+namespace
+{
+    using nxtest::sinePcm;
+    using nxtest::writeWav;
+}
+
+namespace
+{
+    struct PresetRig
+    {
+        nx::CaptureBackend* dac = nullptr;
+        std::unique_ptr<nx::AppController> app;
+
+        PresetRig (const juce::File& dataDir, std::function<void (nx::CaptureBackend&)> configure = {})
+        {
+            nx::AppController::Options opts;
+            opts.dataDir = dataDir;
+            opts.dataDir.createDirectory();
+            opts.resourcesDir = nx::AppController::defaultResourcesDir();
+            opts.createWindow = false;
+            auto cap = std::make_unique<nx::CaptureBackend>();
+            if (configure) configure (*cap);
+            dac = cap.get();
+            opts.backend = std::move (cap);
+            opts.licensePublicKey = licensefixture::publicKey();
+            app = std::make_unique<nx::AppController> (std::move (opts));
+            juce::String e;
+            app->activateLicense (licensefixture::key ("Banc d'essai", "test@nxplayer.local"), e);   // 384 kHz, PCM -> DSD
+        }
+
+        /** Plays `seconds` of the stream: the message loop runs (FIR curve, preamp release), the DAC is pulled in blocks
+            of 512 frames, rendering with the allocation counter on. perBlock sees each rendered block. */
+        void play (double seconds, std::function<void()> perBlock = {})
+        {
+            const double rate = dac->config.sampleRate > 0 ? dac->config.sampleRate : 384000.0;
+            const int frames = dac->config.wire == nx::WireFormat::NativeDsd ? 64 : 512;
+            const double perPump = dac->config.wire == nx::WireFormat::NativeDsd ? frames * 8.0 / rate : frames / rate;
+            const auto t0 = juce::Time::getMillisecondCounter();
+            for (double done = 0.0; done < seconds && juce::Time::getMillisecondCounter() - t0 < 60000;)
+            {
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+                app->engine().serviceMessageThread();
+                if (! dac->isRunning()) { juce::Thread::sleep (1); continue; }
+                for (int w = 0; w < 2000 && app->engine().isDecoderBusy() && app->engine().getBufferedBytes() < (1u << 19); ++w) juce::Thread::sleep (1);
+                dac->renderFlag = &nxtest_countAllocations;
+                dac->pump (frames);
+                dac->renderFlag = nullptr;
+                done += perPump;
+                if (perBlock) perBlock();
+            }
+        }
+    };
+
+    std::vector<double> peakIr (double f, double gainDb, double fs, int len)
+    {
+        const nx::hpeq::Band band { nx::hpeq::BandType::Peak, f, gainDb, 1.0 };
+        nx::hpeq::Coeffs c[4];
+        nx::hpeq::sections (&band, 1, fs, c, 4);
+        std::vector<double> h ((size_t) len);
+        double z1 = 0.0, z2 = 0.0;
+        for (int i = 0; i < len; ++i)
+        {
+            const double x = i == 0 ? 1.0 : 0.0, y = c[0].b0 * x + z1;
+            z1 = c[0].b1 * x - c[0].a1 * y + z2;
+            z2 = c[0].b2 * x - c[0].a2 * y;
+            h[(size_t) i] = y;
+        }
+        return h;
+    }
+
+    juce::var obj (std::initializer_list<std::pair<const char*, juce::var>> props)
+    {
+        auto* o = new juce::DynamicObject();
+        for (auto& [k, v] : props) o->setProperty (k, v);
+        return juce::var (o);
+    }
+
+    void put (juce::var& state, const char* stage, const char* key, const juce::var& v)
+    {
+        if (auto* o = state.getProperty (stage, {}).getDynamicObject()) o->setProperty (key, v);
+    }
+}
+
+NX_TEST_SECTION (139, "Préréglages AURA DSP : chaîne entière basculée sans clic en 384 kHz et PCM → DSD, Bit-Perfect complet, filtre FIR supprimé, persistance")
+{
+    const double fs = 384000.0;
+    auto dir = t.tempDir.getChildFile ("presets139");
+    dir.createDirectory();
+    // 1 kHz at 384 kHz: 384 samples a period exactly, so a bit-perfect stretch matches the source at some phase
+    const auto pcm = sinePcm ((int) fs * 6, 2, 24, fs, 1000.0, 0.25);
+    const auto music = dir.getChildFile ("sine384.wav");
+    writeWav (music, &pcm, nullptr, 2, fs, 24, 24, false);
+    // a +4 dB peak at 1 kHz as a 384 kHz FIR (the preamp has to make room for it)
+    const auto ir = peakIr (1000.0, 4.0, fs, 20000);
+    std::vector<double> irStereo;
+    for (double v : ir) { irStereo.push_back (v); irStereo.push_back (v); }
+    const auto firWav = dir.getChildFile ("peak1k.wav");
+    writeWav (firWav, nullptr, &irStereo, 2, fs, 64, 64, true);
+
+    juce::var fullChain, firChain, beforeRestart;
+    {
+        PresetRig rig (dir.getChildFile ("data"));
+        auto& app = *rig.app;
+        nx::FirLibrary::Entry entry;
+        juce::String err;
+        const bool imported = app.firLibrary().import (firWav, entry, err);
+        juce::String pluginId;
+        for (auto& d : app.plugins().getDspPlugins()) if (d.error.isEmpty()) { pluginId = d.id; break; }
+        if (pluginId.isNotEmpty()) app.plugins().setDspPluginEnabled (pluginId, true);    // Bit-Perfect must switch it off
+
+        app.openFiles ({ music.getFullPathName() });
+        nxtest_allocationCount = 0;
+        double prev = 0.0, maxStep = 0.0, maxAmp = 0.0;
+        bool clean = true;
+        size_t from = 0;
+        auto watch = [&]
+        {
+            const auto& c = rig.dac->capturedInt;
+            for (size_t i = from; i + 1 < c.size(); i += 2)
+            {
+                clean = clean && c[i] != INT32_MIN && c[i] != INT32_MAX;          // a NaN or a clip shows as the rails
+                const double v = c[i] / 2147483648.0;
+                maxStep = std::max (maxStep, std::abs (v - prev));
+                maxAmp = std::max (maxAmp, std::abs (v));
+                prev = v;
+            }
+            from = c.size() - c.size() % 2;
+        };
+        rig.play (0.3, watch);
+        const bool playing384 = rig.dac->isRunning() && rig.dac->config.sampleRate == fs;
+
+        // 1. the whole chain at once: headphone profile (an OPRA copy), parametric EQ, crossfeed, E9DS, Stage Air, headroom
+        fullChain = app.captureDspState();
+        put (fullChain, "headphoneEq", "preset", "");
+        put (fullChain, "headphoneEq", "bypass", false);
+        put (fullChain, "headphoneEq", "opra", obj ({ { "id", "test:cans::eq" }, { "name", "Cans" }, { "maker", "Test" }, { "preamp", -3.0 },
+                                                       { "bands", juce::Array<juce::var> { obj ({ { "type", "peak" }, { "freq", 3000.0 }, { "gain", 5.0 }, { "q", 1.0 } }) } } }));
+        auto bands = nx::hpeq::flatParametric();
+        bands[3] = { nx::hpeq::BandType::Peak, 1000.0, 6.0, 1.0 };
+        put (fullChain, "parametricEq", "enabled", true);
+        put (fullChain, "parametricEq", "bands", nx::AppController::bandsToVar (bands.data(), bands.count));
+        put (fullChain, "listening", "crossfeed", true);
+        put (fullChain, "e9ds", "enabled", true);
+        put (fullChain, "stageAir", "enabled", true);
+        put (fullChain, "engine", "autoTruePeak", true);
+        put (fullChain, "engine", "smartComfort", true);
+        const auto m1 = app.applyDspState (fullChain);
+        rig.play (0.4, watch);
+        auto& st = app.studioTools();
+        const bool full = m1.isEmpty() && st.eqActive() && st.peqActive() && st.crossfeed.load() && app.e9ds().enabled.load() && app.stageAir().enabled.load()
+                          && app.engine().getSettings().autoTruePeak && app.engine().getSettings().smartComfort;
+        const double preampFull = st.eqPreampDb.load();
+
+        // 2. -> the FIR alone, Mid solo and polarity: the preamp may not rise until the FIR has faded in
+        firChain = nx::AppController::allStagesOff (fullChain);
+        put (firChain, "convolution", "enabled", true);
+        put (firChain, "convolution", "filter", entry.id);
+        put (firChain, "listening", "monitor", 2);
+        put (firChain, "listening", "invertPhase", true);
+        const auto m2 = app.applyDspState (firChain);
+        double highest = st.eqPreampDb.load();
+        bool heldUntilSettled = true;
+        rig.play (1.5, [&]
+        {
+            watch();
+            if (! app.convolution().settled()) heldUntilSettled = heldUntilSettled && st.eqPreampDb.load() <= preampFull + 1e-9;
+            highest = std::max (highest, st.eqPreampDb.load());
+        });
+        const bool firOn = imported && m2.isEmpty() && app.convolution().status().active && st.firActive() && ! st.eqActive() && ! st.peqActive()
+                           && st.monitor.load() == nx::StudioToolsState::Monitor::MidSolo && st.invertPhase.load() && ! app.stageAir().enabled.load();
+        const double preampFir = st.eqPreampDb.load();
+
+        // 3. Bit-Perfect: every stage off, the FIR, Stage Air and the DSP plug-in too; then the stream is the file's
+        const auto m3 = app.applyBitPerfect();
+        rig.play (0.6, watch);
+        bool pluginsOff = true;
+        for (auto& d : app.plugins().getDspPlugins()) pluginsOff = pluginsOff && ! d.enabled;
+        const bool allOff = ! st.anyActive() && ! app.e9ds().enabled.load() && ! app.stageAir().enabled.load() && ! app.convolution().isEnabled()
+                            && ! app.engine().getSettings().autoTruePeak && ! app.engine().getSettings().smartComfort && pluginsOff
+                            && (pluginId.isEmpty() || m3.contains (app.plugins().getDspPlugins().front().name));
+        const auto& c = rig.dac->capturedInt;
+        const size_t tail = 2 * 384 * 100;                                     // the last 0,1 s
+        bool bitPerfect = c.size() > tail + 2;
+        if (bitPerfect)
+        {
+            const size_t start = c.size() - tail - c.size() % 2;
+            int phase = -1;
+            for (int k = 0; k < 384 && phase < 0; ++k)
+                if (c[start] == pcm[(size_t) k * 2] && c[start + 1] == pcm[(size_t) k * 2 + 1] && c[start + 2] == pcm[(size_t) (k + 1) * 2]) phase = k;
+            bitPerfect = phase >= 0;
+            for (size_t i = 0; bitPerfect && i < tail; i += 2)
+            {
+                const size_t s = ((size_t) phase + i / 2) % 384;
+                bitPerfect = c[start + i] == pcm[s * 2] && c[start + i + 1] == pcm[s * 2 + 1];
+            }
+        }
+        // a 1 kHz sine of amplitude A moves at most 2 pi f A / fs per sample; a click goes far past that
+        const double sineStep = 2.0 * juce::MathConstants<double>::pi * 1000.0 * maxAmp / fs;
+        t.check (playing384 && full && firOn && allOff && bitPerfect && clean && nxtest_allocationCount.load() == 0 && maxStep < sineStep * 1.5
+                     && heldUntilSettled && highest <= std::max (preampFull, preampFir) + 1e-9,
+                 "en lecture 384 kHz : EQ casque + EQ paramétrique + crossfeed + E9DS + Stage Air, puis FIR + Mid solo + polarité, puis Bit-Perfect (Stage Air, FIR et plug-in DSP coupés) : "_t
+                     + "0 allocation (" + juce::String (nxtest_allocationCount.load()) + "), aucun NaN, pas de clic (pas max "_t + juce::String (maxStep, 6)
+                     + " pour " + juce::String (sineStep, 6) + "), préampli tenu pendant le fondu FIR ("_t + juce::String (preampFull, 2) + " → "
+                     + juce::String (preampFir, 2) + " dB), puis identique au fichier bit à bit ["_t + juce::String ((int) playing384) + juce::String ((int) full)
+                     + juce::String ((int) firOn) + juce::String ((int) allOff) + juce::String ((int) bitPerfect) + juce::String ((int) clean)
+                     + juce::String ((int) heldUntilSettled) + "] " + m3.replaceCharacter ('\n', ' '));
+
+        // 4. a preset whose FIR filter was deleted since: the rest applies, the FIR stays off and out of the preamp
+        auto ghost = firChain;
+        put (ghost, "convolution", "filter", "filtre-supprime");
+        const auto m4 = app.applyDspState (ghost);
+        app.engine().pause();
+        rig.play (0.05);
+        t.check (m4.isNotEmpty() && ! app.convolution().isEnabled() && ! st.firActive() && st.monitor.load() == nx::StudioToolsState::Monitor::MidSolo
+                     && st.invertPhase.load() && st.eqPreampDb.load() == 0.0,
+                 "préréglage dont le filtre FIR a été supprimé : le reste est appliqué, la FIR reste coupée sans préampli fantôme, message : "_t + m4);
+
+        // 5. listening (Mono / Mid / Side, crossfeed, polarity) is saved like the rest: the same chain after a restart
+        app.applyDspState (fullChain);
+        put (fullChain, "listening", "monitor", 3);
+        app.applyDspState (fullChain);
+        beforeRestart = app.captureDspState();
+    }
+    {
+        PresetRig again (dir.getChildFile ("data"));
+        const auto after = again.app->captureDspState();
+        t.check (juce::JSON::toString (after, true) == juce::JSON::toString (beforeRestart, true)
+                     && again.app->studioTools().monitor.load() == nx::StudioToolsState::Monitor::SideSolo && again.app->studioTools().crossfeed.load(),
+                 "redémarrage : la chaîne entière revient à l'identique, écoute Solo Side et crossfeed compris"_t);
+    }
+
+    // 6. PCM -> DSD (the processing on the decoder, ahead of the DAC): the same switches, one plan, no reopening
+    {
+        PresetRig rig (dir.getChildFile ("dataDsd"), [] (nx::CaptureBackend& c) { c.capabilities.nativeDsdRates = { 2822400.0 }; c.record = false; });
+        auto& app = *rig.app;
+        auto s = app.engine().getSettings();
+        s.pcmToDsd = 64;
+        app.engine().setSettings (s);
+        nx::FirLibrary::Entry entry;
+        juce::String err;
+        app.firLibrary().import (firWav, entry, err);
+        app.openFiles ({ music.getFullPathName() });
+        rig.play (0.2);
+        const bool dsd = rig.dac->isRunning() && rig.dac->config.wire == nx::WireFormat::NativeDsd && app.engine().getCurrentPlan().remodulates();
+        const int opens = rig.dac->opens;
+        auto chain = fullChain;
+        put (chain, "convolution", "enabled", false);
+        app.applyDspState (chain);
+        rig.play (0.3);
+        auto fir = firChain;
+        put (fir, "convolution", "filter", entry.id);
+        app.applyDspState (fir);
+        rig.play (0.5);
+        app.applyBitPerfect();
+        rig.play (0.3);
+        t.check (dsd && rig.dac->isRunning() && rig.dac->opens == opens && app.engine().getCurrentPlan().remodulates() && app.engine().getLastError().isEmpty(),
+                 "PCM → DSD64 : chaîne entière, FIR, puis Bit-Perfect en lecture, sans rouvrir le DAC ni erreur ["_t + juce::String ((int) dsd)
+                     + juce::String (rig.dac->opens - opens) + "] " + app.engine().getLastError());
+    }
+}

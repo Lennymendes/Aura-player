@@ -2263,11 +2263,11 @@ void SettingsPage::buildTools()
     const juce::StringArray monitors { "Stéréo"_t, "Mono (L+R)", "Solo Mid (M)", "Solo Side (S)" };
     row ("Écoute"_t, makeCombo (monitors, monitors[(int) st.monitor.load()], [this, monitors] (const juce::String& v)
     {
-        ctx.studioTools().monitor = (StudioToolsState::Monitor) juce::jmax (0, monitors.indexOf (v));
-        ctx.applyStudioTools();
+        auto& s = ctx.studioTools();
+        ctx.setListening ((StudioToolsState::Monitor) juce::jmax (0, monitors.indexOf (v)), s.crossfeed.load(), s.invertPhase.load());
     }), 36, "Contrôles de mastering, en 64 bits. Tout outil actif fait sortir du bit-perfect (indiqué dans le chemin du signal) ; le DSD passe alors en DXD."_t);
-    row (juce::String::fromUTF8 ("Inversion de phase (\xc3\x98)"), makeToggle (st.invertPhase.load(), [this] (bool v) { ctx.studioTools().invertPhase = v; ctx.applyStudioTools(); }));
-    row ("Smart Crossfeed (casque, Bauer 700 Hz / 4,5 dB)"_t, makeToggle (st.crossfeed.load(), [this] (bool v) { ctx.studioTools().crossfeed = v; ctx.applyStudioTools(); }), 36,
+    row (juce::String::fromUTF8 ("Inversion de phase (\xc3\x98)"), makeToggle (st.invertPhase.load(), [this] (bool v) { auto& s = ctx.studioTools(); ctx.setListening (s.monitor.load(), s.crossfeed.load(), v); }));
+    row ("Smart Crossfeed (casque, Bauer 700 Hz / 4,5 dB)"_t, makeToggle (st.crossfeed.load(), [this] (bool v) { auto& s = ctx.studioTools(); ctx.setListening (s.monitor.load(), v, s.invertPhase.load()); }), 36,
          "Mélange une part filtrée de chaque voie dans l'autre, comme des enceintes ; inactif en mono."_t);
 
     section ("AuraEngine X");

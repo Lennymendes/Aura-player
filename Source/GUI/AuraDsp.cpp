@@ -400,8 +400,8 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
         presetBox.setSelectedId (0, juce::dontSendNotification);
     };
     addAndMakeVisible (presetBox);
-    crossfeed.onClick = [this] { ctx.studioTools().crossfeed = crossfeed.getToggleState(); ctx.applyStudioTools(); repaint(); };
-    phase.onClick = [this] { ctx.studioTools().invertPhase = phase.getToggleState(); ctx.applyStudioTools(); repaint(); };
+    crossfeed.onClick = [this] { auto& s = ctx.studioTools(); ctx.setListening (s.monitor.load(), crossfeed.getToggleState(), s.invertPhase.load()); repaint(); };
+    phase.onClick = [this] { auto& s = ctx.studioTools(); ctx.setListening (s.monitor.load(), s.crossfeed.load(), phase.getToggleState()); repaint(); };
     hpEq.onClick = [this]
     {
         auto& s = ctx.studioTools();
@@ -1065,8 +1065,8 @@ void AuraDspPanel::chooseMonitor (int index)
 {
     using M = StudioToolsState::Monitor;
     const M modes[] = { M::Stereo, M::Mono, M::MidSolo, M::SideSolo };
-    ctx.studioTools().monitor = modes[juce::jlimit (0, 3, index)];
-    ctx.applyStudioTools();
+    auto& s = ctx.studioTools();
+    ctx.setListening (modes[juce::jlimit (0, 3, index)], s.crossfeed.load(), s.invertPhase.load());
     repaint();
 }
 
@@ -1314,22 +1314,20 @@ juce::String AuraDspPanel::presetSummary (int i)
 
 void AuraDspPanel::applyPreset (int index)
 {
-    auto& s = ctx.studioTools();
     const auto& e = ctx.e9ds();
     const bool off = index == 0;
-    ctx.setE9ds (false, e.focusHz.load(), e.amountDb.load(), e.mode.load());       // E9DS by hand off: Smart Ear Comfort drives it
-    ctx.setSmartComfort (! off);
-    ctx.setAutoTruePeak (! off, -1.0);
+    juce::String note;
     if (off)
     {
-        s.crossfeed = false;
-        s.invertPhase = false;
-        s.monitor = StudioToolsState::Monitor::Stereo;
-        ctx.applyStudioTools();
-        ctx.setParametricEq (s.parametricBands(), false, true);
-        ctx.setHeadphoneBypass (true);
+        note = ctx.applyBitPerfect();       // every stage, the FIR, Stage Air and the community DSP plug-ins included
     }
-    else if (index == 2)
+    else
+    {
+        ctx.setE9ds (false, e.focusHz.load(), e.amountDb.load(), e.mode.load());       // E9DS by hand off: Smart Ear Comfort drives it
+        ctx.setSmartComfort (true);
+        ctx.setAutoTruePeak (true, -1.0);
+    }
+    if (index == 2)
     {
         for (int i = 0; i < (int) hpeq::presets().size(); ++i)
             if (juce::String (hpeq::presets()[(size_t) i].id) == "momentum-m2") { ctx.setHeadphoneEq (i, false); break; }
@@ -1340,7 +1338,7 @@ void AuraDspPanel::applyPreset (int index)
     if (index == 2) setView (View::Headphone); else if (view == View::Headphone && ! rowShown (HeadphoneEq)) setView (View::E9ds);
     resized();
     repaint();
-    ctx.showMessage (presetName (index) + " : " + presetSummary (index));
+    ctx.showMessage (presetName (index) + " : " + presetSummary (index) + (note.isNotEmpty() ? "\n" + note : juce::String()));
 }
 
 void AuraDspPanel::resized()

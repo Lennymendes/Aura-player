@@ -1391,18 +1391,22 @@ void PlaybackEngine::renderInt (int32_t* const* out, int numCh, int numFrames) n
         lastUnderruns = u;
     }
 
-    if (auto* p = pendingChain.exchange (nullptr))
-    {
-        if (activeChain != nullptr) retiredChains.write (&activeChain, 1);
-        activeChain = p;
-    }
-
     const auto& active = planWires[(size_t) (activePlanId.load() & 63)];
     int done = 0;
 
     const bool pcmWire = active.valid && active.wire == WireFormat::Pcm;
     const bool fadeable = pcmWire && fadesOn.load (std::memory_order_relaxed);
     const double fadeLen = juce::jmax (1.0, transitionFadeMs * 0.001 * juce::jmax (1.0, active.rate));
+
+    // A new chain (DSP plug-ins added / removed) starts with fresh processors: swapped at a silent point. While PCM
+    // music plays, it first fades out over 10 ms (below), then the new chain fades back in: no click.
+    const bool chainWaits = pendingChain.load() != nullptr && activeChain != nullptr && fadeable && haveCurrent && xfGain > 0.0;
+    if (! chainWaits)
+        if (auto* p = pendingChain.exchange (nullptr))
+        {
+            if (activeChain != nullptr) retiredChains.write (&activeChain, 1);
+            activeChain = p;
+        }
     while (done < numFrames)
     {
         // Micro-fades (PCM only: a DSD stream cannot be scaled). A pause, a stop, a device reconfiguration or a skip /
@@ -1416,6 +1420,8 @@ void PlaybackEngine::renderInt (int32_t* const* out, int numCh, int numFrames) n
         }
         else if (flushGen.load (std::memory_order_acquire) != consumerGen && fadeable && haveCurrent && xfGain > 0.0)
             fadingOut = true;                                   // the old music, before consumeEvents() drops it
+        else if (chainWaits)
+            fadingOut = true;                                   // down to 0 before the new chain takes over
         else if (! consumeEvents (active))
             break;
 

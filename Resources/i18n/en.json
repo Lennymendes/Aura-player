@@ -1588,5 +1588,7 @@
  "ASIOCreateBuffers a échoué": "ASIOCreateBuffers failed",
  "format d'échantillon ASIO non pris en charge": "unsupported ASIO sample format",
  "le pilote n'a pas basculé dans le mode demandé (PCM / DSD)": "the driver did not switch to the requested mode (PCM / DSD)",
- "le pilote ASIO demande une réinitialisation": "the ASIO driver asks for a reset"
+ "le pilote ASIO demande une réinitialisation": "the ASIO driver asks for a reset",
+ "Le filtre de convolution de ce préréglage n'existe plus : la convolution FIR reste désactivée, le reste est appliqué.": "This preset's convolution filter no longer exists: FIR convolution stays off, the rest is applied.",
+ "Plug-ins DSP désactivés pour le bit-perfect : ": "DSP plug-ins switched off for bit-perfect: "
 }

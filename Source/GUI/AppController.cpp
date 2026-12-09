@@ -189,6 +189,10 @@ AppController::AppController (Options options)
                         (double) e9.getProperty ("amount", 6.0), (int) e9.getProperty ("mode", 0));
         const auto air = appSettings.get ("stageAir");
         stageAirState->set ((bool) air.getProperty ("enabled", false), (int) air.getProperty ("preset", 1), (double) air.getProperty ("intensity", 1.0));
+        const auto li = appSettings.get ("listening");
+        studio->monitor = (StudioToolsState::Monitor) juce::jlimit (0, 3, (int) li.getProperty ("monitor", 0));
+        studio->crossfeed = (bool) li.getProperty ("crossfeed", false);
+        studio->invertPhase = (bool) li.getProperty ("invertPhase", false);
         // FIR convolution: its filters in <data>/Convolution, built in the background; the curve joins the preamp
         firLib = std::make_shared<FirLibrary> (dataDir.getChildFile ("Convolution"));
         convolutionState = std::make_shared<ConvolutionState> (firLib);
@@ -1134,25 +1138,63 @@ void AppController::rebuildDspChain()
 
 void AppController::setConvolution (bool enabled, const juce::String& filterId, double trimDb)
 {
+    setConvolutionState (enabled, filterId, trimDb);
+    applyStudioTools();
+}
+
+void AppController::setConvolutionState (bool enabled, const juce::String& filterId, double trimDb)
+{
     trimDb = std::round (juce::jlimit (-12.0, 6.0, trimDb) * 10.0) / 10.0;      // 0,1 dB steps, saved as such
+    const bool was = convolutionState->isEnabled() && convolutionState->filterId().isNotEmpty();
+    if (was != (enabled && filterId.isNotEmpty()) || (enabled && filterId != convolutionState->filterId())) holdPreampForFir();
     convolutionState->set (enabled, filterId, trimDb);
+    appSettings.set ("convolution", convolutionVar());
+    updateFirInPreamp();
+}
+
+juce::var AppController::convolutionVar() const
+{
     auto* o = new juce::DynamicObject();
-    o->setProperty ("enabled", enabled);
-    o->setProperty ("filter", filterId);
-    o->setProperty ("trimDb", trimDb);
-    appSettings.set ("convolution", juce::var (o));
-    applyFirCurve();
+    o->setProperty ("enabled", convolutionState->isEnabled());
+    o->setProperty ("filter", convolutionState->filterId());
+    o->setProperty ("trimDb", convolutionState->trimDb());
+    return juce::var (o);
+}
+
+void AppController::holdPreampForFir()
+{
+    // switching the FIR off raised the preamp at once while the filter still faded out for 30 ms (its gain could clip):
+    // the preamp stays at most where it is until the new FIR is built, handed over and faded
+    studio->setPreampCap (juce::jmin (studio->eqPreampDb.load(), 0.0));
+    releasePreampWhenFirSettled (++firHoldToken, 0);
+}
+
+void AppController::releasePreampWhenFirSettled (int token, int waitedMs)
+{
+    std::weak_ptr<int> weak = alive;
+    juce::Timer::callAfterDelay (40, [this, weak, token, waitedMs]
+    {
+        if (weak.expired() || token != firHoldToken) return;
+        if (! convolutionState->settled() && waitedMs < 20000) { releasePreampWhenFirSettled (token, waitedMs + 40); return; }
+        // handed over: its 30 ms fade starts at the next audio block
+        juce::Timer::callAfterDelay (100, [this, weak, token] { if (! weak.expired() && token == firHoldToken) studio->setPreampCap ({}); });
+    });
 }
 
 void AppController::applyFirCurve()
 {
     // off, its curve not loaded yet, or refused by the stream playing (channels, length: the music passes through it
     // untouched): no FIR in the preamp. While a filter is being prepared it counts (the safe side).
+    updateFirInPreamp();
+    applyStudioTools();
+}
+
+void AppController::updateFirInPreamp()
+{
     const auto s = convolutionState->status();
     const bool refused = ! s.active && ! s.pending && s.error.isNotEmpty();
     studio->setFir (convolutionState->isEnabled() && convolutionState->filterId().isNotEmpty() && ! refused,
                     convolutionState->curve(), convolutionState->trimDb());
-    applyStudioTools();
 }
 
 void AppController::applyStudioTools()
@@ -1250,12 +1292,7 @@ void AppController::changeListenerCallback (juce::ChangeBroadcaster*)
 void AppController::setE9ds (bool enabled, double focusHz, double amountDb, int mode)
 {
     e9dsState->set (enabled, focusHz, amountDb, mode);
-    auto* o = new juce::DynamicObject();
-    o->setProperty ("enabled", e9dsState->enabled.load());
-    o->setProperty ("focus", e9dsState->focusHz.load());
-    o->setProperty ("amount", e9dsState->amountDb.load());
-    o->setProperty ("mode", e9dsState->mode.load());
-    appSettings.set ("e9ds", juce::var (o));
+    appSettings.set ("e9ds", e9dsVar());
     updateDspNeedsPcm();          // the processors read the atomics: no rebuild, so switching off fades out
 }
 
@@ -1263,11 +1300,7 @@ void AppController::setStageAir (bool enabled, int preset, double intensity)
 {
     const bool toggled = enabled != stageAirState->enabled.load();
     stageAirState->set (enabled, preset, intensity);
-    auto* o = new juce::DynamicObject();
-    o->setProperty ("enabled", stageAirState->enabled.load());
-    o->setProperty ("preset", stageAirState->preset.load());
-    o->setProperty ("intensity", stageAirState->intensity.load());
-    appSettings.set ("stageAir", juce::var (o));
+    appSettings.set ("stageAir", stageAirVar());
     // The processors read the atomics (no rebuild: the stage ramps in / out). A DSD source is never converted for it, so
     // native DSD / DoP stays bit-perfect; PCM -> DSD has its processing ahead of the play position: restart there.
     if (toggled && eng->getCurrentPlan().remodulates()) eng->setSettings (eng->getSettings(), true);
@@ -1310,6 +1343,12 @@ void AppController::setHeadphoneBypass (bool bypass)
 
 void AppController::saveHeadphoneEq()
 {
+    appSettings.set ("headphoneEq", headphoneEqVar());
+    applyStudioTools();
+}
+
+juce::var AppController::headphoneEqVar() const
+{
     auto* o = new juce::DynamicObject();
     const auto* p = studio->eqPresetInfo();
     const auto& hp = studio->headphone();
@@ -1329,8 +1368,7 @@ void AppController::saveHeadphoneEq()
     }
     o->setProperty ("bypass", studio->eqBypass.load());
     o->setProperty ("autoHeadroom", studio->autoHeadroom.load());
-    appSettings.set ("headphoneEq", juce::var (o));
-    applyStudioTools();
+    return juce::var (o);
 }
 
 juce::var AppController::bandsToVar (const hpeq::Band* b, int n)
@@ -1391,16 +1429,169 @@ void AppController::setParametricEq (const hpeq::ParametricBands& bands, bool en
 {
     const bool wasActive = studio->anyActive();
     studio->setParametric (bands, enabled);
-    if (persist)
-    {
-        auto* o = new juce::DynamicObject();
-        o->setProperty ("enabled", enabled);
-        o->setProperty ("bands", bandsToVar (studio->parametricBands().data(), studio->parametricBands().count));
-        appSettings.set ("parametricEq", juce::var (o));
-    }
+    if (persist) appSettings.set ("parametricEq", parametricEqVar());
     // a band moved: the processor reads the new values by itself; the chain is rebuilt only when the EQ goes on / off
     if (wasActive != studio->anyActive()) applyStudioTools();
     else if (auto* m = getMainComponent()) m->stateChanged();
+}
+
+juce::var AppController::parametricEqVar() const
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("enabled", studio->peqActive());
+    o->setProperty ("bands", bandsToVar (studio->parametricBands().data(), studio->parametricBands().count));
+    return juce::var (o);
+}
+
+juce::var AppController::e9dsVar() const
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("enabled", e9dsState->enabled.load());
+    o->setProperty ("focus", e9dsState->focusHz.load());
+    o->setProperty ("amount", e9dsState->amountDb.load());
+    o->setProperty ("mode", e9dsState->mode.load());
+    return juce::var (o);
+}
+
+juce::var AppController::stageAirVar() const
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("enabled", stageAirState->enabled.load());
+    o->setProperty ("preset", stageAirState->preset.load());
+    o->setProperty ("intensity", stageAirState->intensity.load());
+    return juce::var (o);
+}
+
+juce::var AppController::listeningVar() const
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("monitor", (int) studio->monitor.load());
+    o->setProperty ("crossfeed", studio->crossfeed.load());
+    o->setProperty ("invertPhase", studio->invertPhase.load());
+    return juce::var (o);
+}
+
+void AppController::setListening (StudioToolsState::Monitor monitor, bool crossfeed, bool invertPhase)
+{
+    studio->monitor = monitor;
+    studio->crossfeed = crossfeed;
+    studio->invertPhase = invertPhase;
+    appSettings.set ("listening", listeningVar());
+    applyStudioTools();
+}
+
+//==============================================================================
+// AURA DSP chain presets. A preset is the very objects settings.json keeps for each stage, so what is captured,
+// saved and restored at the next launch is one and the same thing.
+juce::var AppController::captureDspState()
+{
+    const auto s = eng->getSettings();
+    auto* e = new juce::DynamicObject();
+    e->setProperty ("autoTruePeak", s.autoTruePeak);
+    e->setProperty ("truePeakCeilingDb", s.truePeakCeilingDb);
+    e->setProperty ("smartComfort", s.smartComfort);
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("version", 1);
+    o->setProperty ("engine", juce::var (e));
+    o->setProperty ("listening", listeningVar());
+    o->setProperty ("headphoneEq", headphoneEqVar());
+    o->setProperty ("parametricEq", parametricEqVar());
+    o->setProperty ("stageAir", stageAirVar());
+    o->setProperty ("e9ds", e9dsVar());
+    o->setProperty ("convolution", convolutionVar());
+    return juce::var (o);
+}
+
+juce::var AppController::allStagesOff (const juce::var& state)
+{
+    // every switch off, every setting kept (the headphone profile, the bands, the filter come back when switched on)
+    auto off = juce::JSON::parse (juce::JSON::toString (state, true));
+    auto set = [&off] (const char* stage, const char* key, const juce::var& v)
+    {
+        if (auto* o = off.getProperty (stage, {}).getDynamicObject()) o->setProperty (key, v);
+    };
+    set ("engine", "autoTruePeak", false);
+    set ("engine", "smartComfort", false);
+    set ("listening", "monitor", 0);
+    set ("listening", "crossfeed", false);
+    set ("listening", "invertPhase", false);
+    set ("headphoneEq", "bypass", true);
+    set ("parametricEq", "enabled", false);
+    set ("stageAir", "enabled", false);
+    set ("e9ds", "enabled", false);
+    set ("convolution", "enabled", false);
+    return off;
+}
+
+juce::String AppController::applyDspState (const juce::var& p)
+{
+    juce::String message;
+    const auto plan = eng->getCurrentPlan();
+    const bool airWas = stageAirState->enabled.load();
+
+    // 1. every state set, the preamp published once (both EQs, the FIR's share, the hold below)
+    studio->beginBatch();
+    const auto li = p.getProperty ("listening", {});
+    studio->monitor = (StudioToolsState::Monitor) juce::jlimit (0, 3, (int) li.getProperty ("monitor", 0));
+    studio->crossfeed = (bool) li.getProperty ("crossfeed", false);
+    studio->invertPhase = (bool) li.getProperty ("invertPhase", false);
+    const auto hp = p.getProperty ("headphoneEq", {});
+    if (hp.isObject()) restoreHeadphoneEq (hp, *studio);
+    else studio->setEq (-1, false);
+    const auto peq = p.getProperty ("parametricEq", {});
+    studio->setParametric (bandsFromVar (peq.getProperty ("bands", {})), (bool) peq.getProperty ("enabled", false));
+    const auto e9 = p.getProperty ("e9ds", {});
+    e9dsState->set ((bool) e9.getProperty ("enabled", false), (double) e9.getProperty ("focus", e9dsState->focusHz.load()),
+                    (double) e9.getProperty ("amount", e9dsState->amountDb.load()), (int) e9.getProperty ("mode", e9dsState->mode.load()));
+    const auto air = p.getProperty ("stageAir", {});
+    stageAirState->set ((bool) air.getProperty ("enabled", false), (int) air.getProperty ("preset", stageAirState->preset.load()),
+                        (double) air.getProperty ("intensity", stageAirState->intensity.load()));
+    const auto cv = p.getProperty ("convolution", {});
+    bool firOn = (bool) cv.getProperty ("enabled", false);
+    const auto firId = cv.getProperty ("filter", {}).toString();
+    FirLibrary::Entry entry;
+    if (firOn && firId.isNotEmpty() && (! firLib->find (firId, entry) || entry.missing))
+    {
+        // a filter deleted since: the rest of the preset applies, this stage stays off (and out of the preamp)
+        firOn = false;
+        message = "Le filtre de convolution de ce préréglage n'existe plus : la convolution FIR reste désactivée, le reste est appliqué."_t;
+    }
+    setConvolutionState (firOn, firId, (double) cv.getProperty ("trimDb", 0.0));     // holds the preamp if the FIR changes
+    studio->endBatch();
+
+    // 2. the engine: headroom, then one re-plan at most (DSD source or PCM -> DSD, as the single setters decide)
+    auto s = eng->getSettings();
+    const auto en = p.getProperty ("engine", {});
+    s.autoTruePeak = (bool) en.getProperty ("autoTruePeak", false);
+    s.truePeakCeilingDb = (double) en.getProperty ("truePeakCeilingDb", -1.0) > -0.75 ? -0.5 : -1.0;
+    s.smartComfort = (bool) en.getProperty ("smartComfort", false);
+    const bool need = studio->anyActive() || e9dsState->enabled.load();
+    bool replan = false;
+    if (s.dspNeedsPcm != need) { s.dspNeedsPcm = need; replan = plan.source.isDsd() || plan.remodulates(); }
+    if (airWas != stageAirState->enabled.load() && plan.remodulates()) replan = true;
+    eng->setSettings (s, replan);
+
+    // 3. saved as the live state (what the next launch restores)
+    saveEngineSettings();
+    appSettings.set ("listening", listeningVar());
+    appSettings.set ("headphoneEq", headphoneEqVar());
+    appSettings.set ("parametricEq", parametricEqVar());
+    appSettings.set ("e9ds", e9dsVar());
+    appSettings.set ("stageAir", stageAirVar());
+    if (auto* m = getMainComponent()) m->stateChanged();
+    return message;
+}
+
+juce::String AppController::applyBitPerfect()
+{
+    auto message = applyDspState (allStagesOff (captureDspState()));
+    // community DSP plug-ins: bit-perfect means nothing touches the stream (they come back from Extensions)
+    juce::StringArray off;
+    for (auto& d : pluginManager.getDspPlugins())
+        if (d.enabled) { pluginManager.setDspPluginEnabled (d.id, false); off.add (d.name); }
+    if (! off.isEmpty())
+        message << (message.isEmpty() ? "" : "\n") << "Plug-ins DSP désactivés pour le bit-perfect : "_t << off.joinIntoString (", ");
+    return message;
 }
 
 juce::StringArray AppController::getParametricPresetNames()

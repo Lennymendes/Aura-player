@@ -73,6 +73,12 @@ public:
     ArtistInfoService& artistInfo() override   { return *artistInfoService; }
     RemoteServer& remote() override            { return *remoteServer; }
     StudioToolsState& studioTools() override   { return *studio; }
+    void setListening (StudioToolsState::Monitor monitor, bool crossfeed, bool invertPhase) override;
+    juce::var captureDspState() override;
+    juce::String applyDspState (const juce::var& preset) override;
+    juce::String applyBitPerfect() override;
+    /** The same chain with every stage switched off (what Bit-Perfect applies). */
+    static juce::var allStagesOff (const juce::var& state);
     E9dsState& e9ds() override                 { return *e9dsState; }
     FirLibrary& firLibrary() override          { return *firLib; }
     ConvolutionState& convolution() override   { return *convolutionState; }
@@ -135,6 +141,18 @@ public:
     void setHeadphoneProfile (const StudioToolsState::HeadphoneProfile& profile, bool bypass) override;
     void setHeadphoneBypass (bool bypass) override;
     void saveHeadphoneEq();
+    juce::var headphoneEqVar() const;
+    juce::var parametricEqVar() const;
+    juce::var e9dsVar() const;
+    juce::var stageAirVar() const;
+    juce::var convolutionVar() const;
+    juce::var listeningVar() const;
+    /** The FIR is about to change: the preamp may not rise until the new FIR has faded in / the old one out. */
+    void holdPreampForFir();
+    void setConvolutionState (bool enabled, const juce::String& filterId, double trimDb);
+    void updateFirInPreamp();
+    void releasePreampWhenFirSettled (int token, int waitedMs);
+    int firHoldToken = 0;
     /** The headphone EQ as saved in settings.json ("headphoneEq"), back into `s` (startup; tests replay a restart). */
     static void restoreHeadphoneEq (const juce::var& saved, StudioToolsState& s);
     void setParametricEq (const hpeq::ParametricBands& bands, bool enabled, bool persist) override;

@@ -158,6 +158,15 @@ public:
     virtual void setAutoTruePeak (bool on, double ceilingDb) = 0;
     /** Smart Ear Comfort (AURA DSP): automatic E9DS dose per track from its mastering profile; saved. */
     virtual void setSmartComfort (bool on) = 0;
+    /** Listening of the studio tools (Mono / Mid / Side, crossfeed, polarity): faded in, remembered. */
+    virtual void setListening (StudioToolsState::Monitor monitor, bool crossfeed, bool invertPhase) = 0;
+    /** The whole AURA DSP chain as a preset (version 1): engine headroom, listening, both EQs, Stage Air, E9DS, FIR. */
+    virtual juce::var captureDspState() = 0;
+    /** Applies a whole chain preset as one change (one preamp, one re-plan, no click), saved. Returns a message for the
+        interface when part of it could not be applied (a FIR filter deleted since: that stage stays off), else "". */
+    virtual juce::String applyDspState (const juce::var& preset) = 0;
+    /** Bit-Perfect: every stage off (their settings kept) and the community DSP plug-ins too. Message as above. */
+    virtual juce::String applyBitPerfect() = 0;
     /** User presets of the parametric EQ, kept in settings.json ("peqPresets"). */
     virtual juce::StringArray getParametricPresetNames() = 0;
     virtual void saveParametricPreset (const juce::String& name) = 0;

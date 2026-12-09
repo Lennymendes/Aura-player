@@ -7,7 +7,8 @@
 //   Headphone EQ    an Aura profile (HeadphoneEq.h) or an OPRA one, bypass switch
 //   Parametric EQ   7 to 20 bands edited by hand, in series after the headphone EQ; one preamp: the lower of the
 //                   profile's own and the one that cancels the peak of the combined curve (no clipping)
-// Any EQ change (profile, band, switch) is crossfaded over 20 ms between two filter banks: no click, no pop.
+// Any EQ change (profile, band, switch) is crossfaded over 20 ms between two filter banks: no click, no pop; so is a
+// change of listening (Mono / Mid / Side, crossfeed, polarity).
 // Any active tool takes the stream out of bit-perfect (the Signal Path says so); all off = bypassed.
 // The switches are atomics read by the audio thread: toggling never rebuilds the chain.
 #pragma once
@@ -20,6 +21,7 @@
 #include <atomic>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace nx
@@ -146,6 +148,7 @@ struct StudioToolsState
         nothing ever clips. Publishes everything to the audio thread. */
     void updateHeadroom()
     {
+        if (batchDepth > 0) { batchChanged = true; return; }
         const bool any = eqActive() || peqActive() || firActive();
         double peak = any ? hpeq::peakBoostOf ([this] (double f) { return combinedDb (48000.0, f); }) : 0.0;
         if (firActive()) peak = std::max (peak, combinedDb (48000.0, fir.peakHz));     // a narrow FIR peak between grid points
@@ -153,8 +156,18 @@ struct StudioToolsState
         const double headroom = peak > 0.0 ? -(peak + 0.1) : 0.0;
         eqProfilePreampDb = profile;
         eqPreampDb = ! any ? 0.0 : (autoHeadroom.load() ? std::min (profile, headroom) : profile) + (firActive() ? firTrimDb : 0.0);
+        if (preampCap) eqPreampDb = std::min (eqPreampDb.load(), *preampCap);
         publish();
     }
+
+    /** Message thread: several changes published as one (a whole chain preset): one preamp, one crossfade. */
+    void beginBatch() { ++batchDepth; }
+    void endBatch()
+    {
+        if (--batchDepth == 0 && batchChanged) { batchChanged = false; updateHeadroom(); }
+    }
+    /** Message thread: the preamp may not rise above capDb (held while the FIR fades out or in), none = free. */
+    void setPreampCap (std::optional<double> capDb) { preampCap = capDb; updateHeadroom(); }
 
     // ---- what the audio thread reads: atomics published with a sequence counter (odd while being written) ----------
     struct AtomicBand
@@ -204,6 +217,9 @@ private:
     std::atomic<bool> hpChosen { false }, peqEnabled { false }, firOn { false };
     FirCurve fir;
     double firTrimDb = 0.0;
+    int batchDepth = 0;
+    bool batchChanged = false;
+    std::optional<double> preampCap;
     std::array<AtomicBand, maxHeadphoneBands> aHp;
     std::array<AtomicBand, hpeq::ParametricBands::capacity> aPeq;
     std::atomic<int> aHpCount { 0 }, aPeqCount { 0 }, sequence { 0 };
@@ -220,7 +236,7 @@ public:
     juce::String getName() const override { return "Outils Studio : "_t + state->describe(); }
     juce::String getDescription() const override { return "Mono, solo Mid / Side, phase, crossfeed, égaliseurs (64 bits)"_t; }
     // after the last tool goes off, the EQ still runs until its fade-out is done
-    bool isBypassed() const noexcept override { return ! state->anyActive() && ! eqRunning.load(); }
+    bool isBypassed() const noexcept override { return ! state->anyActive() && ! eqRunning.load() && ! listenRunning.load(); }
 
     bool prepare (double sampleRate, int, int) override
     {
@@ -246,7 +262,10 @@ public:
     /** A silent point (track change, seek): the latest EQ settings are taken at once, without a fade. */
     void reset() noexcept override
     {
-        lo = {}; hi = {}; asis = {};
+        xf = {};
+        listen = wanted();
+        listenLeft = 0;
+        listenRunning = listen.active();
         if (fadeLeft > 0) { current = 1 - current; fadeLeft = 0; }
         if (pollEq()) { current = 1 - current; fadeLeft = 0; }
         for (auto& b : banks) b.z = {};
@@ -257,44 +276,92 @@ public:
     {
         // preamp and both EQs on every channel (a 5.1 stream kept multichannel: C, LFE, surrounds too)
         applyEq (ch, juce::jmin (numChannels, maxEqChannels), numFrames);
-        if (numChannels < 2) { if (state->invertPhase.load()) for (int i = 0; i < numFrames; ++i) ch[0][i] = -ch[0][i]; return; }
-        const auto monitor = state->monitor.load();
-        const bool invert = state->invertPhase.load();
-        const bool xfeed = state->crossfeed.load() && monitor == StudioToolsState::Monitor::Stereo;
-        double* l = ch[0];
-        double* r = ch[1];
-        for (int i = 0; i < numFrames; ++i)
+        // listening: a change crossfades the old way of listening into the new one over 20 ms (both run meanwhile)
+        if (listenLeft == 0)
+            if (const auto w = wanted(); w != listen)
+            {
+                before = listen;
+                listen = w;
+                listenLeft = fadeLength;
+                std::swap (xf[0], xf[1]);
+                xf[0] = {};                               // the new one's crossfeed starts from rest (faded in)
+            }
+        listenRunning = listenLeft > 0 || listen.active();
+        if (! listenRunning.load()) return;
+        const int done = fadeLength - listenLeft;
+        auto weight = [&] (int i) { return listenLeft == 0 ? 1.0 : std::min (1.0, (double) (done + i + 1) / (double) fadeLength); };
+        auto sign = [&] (int i) { return (listen.invert ? -1.0 : 1.0) * weight (i) + (before.invert ? -1.0 : 1.0) * (1.0 - weight (i)); };
+        if (numChannels < 2)
         {
-            double L = l[i], R = r[i];
-            switch (monitor)
-            {
-                case StudioToolsState::Monitor::Mono:
-                case StudioToolsState::Monitor::MidSolo:  L = R = 0.5 * (L + R); break;
-                case StudioToolsState::Monitor::SideSolo: L = R = 0.5 * (L - R); break;
-                case StudioToolsState::Monitor::Stereo:   break;
-            }
-            if (xfeed)
-            {
-                lo[0] = a0Lo * L + b1Lo * lo[0];
-                lo[1] = a0Lo * R + b1Lo * lo[1];
-                hi[0] = a0Hi * L + a1Hi * asis[0] + b1Hi * hi[0];
-                hi[1] = a0Hi * R + a1Hi * asis[1] + b1Hi * hi[1];
-                asis[0] = L; asis[1] = R;
-                L = (hi[0] + lo[1]) * gain;
-                R = (hi[1] + lo[0]) * gain;
-            }
-            if (invert) { L = -L; R = -R; }
-            l[i] = L;
-            r[i] = R;
+            for (int i = 0; i < numFrames; ++i) ch[0][i] *= sign (i);
         }
-        // extra channels (multichannel): polarity only
-        if (invert)
+        else
+        {
+            double* l = ch[0];
+            double* r = ch[1];
+            for (int i = 0; i < numFrames; ++i)
+            {
+                double L = l[i], R = r[i];
+                render (listen, xf[0], L, R);
+                if (listenLeft > 0)
+                {
+                    double pL = l[i], pR = r[i];
+                    render (before, xf[1], pL, pR);
+                    const double w = weight (i);
+                    L = pL + (L - pL) * w;
+                    R = pR + (R - pR) * w;
+                }
+                l[i] = L;
+                r[i] = R;
+            }
+            // extra channels (multichannel): polarity only
             for (int c = 2; c < numChannels; ++c)
-                for (int i = 0; i < numFrames; ++i) ch[c][i] = -ch[c][i];
+                if (listen.invert || listenLeft > 0)
+                    for (int i = 0; i < numFrames; ++i) ch[c][i] *= sign (i);
+        }
+        listenLeft = std::max (0, listenLeft - numFrames);
     }
 
 private:
     static constexpr int maxEqChannels = 8;            // what the PCM chain carries
+
+    struct Listen
+    {
+        StudioToolsState::Monitor monitor = StudioToolsState::Monitor::Stereo;
+        bool crossfeed = false, invert = false;
+        bool active() const noexcept { return monitor != StudioToolsState::Monitor::Stereo || crossfeed || invert; }
+        bool operator!= (const Listen& o) const noexcept { return monitor != o.monitor || crossfeed != o.crossfeed || invert != o.invert; }
+    };
+    struct Crossfeed { std::array<double, 2> lo {}, hi {}, asis {}; };
+
+    Listen wanted() const noexcept
+    {
+        const auto m = state->monitor.load();
+        return { m, state->crossfeed.load() && m == StudioToolsState::Monitor::Stereo, state->invertPhase.load() };
+    }
+
+    /** One way of listening on a stereo sample (its own crossfeed memory). */
+    void render (const Listen& how, Crossfeed& x, double& L, double& R) const noexcept
+    {
+        switch (how.monitor)
+        {
+            case StudioToolsState::Monitor::Mono:
+            case StudioToolsState::Monitor::MidSolo:  L = R = 0.5 * (L + R); break;
+            case StudioToolsState::Monitor::SideSolo: L = R = 0.5 * (L - R); break;
+            case StudioToolsState::Monitor::Stereo:   break;
+        }
+        if (how.crossfeed)
+        {
+            x.lo[0] = a0Lo * L + b1Lo * x.lo[0];
+            x.lo[1] = a0Lo * R + b1Lo * x.lo[1];
+            x.hi[0] = a0Hi * L + a1Hi * x.asis[0] + b1Hi * x.hi[0];
+            x.hi[1] = a0Hi * R + a1Hi * x.asis[1] + b1Hi * x.hi[1];
+            x.asis[0] = L; x.asis[1] = R;
+            L = (x.hi[0] + x.lo[1]) * gain;
+            R = (x.hi[1] + x.lo[0]) * gain;
+        }
+        if (how.invert) { L = -L; R = -R; }
+    }
     // a filter bank: the headphone profile's sections then the parametric EQ's, after one preamp
     struct Bank
     {
@@ -369,7 +436,10 @@ private:
     StudioToolsState::Published params;
     std::atomic<bool> eqRunning { false };
     double a0Lo = 0, b1Lo = 0, a0Hi = 0, a1Hi = 0, b1Hi = 0, gain = 1;
-    std::array<double, 2> lo {}, hi {}, asis {};
+    std::array<Crossfeed, 2> xf {};                 // [0] the current listening's, [1] the one fading out
+    Listen listen, before;
+    int listenLeft = 0;
+    std::atomic<bool> listenRunning { false };
 };
 
 inline juce::String StudioToolsState::describe() const
