@@ -3,6 +3,7 @@
 #include "../Audio/AudioDecoder.h"
 #include "../DSP/DsdToPcm.h"
 #include "../DSP/TruePeak.h"
+#include "../DSP/Loudness.h"
 #include "../DSP/HiResCheck.h"
 #include <juce_dsp/juce_dsp.h>
 #include "../Core/Text.h"
@@ -39,6 +40,7 @@ namespace
         void add (const double* x, int frames)
         {
             tp.add (x, frames);
+            loud.add (x, frames);
             for (int i = 0; i < frames; ++i)
             {
                 double m = 0.0;
@@ -101,6 +103,8 @@ namespace
                 out->rms[b] = binCount[b] > 0 ? (float) std::sqrt (binSum[b] / (double) binCount[b]) : 0.0f;
             out->peakDb = toDb (peak);
             out->truePeakDb = tp.dbtp();
+            out->loudness = loud.blocks();
+            out->lufs = loud.integrated();
             out->hfShareDb = eAll > 1e-20 && eBand > 0.0 ? 10.0 * std::log10 (eBand / eAll) : -200.0;
             out->sampleRate = sampleRate;
             if (fft != nullptr && fftFrames > 0)
@@ -144,6 +148,7 @@ namespace
         std::vector<std::vector<double>> blockRms, blockPeaks;
         std::shared_ptr<TrackAnalysis> out;
         truepeak::Meter tp { ch };
+        loudness::Meter loud { sampleRate, ch };   // K-weighting for this rate (DSD: the decimated rate)
         // 6-10 kHz band of the mono sum: 2nd-order Butterworth high-pass 6 kHz then low-pass 10 kHz (RBJ)
         struct Biquad { double b0, b1, b2, a1, a2, z1 = 0, z2 = 0;
                         double run (double v) { const double y = b0 * v + z1; z1 = b1 * v - a1 * y + z2; z2 = b2 * v - a2 * y; return y; } };

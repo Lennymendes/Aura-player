@@ -3,6 +3,8 @@
 // tables, each row tagged with its source. Albums and artists are derived views of the tracks.
 #pragma once
 #include "../DSP/HiResCheck.h"
+#include "../DSP/Loudness.h"
+#include "../DSP/ReplayGain.h"
 
 #include "Sqlite.h"
 #include "TagReader.h"
@@ -36,6 +38,7 @@ struct TrackInfo
     juce::String artworkKey;         // file name in the artwork cache, or an http(s) URL
     juce::String lyricsPath;         // sidecar .lrc / .txt
     juce::String credits;            // newline separated "Rôle : Nom"
+    replaygain::Tags replayGain;     // the file's ReplayGain / R128 tags (stored, not read back by trackColumns)
     int playCount = 0;
     bool favourite = false;
 
@@ -112,6 +115,12 @@ public:
     /** Studio View: the "Faux Hi-Res" diagnosis of a local file (PCM >= 88,2 kHz), kept until the file changes. */
     std::optional<hires::Check> getHiRes (const juce::String& path);
     void setHiRes (const juce::String& path, const hires::Check& check);
+    /** ReplayGain: the tags of a track, Aura's measured loudness (LUFS, NaN = not yet) and its album's (NaN unless every
+        track of the album is measured). The measurement is kept in the library only, never written to the file. */
+    struct Loudness { replaygain::Tags tags; double trackLufs = replaygain::none, albumLufs = replaygain::none; };
+    Loudness getLoudness (const juce::String& source, const juce::String& externalId);
+    bool hasLoudness (const juce::String& path);
+    void setLoudness (const juce::String& path, double lufs, const loudness::Histogram& blocks);
     /** Tag & Cover Doctor: a version hidden from the library (the file stays where it is; rescans skip it). */
     bool hideTrack (const juce::String& source, const juce::String& externalId);
     bool isHidden (const juce::String& source, const juce::String& externalId);

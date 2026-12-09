@@ -1664,5 +1664,20 @@
  "Exporter (.m3u8, .pls)…": "Export (.m3u8, .pls)…",
  "playlist illisible": "unreadable playlist",
  "aucune entrée dans la playlist": "no entry in the playlist",
- "aucune piste de la playlist trouvée": "none of the playlist's tracks found"
+ "aucune piste de la playlist trouvée": "none of the playlist's tracks found",
+ "ReplayGain ": "ReplayGain ",
+ "limité par le plafond ": "limited by the ceiling ",
+ "crête en cours de mesure": "peak being measured",
+ "64 bits avant toute conversion": "64-bit, before any conversion",
+ "Gain appliqué : ": "Applied gain: ",
+ "Piste": "Track",
+ "Auto (album en lecture suivie, piste en aléatoire)": "Auto (album when playing in order, track in shuffle)",
+ "Mode ReplayGain": "ReplayGain mode",
+ "Tags ReplayGain / R128 du fichier, sinon mesure BS.1770-4 d'Aura (gardée dans la bibliothèque, le fichier n'est jamais modifié). Tout est ramené à -18 LUFS. Désactivé : bit-perfect strict.": "The file's ReplayGain / R128 tags, otherwise Aura's BS.1770-4 measurement (kept in the library, the file is never modified). Everything is brought to -18 LUFS. Off: strictly bit-perfect.",
+ "Préampli (fichiers avec ReplayGain)": "Preamp (files with ReplayGain)",
+ "Préampli (fichiers sans ReplayGain ni mesure)": "Preamp (files without ReplayGain or measurement)",
+ "Anti-écrêtage": "Clipping prevention",
+ "Le gain est limité pour que la crête reste sous 0,0 dBFS (sous le plafond d'Auto-Headroom quand il est actif). True Peak mesuré, sinon la crête du tag.": "The gain is limited so that the peak stays under 0.0 dBFS (under the Auto-Headroom ceiling when it is on). Measured True Peak, otherwise the tag's peak.",
+ "Appliquer aussi au DSD": "Apply to DSD too",
+ "Désactivé : une source DSD n'est jamais modifiée. Activé : DSD -> DXD 64 bits, comme AURA DSP.": "Off: a DSD source is never modified. On: DSD -> 64-bit DXD, like AURA DSP."
 }

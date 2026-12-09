@@ -135,6 +135,9 @@ bool Library::createSchema (juce::String& error)
     db.exec ("ALTER TABLE tracks ADD COLUMN hires INTEGER");               // Studio View: "Faux Hi-Res" verdict (hires::Verdict), NULL = not yet
     db.exec ("ALTER TABLE tracks ADD COLUMN hires_ext REAL");
     db.exec ("ALTER TABLE tracks ADD COLUMN hires_wall REAL");
+    // ReplayGain: the file's tags (dB at -18 LUFS, peaks dBFS), and Aura's own BS.1770-4 measurement (LUFS + gated blocks)
+    for (auto* c : { "rg_track REAL", "rg_track_peak REAL", "rg_album REAL", "rg_album_peak REAL", "lufs REAL", "lufs_hist TEXT" })
+        db.exec ((juce::String ("ALTER TABLE tracks ADD COLUMN ") + c).toRawUTF8());
     // Tag & Cover Doctor: versions hidden from the library (the files stay; a rescan skips them)
     db.exec ("CREATE TABLE IF NOT EXISTS hidden_tracks (source TEXT NOT NULL, external_id TEXT NOT NULL, hidden INTEGER, PRIMARY KEY (source, external_id))");
     loadOfflineIndex();
@@ -168,6 +171,51 @@ void Library::setTruePeak (const juce::String& path, double truePeakDb)
     std::lock_guard<std::recursive_mutex> l (db.getMutex());
     SqliteStatement u (db, "UPDATE tracks SET true_peak = ?2 WHERE source = 'local' AND external_id = ?1");
     u.bind (1, path).bind (2, truePeakDb);
+    u.step();
+}
+
+Library::Loudness Library::getLoudness (const juce::String& source, const juce::String& externalId)
+{
+    std::lock_guard<std::recursive_mutex> l (db.getMutex());
+    Loudness r;
+    SqliteStatement q (db, "SELECT rg_track, rg_track_peak, rg_album, rg_album_peak, lufs, album, COALESCE (NULLIF (album_artist, ''), artist) "
+                           "FROM tracks WHERE source = ?1 AND external_id = ?2");
+    q.bind (1, source).bind (2, externalId);
+    if (! q.step()) return r;
+    auto num = [&q] (int c) { return q.isNull (c) ? replaygain::none : q.getDouble (c); };
+    r.tags = { num (0), num (1), num (2), num (3) };
+    r.trackLufs = num (4);
+    const auto album = q.getText (5), artist = q.getText (6);
+    if (album.isEmpty()) return r;
+
+    // the album: all its tracks' gated blocks together (BS.1770-4 over the whole album), only when all are measured
+    SqliteStatement a (db, "SELECT lufs_hist FROM tracks WHERE source = ?1 AND album = ?2 AND COALESCE (NULLIF (album_artist, ''), artist) = ?3");
+    a.bind (1, source).bind (2, album).bind (3, artist);
+    loudness::Histogram sum;
+    while (a.step())
+    {
+        if (a.isNull (0)) return r;
+        sum.add (loudness::Histogram::fromString (a.getText (0)));
+    }
+    r.albumLufs = sum.integrated();
+    return r;
+}
+
+bool Library::hasLoudness (const juce::String& path)
+{
+    std::lock_guard<std::recursive_mutex> l (db.getMutex());
+    SqliteStatement q (db, "SELECT 1 FROM tracks WHERE source = 'local' AND external_id = ?1 AND lufs_hist IS NOT NULL");
+    q.bind (1, path);
+    return q.step();
+}
+
+void Library::setLoudness (const juce::String& path, double lufs, const loudness::Histogram& blocks)
+{
+    std::lock_guard<std::recursive_mutex> l (db.getMutex());
+    SqliteStatement u (db, "UPDATE tracks SET lufs = ?2, lufs_hist = ?3 WHERE source = 'local' AND external_id = ?1");
+    u.bind (1, path);
+    if (std::isfinite (lufs)) u.bind (2, lufs); else u.bindNull (2);
+    u.bind (3, blocks.toString());                       // "" = measured, silent
     u.step();
 }
 
@@ -259,8 +307,10 @@ juce::int64 Library::upsert (TrackInfo& t)
     if (t.added == 0) t.added = juce::Time::currentTimeMillis();
     SqliteStatement s (db, R"SQL(
         INSERT INTO tracks (source, external_id, uri, title, artist, album_artist, album, genre, composer, year, track_no, disc_no,
-                            duration, codec, sample_rate, bits, channels, is_dsd, lossy, file_size, mtime, added, artwork, lyrics_path, credits)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+                            duration, codec, sample_rate, bits, channels, is_dsd, lossy, file_size, mtime, added, artwork, lyrics_path, credits,
+                            rg_track, rg_track_peak, rg_album, rg_album_peak)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25,
+                ?26, ?27, ?28, ?29)
         ON CONFLICT (source, external_id) DO UPDATE SET
             uri = excluded.uri, title = CASE WHEN tracks.locked & 16 THEN tracks.title ELSE excluded.title END,
             artist = CASE WHEN tracks.locked & 32 THEN tracks.artist ELSE excluded.artist END, album_artist = CASE WHEN tracks.locked & 2 THEN tracks.album_artist ELSE excluded.album_artist END,
@@ -276,13 +326,19 @@ juce::int64 Library::upsert (TrackInfo& t)
             hf_share = CASE WHEN tracks.mtime = excluded.mtime AND tracks.file_size = excluded.file_size THEN tracks.hf_share ELSE NULL END,
             hires = CASE WHEN tracks.mtime = excluded.mtime AND tracks.file_size = excluded.file_size THEN tracks.hires ELSE NULL END,
             hires_ext = CASE WHEN tracks.mtime = excluded.mtime AND tracks.file_size = excluded.file_size THEN tracks.hires_ext ELSE NULL END,
-            hires_wall = CASE WHEN tracks.mtime = excluded.mtime AND tracks.file_size = excluded.file_size THEN tracks.hires_wall ELSE NULL END
+            hires_wall = CASE WHEN tracks.mtime = excluded.mtime AND tracks.file_size = excluded.file_size THEN tracks.hires_wall ELSE NULL END,
+            lufs = CASE WHEN tracks.mtime = excluded.mtime AND tracks.file_size = excluded.file_size THEN tracks.lufs ELSE NULL END,
+            lufs_hist = CASE WHEN tracks.mtime = excluded.mtime AND tracks.file_size = excluded.file_size THEN tracks.lufs_hist ELSE NULL END,
+            rg_track = excluded.rg_track, rg_track_peak = excluded.rg_track_peak, rg_album = excluded.rg_album, rg_album_peak = excluded.rg_album_peak
     )SQL");
     s.bind (1, t.source).bind (2, t.externalId).bind (3, t.uri).bind (4, t.title).bind (5, t.artist).bind (6, t.albumArtist)
      .bind (7, t.album).bind (8, t.genre).bind (9, t.composer).bind (10, t.year).bind (11, t.trackNumber).bind (12, t.discNumber)
      .bind (13, t.duration).bind (14, t.codec).bind (15, t.sampleRate).bind (16, t.bitsPerSample).bind (17, t.channels)
      .bind (18, t.isDsd ? 1 : 0).bind (19, t.lossy ? 1 : 0).bind (20, t.fileSize).bind (21, t.modified).bind (22, t.added)
      .bind (23, t.artworkKey).bind (24, t.lyricsPath).bind (25, t.credits);
+    const double rg[] = { t.replayGain.trackGain, t.replayGain.trackPeak, t.replayGain.albumGain, t.replayGain.albumPeak };
+    for (int i = 0; i < 4; ++i)
+        if (std::isfinite (rg[i])) s.bind (26 + i, rg[i]); else s.bindNull (26 + i);
     s.execute();
 
     SqliteStatement q (db, "SELECT id FROM tracks WHERE source = ?1 AND external_id = ?2");
@@ -1073,6 +1129,7 @@ bool readLocalTrack (const juce::File& file, Library& library, TrackInfo& t)
         if (tags.get (key).isNotEmpty() && ! credits.contains (juce::String (key)))
             credits.add (juce::String (key).substring (0, 1).toUpperCase() + juce::String (key).substring (1) + " : " + tags.get (key));
     t.credits = credits.joinIntoString ("\n");
+    t.replayGain = replaygain::read (tags.fields);
 
     if (tags.picture.getSize() > 0)
         t.artworkKey = library.storeArtwork (tags.picture, tags.pictureMime);

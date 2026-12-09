@@ -21,6 +21,9 @@ Windows (ASIO, WASAPI exclusif) · Linux (ALSA). Logiciel **propriétaire** (voi
 - **Feuilles CUE** : `.cue` externes (image WAV, FLAC, AIFF, WavPack, ou plusieurs fichiers) et embarquées (texte
   CUESHEET des tags, bloc natif FLAC), UTF-8 / Windows-1252 ; l'image n'apparaît pas en double ; pistes gapless sans
   rouvrir le DAC, une seule copie Memory Play pour toute l'image.
+- **ReplayGain** : Album / Piste / Auto, tags ReplayGain 1 / 2 et R128 (Opus), sinon mesure BS.1770-4 d'Aura (filtre K
+  calculé pour la fréquence réelle, 44,1 à 384 kHz) gardée dans la bibliothèque, fichiers jamais modifiés ; un seul étage
+  de gain avec l'Auto-Headroom, anti-écrêtage ; désactivé : bit-perfect strict.
 - **SACD / DSD** : images .iso (zones 2 et 6 canaux, SACD Text), DSF, DFF, y compris **DST** (DFF / SACD compressés).
 - **Matériel** : profils dédiés Merging Anubis et RME ADI-2 (sélecteur dans la barre de lecture), Memory Play
   (morceau entier en RAM), veille empêchée pendant la lecture, Outils Studio (mono, Mid / Side, phase, crossfeed),
@@ -60,7 +63,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-64 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+65 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -109,6 +112,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 142 | WavPack (PCM, flottant, hybride .wvc, DSD) et Opus (pre-skip, gain, R128) : décodage, tags APEv2 / OpusTags |
 | 143 | Feuilles CUE : UTF-8 / Windows-1252, INDEX 00 / 01, bibliothèque sans doublon, lecture gapless bit-perfect, recherche, CUE embarqués |
 | 144 | Playlists M3U / M3U8 / PLS : import (relatif, absolu, Latin-1, UTF-8, introuvables), export aller-retour |
+| 145 | ReplayGain : BS.1770-4 à toutes les fréquences, tags multi-formats, RG2 / R128, anti-écrêtage, Auto, SQLite, bit-perfect |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

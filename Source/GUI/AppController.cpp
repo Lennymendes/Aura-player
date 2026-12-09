@@ -507,6 +507,8 @@ void AppController::loadEngineSettings()
         if (const auto* map = v.getProperty ("channelMap", {}).getArray(); map != nullptr && map->size() == 8)
             for (int c = 0; c < 8; ++c) s.channelMap[(size_t) c] = juce::jlimit (0, 7, (int) (*map)[c]);
     }
+    s.replayGainAntiClip = (bool) appSettings.get ("rgAntiClip", true);
+    s.dspNeedsPcm = (int) appSettings.get ("rgMode", 0) != 0 && (bool) appSettings.get ("rgDsd", false);   // the tools add theirs later
     eng->setSettings (s);
     const auto device = appSettings.get ("device").toString();
     if (device.isNotEmpty() && eng->getDeviceNames().contains (device)) eng->setDevice (device);
@@ -1253,7 +1255,7 @@ void AppController::updateDspNeedsPcm()
 {
     // DSD cannot be processed as 1-bit data: while a tool is on, DSD tracks are converted to PCM (DXD).
     auto s = eng->getSettings();
-    const bool need = studio->anyActive() || e9dsState->enabled.load();
+    const bool need = dspNeedsPcmNow();
     if (s.dspNeedsPcm != need)
     {
         s.dspNeedsPcm = need;
@@ -1298,7 +1300,55 @@ PlayableItem AppController::playable (const TrackInfo& t)
         if (const auto tp = lib.getTruePeak (t.externalId)) item.truePeakDb = *tp;
         if (const auto p = lib.getProfile (t.externalId)) { item.dr = p->first; item.hfShareDb = p->second; }
     }
+    // Auto mode: in order, an album is most often played whole; pushReplayGain checks the real neighbours
+    return withReplayGain (std::move (item), t, ! eng->isShuffle());
+}
+
+bool AppController::dspNeedsPcmNow()
+{
+    return studio->anyActive() || e9dsState->enabled.load()
+        || ((int) appSettings.get ("rgMode", 0) != 0 && (bool) appSettings.get ("rgDsd", false));
+}
+
+PlayableItem AppController::withReplayGain (PlayableItem item, const TrackInfo& t, bool albumContext)
+{
+    const auto mode = (replaygain::Mode) juce::jlimit (0, 3, (int) appSettings.get ("rgMode", 0));
+    item.replayGainDb = item.replayGainPeakDb = replaygain::none;
+    if (mode == replaygain::Mode::Off || (t.isDsd && ! (bool) appSettings.get ("rgDsd", false))) return item;
+    const auto l = lib.getLoudness (t.source, t.externalId);
+    const auto c = replaygain::choose (mode, albumContext, l.tags, l.trackLufs, l.albumLufs,
+                                       juce::jlimit (-15.0, 15.0, (double) appSettings.get ("rgPreamp", 0.0)),
+                                       juce::jlimit (-15.0, 15.0, (double) appSettings.get ("rgNoTagPreamp", 0.0)));
+    item.replayGainDb = c.gainDb;
+    item.replayGainPeakDb = c.peakDb;
     return item;
+}
+
+void AppController::pushReplayGain (int index)
+{
+    if (index < 0 || index >= (int) queueTracks.size() || index >= (int) eng->getQueue().size()) return;
+    const auto& t = queueTracks[(size_t) index];
+    auto sameAlbum = [&] (int j) { return j >= 0 && j < (int) queueTracks.size() && j != index && t.album.isNotEmpty()
+                                          && queueTracks[(size_t) j].albumKey() == t.albumKey(); };
+    const auto item = withReplayGain (eng->getQueue()[(size_t) index], t, ! eng->isShuffle() && (sameAlbum (index - 1) || sameAlbum (index + 1)));
+    const auto& now = eng->getQueue()[(size_t) index];
+    auto same = [] (double a, double b) { return (std::isnan (a) && std::isnan (b)) || a == b; };
+    if (! same (now.replayGainDb, item.replayGainDb) || ! same (now.replayGainPeakDb, item.replayGainPeakDb))
+        eng->setTrackReplayGain (index, item.replayGainDb, item.replayGainPeakDb);
+}
+
+void AppController::applyReplayGain()
+{
+    auto s = eng->getSettings();
+    s.replayGainAntiClip = (bool) appSettings.get ("rgAntiClip", true);
+    const bool need = dspNeedsPcmNow();
+    const bool replan = s.dspNeedsPcm != need && (eng->getCurrentPlan().source.isDsd() || eng->getCurrentPlan().remodulates());
+    s.dspNeedsPcm = need;
+    eng->setSettings (s, replan);
+    const int cur = eng->getCurrentIndex();
+    pushReplayGain (cur);
+    pushReplayGain (eng->getNextIndex (cur));
+    if (auto* m = getMainComponent()) m->stateChanged();
 }
 
 void AppController::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -1320,6 +1370,11 @@ void AppController::changeListenerCallback (juce::ChangeBroadcaster*)
             lib.setProfile (path, a->dr, a->hfShareDb);
             lib.setHiRes (path, a->hiRes);
         }
+        if (t.source == "local" && ! lib.hasLoudness (path))           // ReplayGain fallback: kept in the library only
+        {
+            lib.setLoudness (path, a->lufs, a->loudness);
+            pushReplayGain (index);
+        }
         if (! known)
         {
             eng->setTrackTruePeak (index, a->truePeakDb);
@@ -1328,8 +1383,10 @@ void AppController::changeListenerCallback (juce::ChangeBroadcaster*)
         return true;
     };
     const int cur = eng->getCurrentIndex();
+    pushReplayGain (cur);                                // Auto mode: the real neighbours (shuffle, mixed queues)
     if (! measured (cur)) return;
     const int next = eng->getNextIndex (cur);
+    pushReplayGain (next);
     if (next != cur && ! measured (next))
         trackScan->request (localPathOf (queueTracks[(size_t) next]));   // measured before it starts
     if (auto* m = getMainComponent()) m->stateChanged();
@@ -1590,7 +1647,7 @@ juce::String AppController::applyDspState (const juce::var& p)
     s.autoTruePeak = (bool) en.getProperty ("autoTruePeak", false);
     s.truePeakCeilingDb = (double) en.getProperty ("truePeakCeilingDb", -1.0) > -0.75 ? -0.5 : -1.0;
     s.smartComfort = (bool) en.getProperty ("smartComfort", false);
-    const bool need = studio->anyActive() || e9dsState->enabled.load();
+    const bool need = dspNeedsPcmNow();
     bool replan = false;
     if (s.dspNeedsPcm != need) { s.dspNeedsPcm = need; replan = plan.source.isDsd() || plan.remodulates(); }
     if (airWas != stageAirState->enabled.load() && plan.remodulates()) replan = true;

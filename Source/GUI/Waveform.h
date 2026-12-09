@@ -7,6 +7,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "../DSP/HiResCheck.h"
+#include "../DSP/Loudness.h"
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -25,6 +26,8 @@ struct TrackAnalysis
     double hfShareDb = -200.0;            // share of the 6-10 kHz energy (channels summed), dB (Smart Ear Comfort)
     double truePeakDb = -200.0;           // ITU-R BS.1770-4, 4x oversampled (DSD: after the decimation)
     int dr = 0;                            // DR value (0 = too short / silent)
+    double lufs = std::numeric_limits<double>::quiet_NaN();   // BS.1770-4 integrated loudness (NaN = silent / too short)
+    loudness::Histogram loudness;          // its gated blocks (an album sums its tracks' histograms)
     int channels = 0;
     juce::uint64 id = 0;                   // unique per scan (render cache key)
     /** "Peak -0,4 dBFS · RMS -15,2 dBFS · DR12" */

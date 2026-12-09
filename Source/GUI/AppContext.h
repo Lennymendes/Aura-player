@@ -110,6 +110,8 @@ public:
     virtual bool isShuffle() const = 0;
     virtual PlaybackEngine::Repeat getRepeat() const = 0;
     virtual void applyEngineSettings() = 0;
+    /** ReplayGain settings changed (keys rgMode, rgPreamp, rgNoTagPreamp, rgAntiClip, rgDsd): the queue follows at once. */
+    virtual void applyReplayGain() = 0;
     virtual juce::StringArray getBackendNames() = 0;
     virtual juce::String getCurrentBackendName() = 0;
     virtual void selectBackend (const juce::String& name) = 0;

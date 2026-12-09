@@ -43,6 +43,8 @@ struct PlayableItem
     double truePeakDb = std::numeric_limits<double>::quiet_NaN();   // measured True Peak (dBTP), NaN = not yet
     int dr = 0;                                                     // Smart Ear Comfort: analysis (0 = not yet)
     double hfShareDb = std::numeric_limits<double>::quiet_NaN();
+    double replayGainDb = std::numeric_limits<double>::quiet_NaN();     // ReplayGain + preamp (dB), NaN = off
+    double replayGainPeakDb = std::numeric_limits<double>::quiet_NaN(); // the tag's peak (dBFS): used until the True Peak is measured
     /** Optional: custom stream opener (authenticated streams, caches...). Called on the decoder thread. */
     std::function<std::unique_ptr<juce::InputStream>()> openStream;
 };
@@ -149,6 +151,8 @@ public:
     /** Auto-Headroom True Peak: the measurement of a queued track arrived (message thread). It applies at once to the
         track being played (10 ms glide) and to the next ones from their first sample. */
     void setTrackTruePeak (int queueIndex, double truePeakDb);
+    /** ReplayGain of a queued track (dB, NaN = off) and its tag peak (dBFS, NaN = unknown); takes effect at once. */
+    void setTrackReplayGain (int queueIndex, double gainDb, double peakDb);
     /** Smart Ear Comfort: the analysis (DR, 6-10 kHz share) of a queued track arrived (message thread); like the True Peak. */
     void setTrackProfile (int queueIndex, int dr, double hfShareDb);
     /** Smart Ear Comfort dose (dB of automatic E9DS) of the current track; 0 when off, DSD, or dynamic / balanced. */
@@ -257,6 +261,7 @@ private:
         int planId = 0;
         double startSeconds = 0.0;
         double truePeakDb = std::numeric_limits<double>::quiet_NaN();
+        double rgDb = std::numeric_limits<double>::quiet_NaN(), rgPeakDb = std::numeric_limits<double>::quiet_NaN();
         bool truePeakInAudio = false;    // the audio thread applies the Auto-Headroom (PCM as is to the ring)
         bool pcmSource = false;
         double comfortDb = 0.0;          // Smart Ear Comfort dose of the track (PCM sources)
@@ -387,15 +392,17 @@ private:
         }
     };
     static constexpr int liveSlots = 4;
-    LiveSlot liveTp[liveSlots], liveComfort[liveSlots];
+    LiveSlot liveTp[liveSlots], liveComfort[liveSlots], liveRg[liveSlots], liveRgPeak[liveSlots];
+    std::atomic<bool> rgAntiClip { true };
     std::atomic<bool> smartOn { false };
     double comfortFor (int itemIndex, bool pcmSource, double eventDb) const noexcept;
     double decComfortDb = 0.0;
     bool decPcmSource = false;
-    double tpGainFor (int itemIndex, double eventTpDb) const noexcept;
+    double tpGainFor (int itemIndex, double eventTpDb, double eventRgDb, double eventRgPeakDb) const noexcept;
     // decoder thread: the Auto-Headroom of the track being decoded (conversions: before the resampler / modulator)
     void applyDecoderTruePeak (double* interleaved, int frames, int channels, double rate) noexcept;
     double decTpDb = std::numeric_limits<double>::quiet_NaN();
+    double decRgDb = std::numeric_limits<double>::quiet_NaN(), decRgPeakDb = std::numeric_limits<double>::quiet_NaN();
     bool decTpApply = false, decTpSnap = true;
     double decTpGain = 1.0;
     std::vector<double> planar;              // 8 × maxBlock

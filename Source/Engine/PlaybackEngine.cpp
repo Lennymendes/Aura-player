@@ -1,6 +1,7 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "PlaybackEngine.h"
 #include "../DSP/TruePeak.h"
+#include "../DSP/ReplayGain.h"
 #include "../DSP/SmartComfort.h"
 #include <algorithm>
 #include "../Audio/SacdIso.h"
@@ -290,6 +291,7 @@ void PlaybackEngine::setSettings (const EngineSettings& s, bool replanCurrent)
     tpCeiling = s.truePeakCeilingDb;
     tpAuto = s.autoTruePeak;
     smartOn = s.smartComfort;
+    rgAntiClip = s.replayGainAntiClip;
     if (replanCurrent && state.load() != State::Stopped && currentIndex.load() >= 0)
         requestFlushStart (currentIndex.load(), getPositionSeconds());
 }
@@ -339,7 +341,9 @@ void PlaybackEngine::setQueue (std::vector<PlayableItem> items, int startIndex, 
 {
     queue = std::move (items);
     stopAfterIndex = -1;
-    for (auto& l : liveTp) l.index = -1;     // a measurement of the old queue never lands on the new one
+    for (auto& l : liveTp) l.index = -1;
+    for (auto& l : liveRg) l.index = -1;
+    for (auto& l : liveRgPeak) l.index = -1;     // a measurement of the old queue never lands on the new one
     for (auto& l : liveComfort) l.index = -1;
     const int first = queue.empty() ? 0 : juce::jlimit (0, (int) queue.size() - 1, startIndex);
     {
@@ -812,12 +816,21 @@ bool PlaybackEngine::openItem (int index, double startSeconds, bool flush)
 
     // Auto-Headroom True Peak (PCM sources): the decoder applies it when it converts (before the resampler, the float -> int
     // step or the DSD modulator), the audio thread when the PCM goes to the ring as is (its gain stage + dither)
+    // ReplayGain shares that gain stage. A DSD source gets it only when the controller asked for it (finite gain) and the
+    // plan converts it to 64-bit PCM (DXD, or DSD -> DXD -> DSD); its 1-bit stream as is is never touched.
     const bool pcmSource = ! plan.source.isDsd();
-    decTpDb = pcmSource ? item.truePeakDb : std::numeric_limits<double>::quiet_NaN();
-    decTpApply = pcmSource && plan.conversion != PlaybackPlan::Conversion::None;
+    const bool dsdLevel = ! pcmSource && std::isfinite (item.replayGainDb)
+                          && (plan.conversion == PlaybackPlan::Conversion::DsdToPcm || plan.conversion == PlaybackPlan::Conversion::DsdRemodulate);
+    const bool levelOn = pcmSource || dsdLevel;
+    decTpDb = levelOn ? item.truePeakDb : std::numeric_limits<double>::quiet_NaN();
+    decRgDb = levelOn ? item.replayGainDb : std::numeric_limits<double>::quiet_NaN();
+    decRgPeakDb = levelOn ? item.replayGainPeakDb : std::numeric_limits<double>::quiet_NaN();
+    decTpApply = levelOn && plan.conversion != PlaybackPlan::Conversion::None;
     if (flush || ! sameWire) decTpSnap = true;
     RingEvent e { RingEvent::Track, bytesWritten, decoderGen, index, planId, startSeconds };
-    e.truePeakDb = pcmSource ? item.truePeakDb : std::numeric_limits<double>::quiet_NaN();
+    e.truePeakDb = decTpDb;
+    e.rgDb = decRgDb;
+    e.rgPeakDb = decRgPeakDb;
     e.truePeakInAudio = pcmSource && plan.conversion == PlaybackPlan::Conversion::None;
     e.pcmSource = pcmSource;
     e.comfortDb = comfort::classify (item.dr, item.hfShareDb).doseDb;
@@ -1062,6 +1075,7 @@ int PlaybackEngine::produce (int writableBytes)
             const int n = decoder->readDsd (tmpBytes.data(), bytesIn);
             if (n <= 0) return 0;
             int pcm = dsdConverter->process (tmpBytes.data(), n, tmpDouble.data(), dsdConverter->maxOutputFor (n));
+            applyDecoderTruePeak (tmpDouble.data(), pcm, srcCh, dsdConverter->getOutputRate());   // ReplayGain on DSD (asked for)
             if (resampler != nullptr)
             {
                 const int out = resampler->process (tmpDouble.data(), pcm, tmpDouble2.data(), resampler->maxOutputFor (pcm));
@@ -1107,6 +1121,7 @@ int PlaybackEngine::produceRemodulated (int maxOutFrames)
         consumed = decoder->readDsd (tmpBytes.data(), bytesIn);
         if (consumed <= 0) return 0;
         nd = dsdConverter->process (tmpBytes.data(), consumed, tmpDouble.data(), dsdConverter->maxOutputFor (consumed));
+        applyDecoderTruePeak (tmpDouble.data(), nd, srcCh, dsdConverter->getOutputRate());
     }
     else
     {
@@ -1528,7 +1543,7 @@ void PlaybackEngine::renderInt (int32_t* const* out, int numCh, int numFrames) n
         {
             const auto* src = reinterpret_cast<const int32_t*> (rtBytes.data());
             const double targetGain = (isFixedVolume() ? 1.0 : volume.load() * sleepFade.load (std::memory_order_relaxed))
-                                      * (currentEvent.truePeakInAudio ? tpGainFor (currentEvent.itemIndex, currentEvent.truePeakDb) : 1.0);
+                                      * (currentEvent.truePeakInAudio ? tpGainFor (currentEvent.itemIndex, currentEvent.truePeakDb, currentEvent.rgDb, currentEvent.rgPeakDb) : 1.0);
             if (activeChain != nullptr) activeChain->setTrackComfort (comfortFor (currentEvent.itemIndex, currentEvent.pcmSource, currentEvent.comfortDb));
             const bool dspOn = activeChain != nullptr && activeChain->isActive();
             const int exactBits = deviceExactBits.load();
@@ -1970,17 +1985,24 @@ void PlaybackEngine::timerCallback()
 }
 
 //==============================================================================
-double PlaybackEngine::tpGainFor (int itemIndex, double eventTpDb) const noexcept
+double PlaybackEngine::tpGainFor (int itemIndex, double eventTpDb, double eventRgDb, double eventRgPeakDb) const noexcept
 {
-    if (! tpAuto.load (std::memory_order_relaxed)) return 1.0;
-    double tp = eventTpDb;
-    if (itemIndex >= 0) liveTp[itemIndex & (liveSlots - 1)].get (itemIndex, tp);
-    return truepeak::gain (true, tp, tpCeiling.load (std::memory_order_relaxed));
+    double tp = eventTpDb, rg = eventRgDb, rgPeak = eventRgPeakDb;
+    if (itemIndex >= 0)
+    {
+        const int slot = itemIndex & (liveSlots - 1);
+        liveTp[slot].get (itemIndex, tp);
+        liveRg[slot].get (itemIndex, rg);
+        liveRgPeak[slot].get (itemIndex, rgPeak);
+    }
+    return replaygain::linear (replaygain::stageDb (tpAuto.load (std::memory_order_relaxed), tpCeiling.load (std::memory_order_relaxed),
+                                                    rgAntiClip.load (std::memory_order_relaxed), rg,
+                                                    std::isfinite (tp) ? tp : (std::isfinite (rg) ? rgPeak : tp)));
 }
 
 void PlaybackEngine::applyDecoderTruePeak (double* x, int frames, int channels, double rate) noexcept
 {
-    const double target = decTpApply ? tpGainFor (decIndex, decTpDb) : 1.0;
+    const double target = decTpApply ? tpGainFor (decIndex, decTpDb, decRgDb, decRgPeakDb) : 1.0;
     if (decTpSnap) { decTpGain = target; decTpSnap = false; }   // fresh start: the faded-in stream starts at its level
     if (target == 1.0 && decTpGain == 1.0) return;              // clean track: untouched
     const double coeff = 1.0 - std::exp (-1.0 / (0.010 * std::max (1.0, rate)));
@@ -2003,6 +2025,17 @@ void PlaybackEngine::setTrackTruePeak (int index, double tpDb)
     }
     if (index >= 0 && index < (int) queue.size()) queue[(size_t) index].truePeakDb = tpDb;
     if (index >= 0) liveTp[index & (liveSlots - 1)].put (index, tpDb);
+}
+
+void PlaybackEngine::setTrackReplayGain (int index, double gainDb, double peakDb)
+{
+    {
+        std::lock_guard<std::mutex> l (controlLock);
+        if (index >= 0 && index < (int) decoderQueue.size())
+        { decoderQueue[(size_t) index].replayGainDb = gainDb; decoderQueue[(size_t) index].replayGainPeakDb = peakDb; }
+    }
+    if (index >= 0 && index < (int) queue.size()) { queue[(size_t) index].replayGainDb = gainDb; queue[(size_t) index].replayGainPeakDb = peakDb; }
+    if (index >= 0) { liveRgPeak[index & (liveSlots - 1)].put (index, peakDb); liveRg[index & (liveSlots - 1)].put (index, gainDb); }
 }
 
 double PlaybackEngine::comfortFor (int itemIndex, bool pcmSource, double eventDb) const noexcept
@@ -2071,7 +2104,24 @@ SignalPath PlaybackEngine::getSignalPath() const
         path.add ("Décodage"_t, src.codec + " -> entiers " + juce::String (src.bitsPerSample) + " bits", "Bit à bit, sans passer par le flottant"_t,
                   PathQuality::BitPerfect);
 
-    if (tpAuto.load())
+    const bool rgOn = std::isfinite (item.replayGainDb)
+                      && (! src.isDsd() || plan.conversion == PlaybackPlan::Conversion::DsdToPcm || plan.conversion == PlaybackPlan::Conversion::DsdRemodulate);
+    if (rgOn)
+    {
+        // one gain stage: ReplayGain capped by the Auto-Headroom ceiling, or 0 dBFS (anti-clipping)
+        const auto num = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1).replaceCharacter ('.', ','); };
+        const double tp = item.truePeakDb, rg = item.replayGainDb, peak = std::isfinite (tp) ? tp : item.replayGainPeakDb;
+        const bool capped = tpAuto.load() || rgAntiClip.load();
+        const double g = replaygain::stageDb (tpAuto.load(), tpCeiling.load(), rgAntiClip.load(), rg, peak);
+        juce::String detail = "ReplayGain "_t + num (rg) + " dB";
+        if (g < rg - 0.005)
+            detail << ", " << "limité par le plafond "_t << num (tpAuto.load() ? tpCeiling.load() : 0.0) << (tpAuto.load() ? " dBTP" : " dBFS");
+        else if (capped && ! std::isfinite (peak))
+            detail << ", " << "crête en cours de mesure"_t;
+        detail << ", " << "64 bits avant toute conversion"_t;
+        path.add ("ReplayGain", "Gain appliqué : "_t + num (g) + " dB", detail, g == 0.0 ? PathQuality::BitPerfect : PathQuality::HighQuality);
+    }
+    else if (tpAuto.load())
     {
         const double tp = item.truePeakDb, ceil = tpCeiling.load();
         const auto num = [] (double v, bool sign) { return (sign && v > 0.0 ? "+" : "") + juce::String (v, 1).replaceCharacter ('.', ','); };

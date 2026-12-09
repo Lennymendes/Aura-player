@@ -111,6 +111,7 @@ public:
     bool isShuffle() const override         { return eng->isShuffle(); }
     PlaybackEngine::Repeat getRepeat() const override { return eng->getRepeat(); }
     void applyEngineSettings() override;
+    void applyReplayGain() override;
     juce::StringArray getBackendNames() override;
     juce::String getCurrentBackendName() override;
     void selectBackend (const juce::String& name) override;
@@ -167,6 +168,9 @@ public:
     void setAutoTruePeak (bool on, double ceilingDb) override;
     void setSmartComfort (bool on) override;
     void updateDspNeedsPcm();
+    bool dspNeedsPcmNow();                               // a tool on, or ReplayGain asked to apply to DSD too
+    PlayableItem withReplayGain (PlayableItem item, const TrackInfo& t, bool albumContext);
+    void pushReplayGain (int queueIndex);                // the queue's real album context (Auto mode)
     juce::StringArray getParametricPresetNames() override;
     void saveParametricPreset (const juce::String& name) override;
     bool loadParametricPreset (const juce::String& name) override;

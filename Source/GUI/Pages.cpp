@@ -1976,6 +1976,34 @@ void SettingsPage::buildAudio()
         explain ("fades");
     }
 
+    // ReplayGain: a playback setting (not part of the AURA DSP presets)
+    section ("ReplayGain");
+    {
+        auto& as = ctx.settings();
+        const juce::StringArray modes { "Désactivé"_t, "Album"_t, "Piste"_t, "Auto (album en lecture suivie, piste en aléatoire)"_t };
+        row ("Mode ReplayGain"_t, makeCombo (modes, modes[juce::jlimit (0, 3, (int) as.get ("rgMode", 0))], [this, modes] (const juce::String& v)
+        {
+            ctx.settings().set ("rgMode", juce::jmax (0, modes.indexOf (v)));
+            ctx.applyReplayGain();
+        }), 36, "Tags ReplayGain / R128 du fichier, sinon mesure BS.1770-4 d'Aura (gardée dans la bibliothèque, le fichier n'est jamais modifié). "
+                "Tout est ramené à -18 LUFS. Désactivé : bit-perfect strict."_t);
+        juce::StringArray steps;
+        for (int db = -12; db <= 12; ++db) steps.add ((db > 0 ? "+" : "") + juce::String (db) + " dB");
+        auto preamp = [this, steps] (const char* key) { return [this, steps, key] (const juce::String& v)
+        {
+            ctx.settings().set (key, steps.indexOf (v) - 12);
+            ctx.applyReplayGain();
+        }; };
+        auto stepOf = [&steps, &as] (const char* key) { return steps[juce::jlimit (0, 24, juce::roundToInt ((double) as.get (key, 0.0)) + 12)]; };
+        row ("Préampli (fichiers avec ReplayGain)"_t, makeCombo (steps, stepOf ("rgPreamp"), preamp ("rgPreamp")), 36);
+        row ("Préampli (fichiers sans ReplayGain ni mesure)"_t, makeCombo (steps, stepOf ("rgNoTagPreamp"), preamp ("rgNoTagPreamp")), 36);
+        row ("Anti-écrêtage"_t, makeToggle ((bool) as.get ("rgAntiClip", true), [this] (bool v) { ctx.settings().set ("rgAntiClip", v); ctx.applyReplayGain(); }), 36,
+             "Le gain est limité pour que la crête reste sous 0,0 dBFS (sous le plafond d'Auto-Headroom quand il est actif). "
+             "True Peak mesuré, sinon la crête du tag."_t);
+        row ("Appliquer aussi au DSD"_t, makeToggle ((bool) as.get ("rgDsd", false), [this] (bool v) { ctx.settings().set ("rgDsd", v); ctx.applyReplayGain(); }), 36,
+             "Désactivé : une source DSD n'est jamais modifiée. Activé : DSD -> DXD 64 bits, comme AURA DSP."_t);
+    }
+
     // PCM -> DSD remodulation
     section ("PCM -> DSD"_t);
     const juce::StringArray dsdTargets { "Désactivé"_t, "XZ Automatic", "DSD64", "DSD128", "DSD256" };

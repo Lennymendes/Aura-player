@@ -65,6 +65,8 @@ struct EngineSettings
     double truePeakCeilingDb = -1.0;     // -1,0 or -0,5 dBTP
     /** Smart Ear Comfort: automatic E9DS on bright / compressed masters (PCM sources), nothing on the others. Off by default. */
     bool smartComfort = false;
+    /** ReplayGain (the gains come with each PlayableItem): anti-clipping at 0 dBFS when the Auto-Headroom is off. */
+    bool replayGainAntiClip = true;
     /** PCM -> DSD: 0 = off, 64 / 128 / 256 = remodulated to that DSD rate (DoP or native) when the DAC takes it,
         xzAutomatic = the rate follows the source (see xzAutomaticTarget). */
     static constexpr int xzAutomatic = -1;
