@@ -57,7 +57,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-60 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+61 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -102,6 +102,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 138 | Convolution FIR dans la chaîne : bit-perfect coupée, fondus sans clic en DXD, fréquences, reprise, préampli commun |
 | 139 | Préréglages AURA DSP : chaîne entière basculée sans clic en 384 kHz et PCM → DSD, Bit-Perfect complet, filtre FIR supprimé, persistance |
 | 140 | Préréglages AURA DSP : bibliothèque (enregistrer, modifié *, renommer, dupliquer, supprimer, import / export .json), ancien profil et redémarrage |
+| 141 | Préréglages AURA DSP par sortie : liaison, changement de port USB (2- / (2)), identifiant système, option coupée, sortie non liée, DAC rebranché |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

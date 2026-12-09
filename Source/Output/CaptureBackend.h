@@ -5,6 +5,8 @@
 
 #include "OutputBackend.h"
 #include <atomic>
+#include <map>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -37,7 +39,26 @@ public:
     }
 
     juce::String getTypeName() const override { return "Capture"; }
-    juce::StringArray getDeviceNames() override { return { name }; }
+    juce::StringArray getDeviceNames() override
+    {
+        std::lock_guard<std::mutex> l (listLock);
+        auto n = juce::StringArray { name };
+        n.addArray (others);
+        return n;
+    }
+    juce::String getStableId (const juce::String& n) override
+    {
+        std::lock_guard<std::mutex> l (listLock);
+        const auto it = stableIds.find (n);
+        return it != stableIds.end() ? it->second : juce::String();
+    }
+    /** More devices listed after `name` (device links, a DAC unplugged and plugged back), and their system ids. */
+    void setOtherDevices (const juce::StringArray& names, std::map<juce::String, juce::String> ids = {})
+    {
+        std::lock_guard<std::mutex> l (listLock);
+        others = names;
+        stableIds = std::move (ids);
+    }
     DeviceCapabilities probe (const juce::String&) override { return capabilities; }
 
     bool open (const OutputConfig& c, juce::String& error) override
@@ -127,6 +148,9 @@ public:
     std::vector<uint8_t> capturedDsd;   // interleaved by byte
 
 private:
+    std::mutex listLock;
+    juce::StringArray others;
+    std::map<juce::String, juce::String> stableIds;
     std::atomic<RenderCallback*> callback { nullptr };
     std::vector<int32_t> intBuf;
     std::vector<uint8_t> dsdBuf;

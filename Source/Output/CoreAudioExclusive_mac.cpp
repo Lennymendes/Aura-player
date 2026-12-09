@@ -192,6 +192,19 @@ bool isWireless (const juce::String& deviceName)
         || type == kAudioDeviceTransportTypeAirPlay;
 }
 
+juce::String getDeviceUid (const juce::String& deviceName)
+{
+    const auto dev = findDevice (deviceName);
+    if (dev == kAudioObjectUnknown) return {};
+    AudioObjectPropertyAddress addr { kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal, kMain };
+    CFStringRef uid = nullptr;
+    UInt32 sz = sizeof (uid);
+    if (AudioObjectGetPropertyData (dev, &addr, 0, nullptr, &sz, &uid) != noErr || uid == nullptr) return {};
+    const auto s = juce::String::fromCFString (uid);
+    CFRelease (uid);
+    return s;
+}
+
 double getCurrentNominalRate (const juce::String& deviceName)
 {
     const auto dev = findDevice (deviceName);

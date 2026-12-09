@@ -161,6 +161,17 @@ public:
     OutputStatus getOutputStatus() const;
     /** The backend's devices; never waits for the device thread (the last list while a DAC is being opened). */
     juce::StringArray getDeviceNames();
+    /** The system id of a listed device ("" = none, or the device thread busy: names then decide). */
+    juce::String getDeviceStableId (const juce::String& name);
+    /** Watch for devices coming back (the chosen DAC is absent): the device thread lists them every 2 s (WASAPI exclusive,
+        ASIO, ALSA, CoreAudio: never the interface); JUCE's shared WASAPI / DirectSound say so by themselves.
+        The generation goes up at each change; getWatchedDeviceNames() is the list it saw. */
+    void setDeviceWatch (bool on) noexcept { deviceWatch = on; }
+    int getDeviceListGeneration() const noexcept { return deviceListGen.load(); }
+    juce::StringArray getWatchedDeviceNames();
+    /** AURA DSP: the preset and the DAC it is linked to, shown on the DSP stage of the Signal Path. */
+    void setChainLabel (const juce::String& label);
+    juce::String withChainLabel (const juce::String& detail) const;
     /** The DAC has been opening / starting for more than 250 ms on the device thread ("Ouverture du DAC…"). */
     bool isOpeningDevice() const noexcept;
     SignalPath getSignalPath() const;
@@ -429,6 +440,12 @@ private:
     std::atomic<juce::uint32> openingSinceMs { 0 };
     OutputStatus statusCache;
     juce::StringArray deviceNamesCache;
+    std::atomic<bool> deviceWatch { false };
+    std::atomic<int> deviceListGen { 0 };
+    juce::uint32 lastDeviceWatchMs = 0;
+    std::mutex watchLock;
+    juce::StringArray watchedNames;
+    juce::String chainLabel;                   // controlLock
     mutable std::mutex statusLock;
     void deviceTick();                          // device thread (or the timer without one)
     void closeDeviceNow();

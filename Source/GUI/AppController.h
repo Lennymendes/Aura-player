@@ -149,6 +149,12 @@ public:
     juce::var listeningVar() const;
     /** The FIR is about to change: the preamp may not rise until the new FIR has faded in / the old one out. */
     void holdPreampForFir();
+    /** The output changed: its linked AURA DSP preset (if the option is on). */
+    void applyDeviceLink (const juce::String& device, bool atStartup);
+    void updateChainLabel();
+    void watchChosenDevice();
+    int seenDeviceListGen = -1;
+    double lastChainLabel = 0.0;
     void setConvolutionState (bool enabled, const juce::String& filterId, double trimDb);
     void updateFirInPreamp();
     void releasePreampWhenFirSettled (int token, int waitedMs);

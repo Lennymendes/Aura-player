@@ -17,7 +17,8 @@ namespace nx
 {
 
 class JuceDeviceBackend final : public OutputBackend,
-                                private juce::AudioIODeviceCallback
+                                private juce::AudioIODeviceCallback,
+                                private juce::AudioIODeviceType::Listener
 {
 public:
     /** typeName: "CoreAudio", "ALSA", "Windows Audio" (WASAPI shared), "DirectSound"... */
@@ -27,6 +28,7 @@ public:
     juce::String getTypeName() const override;
     juce::StringArray getDeviceNames() override;
     DeviceCapabilities probe (const juce::String& deviceName) override;
+    juce::String getStableId (const juce::String& deviceName) override;
     bool open (const OutputConfig& config, juce::String& error) override;
     bool start (RenderCallback* callback) override;
     void stop() override;
@@ -39,6 +41,7 @@ public:
     static std::vector<std::unique_ptr<OutputBackend>> createAll();
 
 private:
+    void audioDeviceListChanged() override { if (onDeviceListChanged) onDeviceListChanged(); }
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs, int numOutputs,
                                            int numSamples, const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart (juce::AudioIODevice*) override;
@@ -78,6 +81,8 @@ namespace coreaudio
     bool isWireless (const juce::String& deviceName);
     /** kAudioDevicePropertyNominalSampleRate now (0 = unknown). */
     double getCurrentNominalRate (const juce::String& deviceName);
+    /** kAudioDevicePropertyDeviceUID ("" = unknown). */
+    juce::String getDeviceUid (const juce::String& deviceName);
 }
 
 /** macOS output: own IOProc (integer stream format, or the driver's Float32 written exactly), Hog Mode, formats

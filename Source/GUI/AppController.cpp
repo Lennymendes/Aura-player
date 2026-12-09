@@ -204,6 +204,7 @@ AppController::AppController (Options options)
     // the chain is always built (its processors follow their states); then DSD / bit-perfect planned for what is on
     rebuildDspChain();
     applyStudioTools();
+    applyDeviceLink (eng->getDeviceName(), true);         // another DAC than last time: its linked preset
 
     sleep = std::make_unique<SleepTimer> (*eng);
     sleep->albumOf = [this] (int i) { return i >= 0 && i < (int) queueTracks.size() ? queueTracks[(size_t) i].albumKey() : juce::String(); };
@@ -573,6 +574,7 @@ void AppController::selectBackend (const juce::String& name)
             appSettings.set ("backend", name);
             appSettings.set ("device", eng->getDeviceName());
             showMessage ("Sortie : "_t + name + " · "_t + eng->getDeviceName());
+            applyDeviceLink (eng->getDeviceName(), false);
             return;
         }
 }
@@ -582,6 +584,48 @@ void AppController::selectDevice (const juce::String& name)
     eng->setDevice (name);
     appSettings.set ("device", name);
     showMessage ("Périphérique : "_t + name);
+    applyDeviceLink (name, false);
+}
+
+void AppController::applyDeviceLink (const juce::String& device, bool atStartup)
+{
+    if (device.isEmpty()) return;
+    // at launch the chain saved is the one left (even modified): only another DAC's preset replaces it
+    if (atStartup && chainPresets->linkedPreset (device, eng->getDeviceStableId (device)) == chainPresets->activeId()) return;
+    const auto message = chainPresets->deviceChanged (device, eng->getDeviceStableId (device));
+    if (message.isNotEmpty()) showMessage (message);
+    updateChainLabel();
+}
+
+void AppController::updateChainLabel()
+{
+    // the Signal Path's DSP stage: « Préréglage X * · lié à <DAC> »
+    const auto id = chainPresets->activeId();
+    juce::String label;
+    if (chainPresets->exists (id))
+    {
+        label = "Préréglage "_t + chainPresets->nameOf (id) + (chainPresets->isModified() ? " *" : "");
+        const auto device = eng->getDeviceName();
+        if (chainPresets->linkedPreset (device, eng->getDeviceStableId (device)) == id) label << " · " << "lié à "_t << device;
+    }
+    eng->setChainLabel (label);
+}
+
+void AppController::watchChosenDevice()
+{
+    // the DAC chosen in Réglages is absent (unplugged, off) or answered nothing (shared fallback): watched until it is
+    // back, then chosen again (its linked preset with it). Nothing is listed while it is there.
+    const auto chosen = appSettings.get ("device").toString();
+    const bool lost = chosen.isNotEmpty() && (eng->getDeviceName() != chosen || eng->isOnSharedFallback());
+    eng->setDeviceWatch (lost);
+    if (! lost || eng->getDeviceListGeneration() == seenDeviceListGen) return;
+    seenDeviceListGen = eng->getDeviceListGeneration();
+    if (eng->getWatchedDeviceNames().contains (chosen))
+    {
+        eng->setDevice (chosen);
+        showMessage ("Sortie retrouvée : "_t + chosen);
+        applyDeviceLink (chosen, false);
+    }
 }
 
 void AppController::saveNasServers()
@@ -1078,6 +1122,8 @@ void AppController::timerCallback()
     lastFrame = now;
     sleep->tick();
     pushIntegrations();
+    watchChosenDevice();
+    if (now - lastChainLabel > 1.0) { lastChainLabel = now; updateChainLabel(); }
     const bool playing = eng->getState() == PlaybackEngine::State::Playing;
     const bool visualisers = ! perf::streamer();          // Streamer mode: no FFT / VU for visualisers that are off
     if (visualisers) audioAnalyzer->update (dt, playing);

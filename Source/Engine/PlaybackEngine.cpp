@@ -84,6 +84,29 @@ OutputStatus PlaybackEngine::getOutputStatus() const
     return statusCache;
 }
 
+juce::String PlaybackEngine::getDeviceStableId (const juce::String& name)
+{
+    std::unique_lock<std::recursive_mutex> l (deviceMutex, std::try_to_lock);
+    return l.owns_lock() ? backend->getStableId (name) : juce::String();
+}
+
+juce::StringArray PlaybackEngine::getWatchedDeviceNames()
+{
+    if (deviceWorker == nullptr) return getDeviceNames();          // JUCE device types: listed on this thread, as always
+    std::lock_guard<std::mutex> wl (watchLock);
+    return watchedNames;
+}
+
+void PlaybackEngine::setChainLabel (const juce::String& label)
+{
+    {
+        std::lock_guard<std::mutex> l (controlLock);
+        if (chainLabel == label) return;
+        chainLabel = label;
+    }
+    pathChangedFlag = true;
+}
+
 juce::StringArray PlaybackEngine::getDeviceNames()
 {
     std::unique_lock<std::recursive_mutex> l (deviceMutex, std::try_to_lock);
@@ -119,6 +142,15 @@ void PlaybackEngine::deviceTick()
     }
     watchDeviceStart();
     monitorPlayback();
+
+    // a chosen DAC absent: listed again every 2 s here, on the device thread (an ASIO / WASAPI scan can take a while)
+    if (deviceWatch.load() && deviceWorker != nullptr && juce::Time::getMillisecondCounter() - lastDeviceWatchMs > 2000)
+    {
+        lastDeviceWatchMs = juce::Time::getMillisecondCounter();
+        auto names = backend->getDeviceNames();
+        std::lock_guard<std::mutex> wl (watchLock);
+        if (names != watchedNames) { watchedNames = std::move (names); ++deviceListGen; }
+    }
 
     // DoP carrier idling in Stopped: release the DAC (Hog Mode, MT VAD) after 10 s. Paused keeps it, resume stays instant.
     if (state.load() == State::Stopped && keepsDopCarrier())
@@ -167,6 +199,7 @@ PlaybackEngine::PlaybackEngine (std::unique_ptr<OutputBackend> b)
     for (auto& r : requantizers) r.setBits (24);
 
     startThread (juce::Thread::Priority::high);
+    if (backend != nullptr) backend->onDeviceListChanged = [this] { ++deviceListGen; };
     if (backend != nullptr && backend->getDeviceNames().size() > 0)
         applyDevice (backend->getDeviceNames()[0]);       // nothing open yet: only a probe, the capabilities known at once
     startDeviceWorker();
@@ -196,8 +229,10 @@ void PlaybackEngine::setBackend (std::unique_ptr<OutputBackend> newBackend)
         backend->close();
         deviceRunning = false;
         backend = std::move (newBackend);
+        backend->onDeviceListChanged = [this] { ++deviceListGen; };
         activePlanId = 0;
     }
+    { std::lock_guard<std::mutex> wl (watchLock); watchedNames.clear(); }
     if (backend->getDeviceNames().size() > 0)
         applyDevice (backend->getDeviceNames()[0]);
     startDeviceWorker();
@@ -1995,6 +2030,13 @@ double PlaybackEngine::getTruePeakAttenuationDb() const
     return truepeak::attenuationDb (queue[(size_t) idx].truePeakDb, tpCeiling.load());
 }
 
+juce::String PlaybackEngine::withChainLabel (const juce::String& detail) const
+{
+    juce::String label;
+    { std::lock_guard<std::mutex> l (controlLock); label = chainLabel; }
+    return label.isEmpty() ? detail : detail.isEmpty() ? label : detail + " · " + label;
+}
+
 SignalPath PlaybackEngine::getSignalPath() const
 {
     SignalPath path;
@@ -2092,7 +2134,7 @@ SignalPath PlaybackEngine::getSignalPath() const
             else if (src.sampleRate != 352800.0)
                 path.add ("Conversion", "PCM " + formatRate (src.sampleRate) + " -> DXD 352,8 kHz", "Sinc polyphase 64 bits, 160 dB"_t, PathQuality::Enhanced);
             if (activeChain != nullptr && activeChain->isActive())
-                path.add ("DSP", activeChain->names().joinIntoString (" · "_t), "64 bits en DXD, avant le modulateur"_t, PathQuality::Enhanced);
+                path.add ("DSP", activeChain->names().joinIntoString (" · "_t), withChainLabel ("64 bits en DXD, avant le modulateur"_t), PathQuality::Enhanced);
             const int active = (int) std::lround (plan.conversionRate / 44100.0);
             const juce::String xz = plan.xzAuto ? "XZ Automatic : "_t + formatRate (src.sampleRate) + " -> DSD" + juce::String (plan.dsdTarget)
                                                      + (active < plan.dsdTarget ? ", "_t + dsdName + " (limite du DAC)"_t : juce::String()) + " · "
@@ -2131,7 +2173,9 @@ SignalPath PlaybackEngine::getSignalPath() const
             path.add ("Volume", juce::String (juce::Decibels::gainToDecibels (volume.load()), 1) + " dB",
                       "Numérique 64 bits + dither TPDF"_t, PathQuality::HighQuality);
         if (activeChain != nullptr && activeChain->isActive())
-            path.add ("DSP", activeChain->names().joinIntoString (" · "_t), "Plug-ins DSP 64 bits", PathQuality::Enhanced);
+            path.add ("DSP", activeChain->names().joinIntoString (" · "_t), withChainLabel ("Plug-ins DSP 64 bits"), PathQuality::Enhanced);
+        else if (const auto label = withChainLabel ({}); label.isNotEmpty())
+            path.add ("DSP", "AURA DSP : aucun étage actif"_t, label, PathQuality::BitPerfect);
         const bool enhancing = plan.conversion == PlaybackPlan::Conversion::Resample || plan.conversion == PlaybackPlan::Conversion::DsdToPcm
                                || (activeChain != nullptr && activeChain->isActive());
         if (plan.needsRequantize || (! isFixedVolume() && volume.load() != 1.0) || (activeChain != nullptr && activeChain->isActive()))

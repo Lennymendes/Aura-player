@@ -1344,6 +1344,10 @@ void AuraDspPanel::refreshPresetButton()
     const auto name = presets.exists (id) ? presets.nameOf (id) : juce::String();
     const auto text = name.isEmpty() ? juce::String ("Presets AURA DSP"_t) : name + (presets.isModified() ? " *" : "");
     if (presetButton.getButtonText() != text) presetButton.setButtonText (text);
+    const auto device = ctx.engine().getDeviceName();
+    const auto linked = presets.linkedPreset (device, ctx.engine().getDeviceStableId (device));
+    presetButton.setTooltip ("Préréglages de toute la chaîne : charger, enregistrer, importer, exporter (* : modifié depuis le chargement)"_t
+                             + (linked.isNotEmpty() ? "\n" + "Sortie actuelle liée à « "_t + presets.nameOf (linked) + " »" : juce::String()));
 }
 
 void AuraDspPanel::askPresetName (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done)
@@ -1416,6 +1420,28 @@ void AuraDspPanel::showPresetMenu()
                                           safe->refreshPresetButton();
                                       });
     });
+    m.addSeparator();
+    {
+        // this output's preset: loaded by itself when this DAC is chosen again (or plugged back)
+        const auto device = ctx.engine().getDeviceName();
+        const auto uid = ctx.engine().getDeviceStableId (device);
+        const auto linked = presets.linkedPreset (device, uid);
+        m.addItem ("Lier à la sortie actuelle"_t + (device.isNotEmpty() ? " (" + device + ")" : juce::String()), known && device.isNotEmpty(),
+                   known && linked == active, [this, device, uid, active]
+        {
+            ctx.dspPresets().link (device, uid, active);
+            ctx.showMessage ("« "_t + ctx.dspPresets().nameOf (active) + " » lié à "_t + device);
+            refreshPresetButton();
+        });
+        m.addItem ("Dissocier la sortie actuelle"_t, linked.isNotEmpty(), false, [this, device, uid]
+        {
+            ctx.dspPresets().unlink (device, uid);
+            ctx.showMessage ("Sortie dissociée : la chaîne ne change plus en la choisissant."_t);
+            refreshPresetButton();
+        });
+        m.addItem ("Appliquer automatiquement les profils DSP par sortie"_t, true, presets.autoByDevice(),
+                   [this] { ctx.dspPresets().setAutoByDevice (! ctx.dspPresets().autoByDevice()); });
+    }
     m.addSeparator();
     m.addItem ("Importer…"_t, [this, safe]
     {

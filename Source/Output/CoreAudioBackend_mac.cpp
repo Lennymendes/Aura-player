@@ -87,6 +87,7 @@ public:
     juce::String getTypeName() const override { return juceBackend->getTypeName(); }
     juce::StringArray getDeviceNames() override { return juceBackend->getDeviceNames(); }
     DeviceCapabilities probe (const juce::String& name) override { return juceBackend->probe (name); }
+    juce::String getStableId (const juce::String& name) override { return juceBackend->getStableId (name); }
 
     //==========================================================================
     bool open (const OutputConfig& c, juce::String& error) override

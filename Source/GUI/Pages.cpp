@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "Pages.h"
+#include "DspPresets.h"
 #include <random>
 #include <algorithm>
 #include "../Engine/DeviceProfiles.h"
@@ -1822,6 +1823,15 @@ void SettingsPage::buildAudio()
                                s.bufferMilliseconds == 0 ? "Automatique"_t : juce::String (s.bufferMilliseconds) + " ms",
                                [this] (const juce::String& v) { auto st = ctx.engine().getSettings(); st.bufferMilliseconds = v.getIntValue(); ctx.engine().setSettings (st); ctx.applyEngineSettings(); });
         row ("Tampon du périphérique"_t, buf);
+    }
+    {
+        // AURA DSP presets linked to outputs (from the AURA DSP panel's menu); an output with none keeps the chain
+        auto& presets = ctx.dspPresets();
+        row ("Profils AURA DSP par sortie"_t, makeToggle (presets.autoByDevice(), [this] (bool v) { ctx.dspPresets().setAutoByDevice (v); }), 36,
+             "En choisissant une sortie liée (ou en rebranchant son DAC), son préréglage AURA DSP est chargé. Lier : menu Presets AURA DSP › Lier à la sortie actuelle."_t);
+        for (auto& l : presets.links())
+            row (l.device + "  →  " + (presets.exists (l.presetId) ? presets.nameOf (l.presetId) : juce::String ("préréglage supprimé"_t)),
+                 makeButton ("Dissocier"_t, [this, device = l.device, uid = l.stableId] { ctx.dspPresets().unlink (device, uid); refresh(); }), 32);
     }
     const auto status = eng.getOutputStatus();
     row (status.open ? "État : "_t + status.backendName + " · "_t + formatRate (status.sampleRate) + " · "_t + status.detail : juce::String ("État : périphérique fermé (s'ouvre à la lecture)"_t), nullptr, 28);

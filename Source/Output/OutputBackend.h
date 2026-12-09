@@ -78,6 +78,11 @@ public:
     virtual juce::String getTypeName() const = 0;
     virtual juce::StringArray getDeviceNames() = 0;
     virtual DeviceCapabilities probe (const juce::String& deviceName) = 0;
+    /** An id the system keeps for the device across reboots (CoreAudio UID, WASAPI endpoint id), "" = none: names are
+        then what identifies it. Valid for a name getDeviceNames() returned. */
+    virtual juce::String getStableId (const juce::String&) { return {}; }
+    /** Set by the engine: called (message thread) when the system says devices came or went (JUCE device types). */
+    std::function<void()> onDeviceListChanged;
 
     /** Opens (or reopens with a new format) the device. Called on the message / control thread. */
     virtual bool open (const OutputConfig& config, juce::String& error) = 0;

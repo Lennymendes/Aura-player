@@ -356,3 +356,91 @@ NX_TEST_SECTION (140, "Préréglages AURA DSP : bibliothèque (enregistrer, modi
     }
 }
 
+NX_TEST_SECTION (141, "Préréglages AURA DSP par sortie : liaison, changement de port USB (2- / (2)), identifiant système, option coupée, sortie non liée, DAC rebranché")
+{
+    const bool names = nx::DspPresets::normaliseDeviceName ("Haut-parleurs (2- FiiO KA17)") == "haut-parleurs (fiio ka17)"
+                       && nx::DspPresets::normaliseDeviceName ("2- FiiO KA17") == "fiio ka17" && nx::DspPresets::normaliseDeviceName ("FiiO KA17 (2)") == "fiio ka17"
+                       && nx::DspPresets::normaliseDeviceName ("Speakers (Realtek(R) Audio)") == "speakers (realtek(r) audio)";
+    const auto data = t.tempDir.getChildFile ("presets141");
+    juce::String salonId, casqueId;
+    {
+        PresetRig rig (data, [] (nx::CaptureBackend& c) { c.name = "Casque USB"; });
+        rig.dac->setOtherDevices ({ "Haut-parleurs (FiiO KA17)", "Enceintes", "Autre DAC" }, { { "Enceintes", "{uid-enceintes}" } });
+        auto& app = *rig.app;
+        auto& p = app.dspPresets();
+        app.setStageAir (true, 1, 0.8);
+        salonId = p.saveAs ("Salon");
+        app.setStageAir (false, 1, 0.8);
+        app.setListening (nx::StudioToolsState::Monitor::Stereo, true, false);
+        casqueId = p.saveAs ("Casque");
+        p.link ("Haut-parleurs (FiiO KA17)", {}, salonId);
+        p.link ("Casque USB", {}, casqueId);
+        p.link ("Enceintes", app.engine().getDeviceStableId ("Enceintes"), salonId);
+
+        app.selectDevice ("Haut-parleurs (FiiO KA17)");
+        const bool toSalon = p.activeId() == salonId && app.stageAir().enabled.load() && ! app.studioTools().crossfeed.load();
+        app.selectDevice ("Casque USB");
+        const bool toCasque = p.activeId() == casqueId && ! app.stageAir().enabled.load() && app.studioTools().crossfeed.load();
+        // the DAC on another USB port: Windows numbers it, the link still holds
+        rig.dac->setOtherDevices ({ "Haut-parleurs (2- FiiO KA17)", "Enceintes Salon" }, { { "Enceintes Salon", "{uid-enceintes}" } });
+        app.selectDevice ("Haut-parleurs (2- FiiO KA17)");
+        const bool movedPort = p.activeId() == salonId;
+        app.selectDevice ("Casque USB");
+        // renamed, same system id: the id decides
+        app.selectDevice ("Enceintes Salon");
+        const bool byId = p.activeId() == salonId;
+        // unsaved changes: the linked preset loads anyway, the message says what was dropped
+        app.setListening (nx::StudioToolsState::Monitor::Mono, false, false);
+        const bool dirty = p.isModified();
+        const auto note = p.deviceChanged ("Casque USB", {});
+        const bool dropped = dirty && p.activeId() == casqueId && note.contains ("Salon") && ! p.isModified();
+        // an output with no link keeps the chain; the option off: nothing loads by itself
+        rig.dac->setOtherDevices ({ "Autre DAC", "Haut-parleurs (FiiO KA17)" });
+        app.selectDevice ("Autre DAC");
+        const bool kept = p.activeId() == casqueId && app.studioTools().crossfeed.load();
+        p.setAutoByDevice (false);
+        app.selectDevice ("Haut-parleurs (FiiO KA17)");
+        const bool optionOff = p.activeId() == casqueId && ! app.stageAir().enabled.load();
+        p.setAutoByDevice (true);
+        // a deleted preset takes its links with it
+        const auto temp = p.saveAs ("Temp");
+        p.link ("Autre DAC", {}, temp);
+        p.remove (temp);
+        const bool linkGone = p.linkedPreset ("Autre DAC", {}).isEmpty();
+        // the Signal Path names the preset and its DAC
+        app.selectDevice ("Casque USB");
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (1300);
+        const auto label = app.engine().withChainLabel ({});
+        const bool signalPath = label.contains ("Casque") && label.contains ("Casque USB");
+        t.check (names && toSalon && toCasque && movedPort && byId && dropped && kept && optionOff && linkGone && signalPath,
+                 "liaison par sortie : chargement au choix de la sortie, même DAC sur un autre port (« 2- », « (2) »), identifiant système prioritaire, modifications abandonnées dites, sortie non liée = chaîne gardée, option coupée respectée ["_t
+                     + juce::String ((int) names) + juce::String ((int) toSalon) + juce::String ((int) toCasque) + juce::String ((int) movedPort) + juce::String ((int) byId)
+                     + juce::String ((int) dropped) + juce::String ((int) kept) + juce::String ((int) optionOff) + juce::String ((int) linkGone) + juce::String ((int) signalPath)
+                     + "] " + label + " · " + note.replaceCharacter ('\n', ' '));
+    }
+    {
+        // the chosen DAC is absent at launch: watched (listed by the device thread, never the interface) until it is back,
+        // then chosen again with its linked preset
+        auto settings = juce::JSON::parse (data.getChildFile ("settings.json"));
+        settings.getDynamicObject()->setProperty ("device", "DAC USB");
+        juce::Array<juce::var> links;
+        auto* l = new juce::DynamicObject();
+        l->setProperty ("device", "DAC USB");
+        l->setProperty ("stableId", "");
+        l->setProperty ("preset", salonId);
+        links.add (juce::var (l));
+        settings.getDynamicObject()->setProperty ("dspDeviceLinks", links);
+        data.getChildFile ("settings.json").replaceWithText (juce::JSON::toString (settings));
+        PresetRig rig (data, [] (nx::CaptureBackend& c) { c.name = "Casque USB"; c.deviceThread = true; });
+        auto& app = *rig.app;
+        auto pump = [&] (int ms) { const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
+                                   while (juce::Time::getMillisecondCounter() < end) juce::MessageManager::getInstance()->runDispatchLoopUntil (20); };
+        pump (500);
+        const bool absent = app.engine().getDeviceName() == "Casque USB";
+        rig.dac->setOtherDevices ({ "DAC USB" });
+        for (int i = 0; i < 40 && app.engine().getDeviceName() != "DAC USB"; ++i) pump (200);
+        pump (300);
+        t.check (absent && app.engine().getDeviceName() == "DAC USB" && app.dspPresets().activeId() == salonId && app.stageAir().enabled.load(),
+                 "DAC choisi absent au lancement puis rebranché : retrouvé par le fil du DAC, choisi de nouveau, son préréglage lié chargé"_t);
+    }
+}

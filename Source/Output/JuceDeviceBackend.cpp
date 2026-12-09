@@ -9,11 +9,22 @@ JuceDeviceBackend::JuceDeviceBackend (std::unique_ptr<juce::AudioIODeviceType> t
 {
     typeName = type->getTypeName();
     type->scanForDevices();
+    type->addListener (this);                  // CoreAudio, WASAPI, DirectSound: the system's device notifications
 }
 
 JuceDeviceBackend::~JuceDeviceBackend()
 {
+    type->removeListener (this);
     close();
+}
+
+juce::String JuceDeviceBackend::getStableId (const juce::String& deviceName)
+{
+   #if JUCE_MAC
+    if (typeName == "CoreAudio") return coreaudio::getDeviceUid (deviceName);
+   #endif
+    juce::ignoreUnused (deviceName);
+    return {};
 }
 
 juce::String JuceDeviceBackend::getTypeName() const

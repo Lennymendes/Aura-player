@@ -71,6 +71,12 @@ public:
         return names;
     }
 
+    juce::String getStableId (const juce::String& name) override
+    {
+        const auto it = ids.find (name);
+        return it != ids.end() ? juce::String (it->second.c_str()) : juce::String();
+    }
+
     DeviceCapabilities probe (const juce::String& name) override
     {
         if (ids.empty()) getDeviceNames();
