@@ -1748,5 +1748,16 @@
  "Plus d'outils · minuterie de veille : ": "More tools · sleep timer: ",
  "Minuterie de veille…": "Sleep timer…",
  "Studio View : DR, True Peak, Hi-Res, spectre": "Studio View: DR, True Peak, Hi-Res, spectrum",
- "Lecteur flottant (mini-lecteur)": "Floating player (mini player)"
+ "Lecteur flottant (mini-lecteur)": "Floating player (mini player)",
+ "Image introuvable ou trop lourde (80 Mo au plus)": "Image not found or too large (80 MB at most)",
+ "Impossible d'enregistrer l'image dans le dossier Aura": "Could not save the image in the Aura folder",
+ "Minimaliste": "Minimalist",
+ "Classique": "Classic",
+ "Dégradé pochette": "Artwork gradient",
+ "Image personnalisée": "Custom image",
+ "Par défaut : maillage dynamique": "Default: dynamic mesh",
+ "Image d'arrière-plan": "Background image",
+ "Style immersif": "Immersive style",
+ "Classique, Sonoma et Minimaliste ; Solarium et Spectrum Deck avec Aura Premium. Fenêtre plus haute que large : la pochette passe au-dessus des paroles (portrait). Les thèmes (.nxtheme : immersive.json, --nx-immersive-*) et les plug-ins peuvent aussi la modifier.": "Classic, Sonoma and Minimalist; Solarium and Spectrum Deck with Aura Premium. A window taller than wide puts the artwork above the lyrics (portrait). Themes (.nxtheme: immersive.json, --nx-immersive-*) and plug-ins can change it too.",
+ "Noir pur : fond #000000, pensé pour les écrans OLED (aucun rendu animé). Image personnalisée : une copie est gardée dans le dossier Aura.": "Pure black: #000000 background, made for OLED screens (nothing animated). Custom image: a copy is kept in the Aura folder."
 }

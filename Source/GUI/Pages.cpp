@@ -1,6 +1,7 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "Pages.h"
 #include "Profile.h"
+#include "Immersive.h"
 #include "DspPresets.h"
 #include <random>
 #include <algorithm>
@@ -2300,19 +2301,14 @@ void SettingsPage::buildInterface()
 
     section ("Vue immersive"_t);
     const auto imm = ctx.settings().get ("immersive");
-    const juce::StringArray layouts { "Partagée : pochette + paroles"_t, "Centrée : grande pochette"_t, "Minimale"_t };
-    const auto current = imm.getProperty ("layout", "split").toString();
-    row ("Disposition de la vue immersive"_t, makeCombo (layouts, current == "centered" ? layouts[1] : current == "minimal" ? layouts[2] : layouts[0],
-         [this, layouts] (const juce::String& v)
+    row ("Style immersif"_t, nullptr, 26, "Classique, Sonoma et Minimaliste ; Solarium et Spectrum Deck avec Aura Premium. Fenêtre plus haute que large : "
+                                           "la pochette passe au-dessus des paroles (portrait). Les thèmes (.nxtheme : immersive.json, --nx-immersive-*) "
+                                           "et les plug-ins peuvent aussi la modifier."_t);
+    fullRow (new ImmersivePicker (ctx, ImmersivePicker::Kind::Style), ImmersivePicker::idealHeight (ImmersivePicker::Kind::Style));
+    row ("Type d'arrière-plan"_t, nullptr, 26, "Noir pur : fond #000000, pensé pour les écrans OLED (aucun rendu animé). Image personnalisée : "
+                                               "une copie est gardée dans le dossier Aura."_t);
+    fullRow (new ImmersivePicker (ctx, ImmersivePicker::Kind::Background), ImmersivePicker::idealHeight (ImmersivePicker::Kind::Background));
     {
-        auto o = ctx.settings().get ("immersive");
-        if (! o.isObject()) o = juce::var (new juce::DynamicObject());
-        o.getDynamicObject()->setProperty ("layout", v == layouts[1] ? "centered" : v == layouts[2] ? "minimal" : "split");
-        ctx.settings().set ("immersive", o);
-    }), 36, "Les thèmes (.nxtheme : immersive.json, --nx-immersive-*) et les plug-ins peuvent aussi la modifier."_t);
-    {
-        const juce::StringArray kinds { "Maillage en dégradé"_t, "Pochette floutée"_t, "Couleur unie"_t, "Noir pur (Vide)"_t };
-        const juce::StringArray ids { "mesh", "blur", "solid", "black" };
         auto setImm = [this] (const juce::String& key, const juce::var& v)
         {
             auto o = ctx.settings().get ("immersive");
@@ -2320,9 +2316,6 @@ void SettingsPage::buildInterface()
             o.getDynamicObject()->setProperty (key, v);
             ctx.settings().set ("immersive", o);
         };
-        row ("Type d'arrière-plan"_t, makeCombo (kinds, kinds[juce::jmax (0, ids.indexOf (imm.getProperty ("background", "mesh").toString()))],
-                                                   [kinds, ids, setImm] (const juce::String& v) { setImm ("background", ids[juce::jmax (0, kinds.indexOf (v))]); }), 36,
-            "Noir pur : fond #000000, pensé pour les écrans OLED (aucun rendu animé)."_t);
         auto* lum = new juce::Slider (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
         lum->setRange (10.0, 100.0, 1.0);
         lum->setValue (100.0 * juce::jlimit (0.1, 1.0, (double) imm.getProperty ("brightness", 1.0)), juce::dontSendNotification);

@@ -3,6 +3,7 @@
 #include "../Ext/AudioAnalyzer.h"
 #include "../Engine/DeviceProfiles.h"
 #include "../Audio/AudioDecoder.h"
+#include "../Core/ImageDecode.h"
 
 namespace nx
 {
@@ -20,7 +21,7 @@ void ImmersiveConfig::apply (const juce::var& json, const juce::String& origin)
     if (o->hasProperty ("layout"))
     {
         const auto l = o->getProperty ("layout").toString();
-        if (l == "split" || l == "centered" || l == "minimal") { layout = l; any = true; }
+        if (styleIds().contains (l)) { layout = l; any = true; }
     }
     boolKey ("lyrics", lyrics);
     boolKey ("waveform", waveform);
@@ -34,7 +35,7 @@ void ImmersiveConfig::apply (const juce::var& json, const juce::String& origin)
     if (o->hasProperty ("background"))
     {
         const auto b = o->getProperty ("background").toString();
-        if (b == "mesh" || b == "blur" || b == "solid" || b == "black") { background = b; any = true; }
+        if (backgroundIds().contains (b)) { background = b; any = true; }
     }
     if (o->hasProperty ("brightness")) { brightness = juce::jlimit (0.1f, 1.0f, (float) o->getProperty ("brightness")); any = true; }
     if (any) source = origin;
@@ -91,7 +92,200 @@ ImmersiveConfig ImmersiveConfig::resolve (AppContext& ctx)
     c.applyTheme (ctx.theme());
     c.apply (ctx.settings().get ("immersive"), "réglages"_t);
     c.apply (ctx.layout.getProperty ("immersive", {}), "plug-in");
+    if (isPremiumStyle (c.layout) && ! ctx.isPremium()) c.layout = "split";          // Aura Free: Classique (the choice is kept)
+    if (c.background == "image" && ! backgroundFile (ctx).existsAsFile()) c.background = "mesh";
     return c;
+}
+
+juce::File ImmersiveConfig::backgroundFile (AppContext& ctx) { return ctx.userDataDirectory().getChildFile ("Backgrounds").getChildFile ("immersive.png"); }
+
+bool ImmersiveConfig::importBackground (AppContext& ctx, const juce::File& file, juce::String& error)
+{
+    if (! file.existsAsFile() || file.getSize() > 80 * 1024 * 1024) { error = "Image introuvable ou trop lourde (80 Mo au plus)"_t; return false; }
+    auto img = imagedec::decode (file);
+    if (! img.isValid()) { error = "Ce fichier n'est pas une image PNG, JPG ou WebP lisible"_t; return false; }
+    // kept at 2560 px at most: the background is drawn under a vignette, never larger than the screen
+    if (juce::jmax (img.getWidth(), img.getHeight()) > 2560)
+    {
+        const double k = 2560.0 / juce::jmax (img.getWidth(), img.getHeight());
+        img = img.rescaled (juce::roundToInt (img.getWidth() * k), juce::roundToInt (img.getHeight() * k), juce::Graphics::highResamplingQuality);
+    }
+    auto dest = backgroundFile (ctx);
+    dest.getParentDirectory().createDirectory();
+    juce::MemoryOutputStream png;
+    if (! juce::PNGImageFormat().writeImageToStream (img, png) || ! dest.replaceWithData (png.getData(), png.getDataSize()))
+    {
+        error = "Impossible d'enregistrer l'image dans le dossier Aura"_t;
+        return false;
+    }
+    return true;
+}
+
+juce::String immersiveStyleName (const juce::String& id)
+{
+    if (id == "centered") return "Sonoma";
+    if (id == "minimal") return "Minimaliste"_t;
+    if (id == "solarium") return "Solarium";
+    if (id == "deck") return "Spectrum Deck";
+    return "Classique"_t;
+}
+
+juce::String immersiveBackgroundName (const juce::String& id)
+{
+    if (id == "gradient") return "Dégradé pochette"_t;
+    if (id == "blur") return "Pochette floutée"_t;
+    if (id == "solid") return "Couleur unie"_t;
+    if (id == "image") return "Image personnalisée"_t;
+    if (id == "black") return "Noir pur (Vide)"_t;
+    return "Par défaut : maillage dynamique"_t;
+}
+
+//==============================================================================
+ImmersivePicker::ImmersivePicker (AppContext& c, Kind k) : ctx (c), kind (k) {}
+
+juce::Rectangle<int> ImmersivePicker::cardBounds (int i) const
+{
+    const int n = kind == Kind::Style ? ImmersiveConfig::styleIds().size() : ImmersiveConfig::backgroundIds().size();
+    const int gap = 12, w = juce::jmax (80, (getWidth() - gap * (n - 1)) / n);
+    return { i * (w + gap), 0, w, getHeight() };
+}
+
+void ImmersivePicker::choose (int i)
+{
+    const auto ids = kind == Kind::Style ? ImmersiveConfig::styleIds() : ImmersiveConfig::backgroundIds();
+    if (i < 0 || i >= ids.size()) return;
+    const auto id = ids[i];
+    auto store = [this] (const char* key, const juce::String& value)
+    {
+        auto o = ctx.settings().get ("immersive");
+        if (! o.isObject()) o = juce::var (new juce::DynamicObject());
+        o.getDynamicObject()->setProperty (key, value);
+        ctx.settings().set ("immersive", o);
+        repaint();
+        if (onChange) onChange();
+    };
+    if (kind == Kind::Style)
+    {
+        if (ImmersiveConfig::isPremiumStyle (id) && ! ctx.isPremium()) { ctx.showUpsell (UpsellReason::ImmersiveStyle); return; }
+        store ("layout", id);
+        return;
+    }
+    if (id == "image")
+    {
+        // the user's picture: copied into the Aura folder (the original may move), then chosen
+        chooser = std::make_unique<juce::FileChooser> ("Image d'arrière-plan"_t, juce::File::getSpecialLocation (juce::File::userPicturesDirectory), "*.png;*.jpg;*.jpeg;*.webp");
+        juce::Component::SafePointer<ImmersivePicker> safe (this);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe, store] (const juce::FileChooser& fc)
+        {
+            if (safe == nullptr || ! fc.getResult().existsAsFile()) return;
+            juce::String error;
+            if (ImmersiveConfig::importBackground (safe->ctx, fc.getResult(), error)) store ("background", "image");
+            else safe->ctx.showMessage (error);
+        });
+        return;
+    }
+    store ("background", id);
+}
+
+void ImmersivePicker::mouseUp (const juce::MouseEvent& e)
+{
+    const int n = kind == Kind::Style ? ImmersiveConfig::styleIds().size() : ImmersiveConfig::backgroundIds().size();
+    for (int i = 0; i < n; ++i)
+        if (cardBounds (i).contains (e.getPosition())) { choose (i); return; }
+}
+
+void ImmersivePicker::paint (juce::Graphics& g)
+{
+    const auto& t = ctx.theme();
+    const auto cfg = ImmersiveConfig::resolve (ctx);
+    const auto chosenLayout = ctx.settings().get ("immersive").getProperty ("layout", "split").toString();
+    const auto mouse = getMouseXYRelative();
+    const auto ids = kind == Kind::Style ? ImmersiveConfig::styleIds() : ImmersiveConfig::backgroundIds();
+    const juce::Colour a = t.accent(), b = t.accent2();
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        const auto card = cardBounds (i).toFloat();
+        const auto id = ids[i];
+        const bool on = kind == Kind::Style ? chosenLayout == id : cfg.background == id;
+        const bool hot = card.contains (mouse.toFloat());
+        auto preview = card.withHeight (card.getHeight() - 30.0f).reduced (6.0f);
+        // the miniature: its background...
+        {
+            juce::Graphics::ScopedSaveState keep (g);
+            juce::Path clip;
+            clip.addRoundedRectangle (preview, 10.0f);
+            g.reduceClipRegion (clip);
+            const auto bgId = kind == Kind::Background ? id : juce::String ("mesh");
+            if (bgId == "black") g.fillAll (juce::Colours::black);
+            else if (bgId == "solid") { g.setColour (a.darker (0.85f)); g.fillRect (preview); }
+            else if (bgId == "gradient") { g.setGradientFill (juce::ColourGradient (a, preview.getX(), preview.getY(), b.darker (0.5f), preview.getRight(), preview.getBottom(), false)); g.fillRect (preview); }
+            else if (bgId == "blur") { g.setGradientFill (juce::ColourGradient (b.darker (0.3f), preview.getCentreX(), preview.getCentreY(), a.darker (0.8f), preview.getX(), preview.getY(), true)); g.fillRect (preview); }
+            else if (bgId == "image")
+            {
+                g.setColour (t.bg());
+                g.fillRect (preview);
+                style::drawIcon (g, style::Icon::FolderPlus, preview.withSizeKeepingCentre (28, 28), t.textDim());
+            }
+            else
+            {
+                g.setColour (a.darker (0.9f));
+                g.fillRect (preview);
+                for (int k = 0; k < 3; ++k)
+                {
+                    const auto c = k == 1 ? b : a;
+                    const juce::Point<float> p (preview.getX() + preview.getWidth() * (0.25f + 0.25f * (float) k), preview.getY() + preview.getHeight() * (k == 1 ? 0.35f : 0.65f));
+                    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.6f), p.x, p.y, c.withAlpha (0.0f), p.x + preview.getHeight() * 0.6f, p.y, true));
+                    g.fillRect (preview);
+                }
+            }
+            // ... and for a style, where the artwork, titles, lyrics and meters go
+            if (kind == Kind::Style)
+            {
+                const auto w = preview.getWidth(), h = preview.getHeight();
+                auto art = [&] (juce::Rectangle<float> r) { g.setGradientFill (juce::ColourGradient (b, r.getX(), r.getY(), a, r.getRight(), r.getBottom(), false)); g.fillRoundedRectangle (r, 3.0f); };
+                auto lines = [&] (juce::Rectangle<float> r, int n, bool centred)
+                {
+                    for (int k = 0; k < n; ++k)
+                    {
+                        const float lw = r.getWidth() * (k == n / 2 ? 0.9f : 0.6f + 0.1f * (float) (k % 3));
+                        g.setColour (juce::Colours::white.withAlpha (k == n / 2 ? 0.9f : 0.35f));
+                        g.fillRoundedRectangle (centred ? r.getCentreX() - lw / 2 : r.getX(), r.getY() + (float) k * r.getHeight() / (float) n, lw, 3.0f, 1.5f);
+                    }
+                };
+                const auto p = preview.reduced (w * 0.08f, h * 0.1f);
+                if (id == "split") { art (p.withWidth (p.getHeight() * 0.7f).withHeight (p.getHeight() * 0.7f)); lines (p.withTrimmedLeft (p.getWidth() * 0.55f), 6, false); }
+                else if (id == "centered") { art (p.withSizeKeepingCentre (p.getHeight() * 0.62f, p.getHeight() * 0.62f).translated (0, -p.getHeight() * 0.1f)); lines (p.withTop (p.getBottom() - 8.0f), 1, true); }
+                else if (id == "minimal") art (p.withSizeKeepingCentre (p.getHeight() * 0.5f, p.getHeight() * 0.5f));
+                else if (id == "solarium")
+                {
+                    const auto c = p.withSizeKeepingCentre (p.getHeight() * 0.6f, p.getHeight() * 0.6f).withY (p.getY());
+                    g.setGradientFill (juce::ColourGradient (a.withAlpha (0.7f), c.getCentreX(), c.getCentreY(), a.withAlpha (0.0f), c.getCentreX() + c.getWidth(), c.getCentreY(), true));
+                    g.fillEllipse (c.expanded (c.getWidth() * 0.6f));
+                    art (c);
+                    lines (p.withTop (p.getBottom() - p.getHeight() * 0.3f), 3, true);
+                }
+                else
+                {
+                    art (p.withWidth (p.getHeight() * 0.55f).withHeight (p.getHeight() * 0.55f));
+                    auto deck = p.withTrimmedLeft (p.getWidth() * 0.45f);
+                    for (int k = 0; k < 10; ++k)
+                    {
+                        const float bh = deck.getHeight() * (0.25f + 0.7f * std::abs (std::sin ((float) k * 1.3f)));
+                        g.setColour (k % 2 == 0 ? a : b);
+                        g.fillRect (deck.getX() + (float) k * deck.getWidth() / 10.0f, deck.getBottom() - bh, deck.getWidth() / 14.0f, bh);
+                    }
+                }
+            }
+        }
+        g.setColour (on ? a : t.border().withMultipliedAlpha (hot ? 2.0f : 1.0f));
+        g.drawRoundedRectangle (preview.expanded (2.0f), 11.0f, on ? 2.2f : 1.0f);
+        const bool pro = kind == Kind::Style && ImmersiveConfig::isPremiumStyle (id) && ! ctx.isPremium();
+        g.setColour (on ? t.textCol() : t.textDim());
+        g.setFont (style::font (12.5f, on));
+        auto label = card.withTop (card.getBottom() - 26.0f);
+        g.drawText (kind == Kind::Style ? immersiveStyleName (id) : immersiveBackgroundName (id), label, juce::Justification::centred, true);
+        if (pro) style::drawProBadge (g, { preview.getRight() - 4.0f, preview.getY() - 4.0f }, a, t.bg());
+    }
 }
 
 //==============================================================================
@@ -271,7 +465,7 @@ void ImmersiveView::placeHeart()
     // next to the title line of paint(): after its end when centred, after the text when left-aligned
     const auto* t = ctx.currentTrack();
     if (t == nullptr || infoArea.isEmpty()) return;
-    const bool centred = config.layout != "split" || ! config.lyrics;
+    const bool centred = (config.layout != "split" && config.layout != "deck") || ! config.lyrics || getHeight() > getWidth();
     const int w = juce::jmin ((int) style::textWidth (style::font (30.0f, true), t->title), infoArea.getWidth() - 80);
     const int x = centred ? infoArea.getCentreX() + w / 2 + 10 : infoArea.getX() + w + 10;
     favButton.setBounds (juce::jmin (x, infoArea.getRight() - 34), infoArea.getY() + 3, 34, 34);
@@ -300,6 +494,29 @@ void ImmersiveView::renderField()
     const auto base = palette.empty() ? t.bg() : palette.front().darker (0.85f);
     g.fillAll (base);
     if (config.background == "solid") return;
+    if (config.background == "gradient")
+    {
+        // the artwork's colours, still: a diagonal gradient through its palette
+        juce::ColourGradient grad (palette.empty() ? t.accent() : palette.front(), 0.0f, 0.0f,
+                                   palette.size() > 1 ? palette.back().darker (0.4f) : t.bg(), 192.0f, 120.0f, false);
+        for (size_t k = 1; k + 1 < palette.size(); ++k) grad.addColour ((double) k / (double) (palette.size() - 1), palette[k].withMultipliedSaturation (1.15f));
+        g.setGradientFill (grad);
+        g.fillAll();
+        return;
+    }
+    if (config.background == "image")
+    {
+        const auto f = ImmersiveConfig::backgroundFile (ctx);
+        if (f.getLastModificationTime() != userBackgroundTime)
+        {
+            userBackgroundTime = f.getLastModificationTime();
+            const auto img = imagedec::decode (f);
+            userBackground = img.isValid() ? img.rescaled (384, juce::jmax (1, 384 * img.getHeight() / juce::jmax (1, img.getWidth())), juce::Graphics::highResamplingQuality)
+                                           : juce::Image();
+        }
+        if (userBackground.isValid()) g.drawImage (userBackground, field.getBounds().toFloat(), juce::RectanglePlacement::fillDestination);
+        return;
+    }
     if (config.background == "blur")
     {
         if (blurredArt.isValid()) g.drawImage (blurredArt, field.getBounds().toFloat(), juce::RectanglePlacement::fillDestination);
@@ -365,13 +582,36 @@ void ImmersiveView::resized()
     waveform.setBounds (bottom.reduced (0, 4).withSizeKeepingCentre (juce::jmin (bottom.getWidth(), 1100), juce::jmin (88, bottom.getHeight())));
     r.removeFromBottom (12);
 
-    const bool split = config.layout == "split" && config.lyrics;
+    const bool portrait = getHeight() > getWidth();
+    const bool split = config.layout == "split" && config.lyrics && ! portrait;
     const bool minimal = config.layout == "minimal";
-    lyricsView.setVisible (config.lyrics && ! minimal);
+    lyricsView.setVisible (config.lyrics && ! minimal && config.layout != "deck");
     overlaySlot.setVisible (! overlaySlot.isEmpty());
     if (! overlaySlot.isEmpty()) overlaySlot.setBounds (r.removeFromBottom (juce::jmin (150, overlaySlot.getPreferredHeight())).withWidth (juce::jmin (r.getWidth(), 520)));
 
-    if (split)
+    if (config.layout == "solarium")
+    {
+        // Solarium: the artwork large and high, a halo of its colours (paint), the lyrics over the lower part of the screen
+        auto info = r.removeFromBottom (config.tech ? 120 : 80);
+        const int art = juce::roundToInt ((float) juce::jmin (r.getWidth(), r.getHeight()) * 0.78f * juce::jlimit (0.5f, 1.2f, config.artworkScale));
+        artwork.setBounds (r.withSizeKeepingCentre (art, art).withY (r.getY()));
+        if (config.lyrics) lyricsView.setBounds (r.withTrimmedTop (juce::jmax (0, art - art / 3)).withSizeKeepingCentre (juce::jmin (r.getWidth(), 900), r.getHeight() - juce::jmax (0, art - art / 3)));
+        infoArea = info.removeFromTop (78);
+        techArea = config.tech ? info.removeFromTop (40) : juce::Rectangle<int>();
+        metersArea = {};
+    }
+    else if (config.layout == "deck")
+    {
+        // Spectrum Deck: the artwork and its titles on the left, a deck of meters (spectrum, VU) on the right
+        auto left = r.removeFromLeft (r.getWidth() * 38 / 100);
+        r.removeFromLeft (40);
+        const int art = juce::roundToInt ((float) juce::jmin (left.getWidth(), left.getHeight() - 130) * juce::jlimit (0.5f, 1.0f, config.artworkScale));
+        artwork.setBounds (left.removeFromTop (art).withSizeKeepingCentre (art, art));
+        infoArea = left.removeFromTop (78);
+        techArea = config.tech ? left.removeFromTop (44) : juce::Rectangle<int>();
+        metersArea = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), r.getWidth() * 2 / 3));
+    }
+    else if (split)
     {
         auto left = r.removeFromLeft (r.getWidth() * 45 / 100);
         r.removeFromLeft (40);
@@ -381,6 +621,16 @@ void ImmersiveView::resized()
         techArea = config.tech ? left.removeFromTop (44) : juce::Rectangle<int>();
         metersArea = (config.vu || config.spectrum) ? left.removeFromTop (juce::jmin (90, left.getHeight())) : juce::Rectangle<int>();
         lyricsView.setBounds (r);
+    }
+    else if (portrait && config.lyrics && ! minimal)
+    {
+        // portrait (a window taller than wide): the artwork over its titles, the lyrics under them
+        const int art = juce::roundToInt ((float) juce::jmin (r.getWidth(), r.getHeight() * 42 / 100) * juce::jlimit (0.5f, 1.2f, config.artworkScale));
+        artwork.setBounds (r.removeFromTop (art).withSizeKeepingCentre (art, art));
+        infoArea = r.removeFromTop (78);
+        techArea = config.tech ? r.removeFromTop (40) : juce::Rectangle<int>();
+        lyricsView.setBounds (r);
+        metersArea = {};
     }
     else
     {
@@ -450,8 +700,21 @@ void ImmersiveView::paint (juce::Graphics& g)
     }
 
     const auto& t = ctx.theme();
+    if (config.layout == "solarium" && ! palette.empty())
+    {
+        // the halo: the artwork's colours radiating around it, slowly breathing
+        const auto a = artwork.getBounds().toFloat();
+        const float breathe = 1.0f + 0.04f * (float) std::sin (phase * 0.6 * config.motion);
+        for (size_t k = 0; k < juce::jmin ((size_t) 3, palette.size()); ++k)
+        {
+            const float rad = a.getWidth() * (0.85f + 0.22f * (float) k) * breathe;
+            g.setGradientFill (juce::ColourGradient (palette[k].withMultipliedSaturation (1.3f).withAlpha (0.42f - 0.1f * (float) k), a.getCentreX(), a.getCentreY(),
+                                                     palette[k].withAlpha (0.0f), a.getCentreX() + rad, a.getCentreY(), true));
+            g.fillEllipse (a.withSizeKeepingCentre (rad * 2.0f, rad * 2.0f));
+        }
+    }
     auto info = infoArea;
-    const bool centred = config.layout != "split" || ! config.lyrics;
+    const bool centred = (config.layout != "split" && config.layout != "deck") || ! config.lyrics || getHeight() > getWidth();
     const auto just = centred ? juce::Justification::centred : juce::Justification::centredLeft;
     if (const auto* tr = ctx.currentTrack())
     {
@@ -508,7 +771,19 @@ void ImmersiveView::paint (juce::Graphics& g)
     if (! metersArea.isEmpty())
     {
         auto m = metersArea.toFloat();
-        if (config.vu && config.spectrum)
+        if (config.layout == "deck")
+        {
+            // the deck: a glass panel, the spectrum large, the two VU bars under it
+            g.setColour (juce::Colours::black.withAlpha (0.28f));
+            g.fillRoundedRectangle (m, 18.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.12f));
+            g.drawRoundedRectangle (m.reduced (0.5f), 18.0f, 1.0f);
+            auto inner = m.reduced (22.0f);
+            paintSpectrum (g, inner.removeFromTop (inner.getHeight() * 0.72f));
+            inner.removeFromTop (14.0f);
+            paintMeters (g, inner);
+        }
+        else if (config.vu && config.spectrum)
         {
             paintMeters (g, m.removeFromTop (m.getHeight() * 0.4f));
             m.removeFromTop (6.0f);
@@ -531,13 +806,21 @@ void ImmersiveView::showMenu()
         ctx.settings().set ("immersive", o);
         refreshConfig();
     };
-    m.addItem ("Partagée : pochette + paroles"_t, true, config.layout == "split", [set] { set ("layout", "split"); });
-    m.addItem ("Centrée : grande pochette"_t, true, config.layout == "centered", [set] { set ("layout", "centered"); });
-    m.addItem ("Minimale"_t, true, config.layout == "minimal", [set] { set ("layout", "minimal"); });
+    const juce::StringArray ids = ImmersiveConfig::styleIds();
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        const bool pro = ImmersiveConfig::isPremiumStyle (ids[i]) && ! ctx.isPremium();
+        m.addItem (immersiveStyleName (ids[i]) + (pro ? "  ·  PRO" : ""), true, config.layout == ids[i], [this, set, id = ids[i], pro]
+        {
+            if (pro) { ctx.showUpsell (UpsellReason::ImmersiveStyle); return; }
+            set ("layout", id);
+        });
+    }
     m.addSeparator();
     juce::PopupMenu bg, lum;
-    const std::pair<const char*, juce::String> kinds[] = { { "mesh", "Maillage en dégradé"_t }, { "blur", "Pochette floutée"_t }, { "solid", "Couleur unie"_t }, { "black", "Noir pur (Vide)"_t } };
-    for (auto& [id, name] : kinds) bg.addItem (name, true, config.background == id, [set, k = juce::String (id)] { set ("background", k); });
+    for (auto& id : ImmersiveConfig::backgroundIds())
+        if (id != "image" || ImmersiveConfig::backgroundFile (ctx).existsAsFile())
+            bg.addItem (immersiveBackgroundName (id), true, config.background == id, [set, id] { set ("background", id); });
     for (const int pc : { 25, 50, 75, 100 })
         lum.addItem (juce::String (pc) + " %", config.background != "black", std::abs (config.brightness - (float) pc / 100.0f) < 0.01f, [set, pc] { set ("brightness", (double) pc / 100.0); });
     m.addSubMenu ("Type d'arrière-plan"_t, bg);

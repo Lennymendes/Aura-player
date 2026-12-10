@@ -64,7 +64,7 @@ NX_TEST_SECTION (151, "Réglages en 6 onglets : chaque réglage une fois et une 
     };
     const bool placed = tabOf ("Langue / Language") == "profil" && tabOf ("Pilote"_t) == "audio" && tabOf ("Memory Play"_t) == "lecture"
                         && tabOf ("Mode ReplayGain"_t) == "lecture" && tabOf ("Auto-Headroom True Peak"_t) == "lecture"
-                        && tabOf ("Disposition de la vue immersive"_t) == "immersive" && tabOf ("Rechercher automatiquement en ligne"_t) == "immersive"
+                        && tabOf ("Style immersif"_t) == "immersive" && tabOf ("Rechercher automatiquement en ligne"_t) == "immersive"
                         && tabOf ("Ajouter un dossier"_t) == "bibliotheque" && tabOf ("Discord Rich Presence"_t) == "apropos"
                         && tabOf ("Mode Streamer / Gaming"_t) == "apropos" && tabOf ("Fréquence de sortie"_t) == "audio";
     t.check (placed, "réglages à leur place : langue (Profil), pilote (Audio), Memory Play / ReplayGain / Auto-Headroom (Lecture), "

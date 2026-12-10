@@ -16,12 +16,16 @@ namespace nx
 
 struct ImmersiveConfig
 {
-    juce::String layout = "split";     // split | centered | minimal
+    // styles: split (Classique) | centered (Sonoma) | minimal (Minimaliste) | solarium | deck (Spectrum Deck) — the last two
+    // are Premium (Aura Free shows Classique instead); a window taller than wide stacks the artwork over the lyrics (portrait)
+    juce::String layout = "split";
     bool lyrics = true, waveform = true, vu = false, spectrum = false, tech = true, controls = true;
     float artworkScale = 1.0f;         // relative size of the artwork
     float motion = 1.0f;               // background animation speed (0 = still)
     float blur = 1.0f;                 // 0..1: how much of the blurred artwork shows through the colour field
-    juce::String background = "mesh";  // mesh (gradient of the artwork colours) | blur (blurred artwork) | solid (dark dominant colour) | black (#000000, OLED)
+    // mesh (moving field of the artwork colours) | gradient (still gradient of the artwork colours) | blur (blurred artwork) |
+    // solid (dark dominant colour) | image (the user's picture, <data>/Backgrounds) | black (#000000, OLED)
+    juce::String background = "mesh";
     float brightness = 1.0f;           // 0.1..1: maximum brightness of the background only (artwork, lyrics and controls are not dimmed)
     juce::String source;               // where the last values came from (tests / debug): "défaut", "thème", "réglages", "plug-in"
 
@@ -31,7 +35,37 @@ struct ImmersiveConfig
     void applyTheme (const Theme& t);
     juce::var toVar() const;
     static ImmersiveConfig resolve (AppContext& ctx);
+    static bool isPremiumStyle (const juce::String& layout) { return layout == "solarium" || layout == "deck"; }
+    static juce::StringArray styleIds() { return { "split", "centered", "minimal", "solarium", "deck" }; }
+    static juce::StringArray backgroundIds() { return { "mesh", "gradient", "blur", "solid", "image", "black" }; }
+    /** The user's background picture (copied there by importBackground). */
+    static juce::File backgroundFile (AppContext&);
+    static bool importBackground (AppContext&, const juce::File& image, juce::String& error);
 };
+
+/** Réglages › Immersive & Paroles: preview cards of the styles or of the backgrounds, drawn from the theme's colours. */
+class ImmersivePicker : public juce::Component
+{
+public:
+    enum class Kind { Style, Background };
+    ImmersivePicker (AppContext&, Kind);
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override { repaint(); }
+    static int idealHeight (Kind) { return 150; }
+    juce::Rectangle<int> cardBounds (int i) const;
+    /** What a click on card i does (tests). */
+    void choose (int i);
+    std::function<void()> onChange;
+private:
+    AppContext& ctx;
+    Kind kind;
+    std::unique_ptr<juce::FileChooser> chooser;
+};
+
+/** Names shown for the styles (Classique, Sonoma, Minimaliste, Solarium, Spectrum Deck) and the backgrounds. */
+juce::String immersiveStyleName (const juce::String& id);
+juce::String immersiveBackgroundName (const juce::String& id);
 
 /** Dominant colours of an image (k-means on a 48 × 48 thumbnail, saturated colours favoured). */
 std::vector<juce::Colour> extractPalette (const juce::Image& image, int count = 4);
@@ -97,7 +131,8 @@ private:
     void placeHeart();
     std::vector<juce::Colour> palette;
     juce::String paletteKey;
-    juce::Image field, blurredArt;
+    juce::Image field, blurredArt, userBackground;
+    juce::Time userBackgroundTime;
     double phase = 0.0, lastMouse = 0.0;
     juce::Rectangle<int> infoArea, metersArea, techArea;
 };
