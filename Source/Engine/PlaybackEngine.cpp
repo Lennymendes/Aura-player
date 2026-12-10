@@ -713,7 +713,7 @@ bool PlaybackEngine::openItem (int index, double startSeconds, bool flush)
     {
         // Memory Play: the file is copied into RAM (in the background, playback starts at once).
         if (s.memoryPlay)
-            if (auto m = MemoryPlayStream::open (juce::File (filePath), (juce::int64) juce::jmax (1, s.memoryPlayMaxMb) * 1024 * 1024))
+            if (auto m = MemoryPlayStream::open (juce::File (filePath), (juce::int64) juce::jmax (1, s.memoryPlayMaxMb) * 1024 * 1024, fromCue))
             {
                 stream = std::move (m);
                 inMemory = true;

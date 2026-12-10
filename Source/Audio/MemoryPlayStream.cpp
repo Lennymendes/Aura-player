@@ -25,7 +25,7 @@ MemoryPlayStream::Shared::~Shared()
     if (data != nullptr) resident -= size;
 }
 
-std::unique_ptr<MemoryPlayStream> MemoryPlayStream::open (const juce::File& file, juce::int64 maxBytes)
+std::unique_ptr<MemoryPlayStream> MemoryPlayStream::open (const juce::File& file, juce::int64 maxBytes, bool shareWithPrevious)
 {
     const auto size = file.getSize();
     if (size <= 0 || size > maxBytes || ! file.existsAsFile()) return nullptr;
@@ -37,7 +37,7 @@ std::unique_ptr<MemoryPlayStream> MemoryPlayStream::open (const juce::File& file
     const auto key = file.getFullPathName() + "|" + juce::String (size) + "|" + juce::String (file.getLastModificationTime().toMilliseconds());
     {
         std::lock_guard<std::mutex> l (cacheLock);
-        if (auto s = lastShared.lock(); s != nullptr && lastKey == key && ! s->failed.load() && ! s->cancel.load())
+        if (auto s = lastShared.lock(); shareWithPrevious && s != nullptr && lastKey == key && ! s->failed.load() && ! s->cancel.load())
             return std::unique_ptr<MemoryPlayStream> (new MemoryPlayStream (std::move (s)));
     }
 
