@@ -258,7 +258,8 @@ NX_TEST_SECTION (145, "ReplayGain : BS.1770-4 à toutes les fréquences, tags mu
         auto ratio = [&pcm] (const std::vector<int32_t>& got)
         {
             double a = 0.0, b = 0.0;
-            for (size_t i = 0; i < std::min (got.size(), pcm.size()); ++i) { a += (double) got[i] * got[i]; b += (double) pcm[i] * pcm[i]; }
+            // from 0,5 s: the gain stage glides to its value at the start (no step), like the volume
+            for (size_t i = 44100; i < std::min (got.size(), pcm.size()); ++i) { a += (double) got[i] * got[i]; b += (double) pcm[i] * pcm[i]; }
             return b > 0.0 ? std::sqrt (a / b) : 0.0;
         };
         const auto off = run (none, none, nullptr);
