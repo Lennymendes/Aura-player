@@ -54,13 +54,13 @@ NX_TEST_SECTION (150, "Éditions Free / Premium v1.0.0 : étages Premium contour
     const bool e9Invite = app.getUpsellCount() == before + 1 && app.getLastUpsell() == nx::UpsellReason::DspPremium && ! app.e9ds().enabled.load();
     app.setSmartComfort (true);
     const bool smartInvite = ! app.engine().getSettings().smartComfort && app.getLastUpsell() == nx::UpsellReason::DspPremium;
-    const int beforeBp = app.getUpsellCount();
-    app.dspPresets().load (nx::DspPresets::bitPerfectId);
-    const bool bitPerfectFree = app.getUpsellCount() == beforeBp && saved ("e9ds") && saved ("stageAir");
+    const int beforePreset = app.getUpsellCount();
     app.dspPresets().load (nx::DspPresets::safeEarId);
-    const bool presetInvite = app.getUpsellCount() == beforeBp + 1 && app.dspPresets().saveAs ("Mine").isEmpty();
-    t.check (e9Invite && smartInvite && bitPerfectFree && presetInvite,
-             "Free : un étage Premium invite sans rien changer, Bit-Perfect reste libre, un préréglage nommé invite"_t);
+    const bool presetInvite = app.getUpsellCount() == beforePreset + 1 && app.dspPresets().saveAs ("Mine").isEmpty()
+                              && saved ("e9ds") && saved ("stageAir") && saved ("convolution");
+    t.check (e9Invite && smartInvite && presetInvite,
+             "Free : un étage Premium invite sans rien changer, un préréglage nommé invite "_t
+             + juce::String ((int) e9Invite) + juce::String ((int) smartInvite) + juce::String ((int) presetInvite));
 
     // 3. Free: Studio View, NAS, DXD upsampling and PCM -> DSD are Premium; the plan ignores what Free cannot play
     app.showStudioView();
@@ -92,10 +92,17 @@ NX_TEST_SECTION (150, "Éditions Free / Premium v1.0.0 : étages Premium contour
     const int beforePremium = app.getUpsellCount();
     app.setE9ds (true, 7000.0, 5.0, 0);
     app.showStudioView();
-    app.dspPresets().load (nx::DspPresets::safeEarId);
-    const bool noInvite = app.getUpsellCount() == beforePremium;
+    const bool saveFree = app.dspPresets().saveAs ("Mine").isNotEmpty();   // (loading Safe Ear would switch every stage off)
+    const bool noInvite = saveFree && app.getUpsellCount() == beforePremium;
     app.deactivateLicense();
     const bool offAgain = ! app.isPremium() && ! app.e9ds().enabled.load() && ! app.convolution().isEnabled() && saved ("e9ds") && saved ("convolution");
     t.check (restored && noInvite && offAgain,
-             "clé de test : tout revient tel qu'enregistré ; retirée : de nouveau contourné, rien de perdu ("_t + err + ")");
+             "clé de test : tout revient tel qu'enregistré ; retirée : de nouveau contourné, rien de perdu "_t
+             + juce::String ((int) restored) + juce::String ((int) noInvite) + juce::String ((int) offAgain) + " " + err);
+
+    // 5. Free: the built-in Bit-Perfect works without an invitation (everything off, by the user's choice)
+    const int beforeBp = app.getUpsellCount();
+    app.dspPresets().load (nx::DspPresets::bitPerfectId);
+    t.check (app.getUpsellCount() == beforeBp && app.dspPresets().activeId() == nx::DspPresets::bitPerfectId && ! saved ("e9ds") && ! saved ("convolution"),
+             "Free : le préréglage intégré Bit-Perfect reste libre (tout coupé, sans invitation)"_t);
 }
