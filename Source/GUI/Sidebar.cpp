@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "Sidebar.h"
+#include "Profile.h"
 #include "LibraryActions.h"
 #include "Logo.h"
 #include "../Providers/MediaProvider.h"
@@ -185,7 +186,7 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
         return;
     }
     const int i = itemAt (e.y);
-    if (i == -2) { ctx.navigate ({ PageId::Settings }); return; }
+    if (i == -2) { ctx.navigate ({ PageId::Settings, profile::isSet (ctx) ? "profil" : "" }); return; }
     if (i == -3) { ctx.setLayoutOption ("sidebar", "wide"); juce::MessageManager::callAsync ([this] { search.grabKeyboardFocus(); }); return; }
     if (i < 0) return;
     if (quickAddBounds (i).contains (e.getPosition())) { addMusicFolder(); return; }
@@ -443,12 +444,26 @@ void Sidebar::paint (juce::Graphics& g)
         g.setColour (style::neutral().withAlpha (0.06f));
         g.fillRoundedRectangle (s.toFloat(), 8.0f);
     }
+    const bool showProfile = profile::isSet (ctx);
     if (compact)
     {
-        style::drawIcon (g, style::Icon::Settings, s.toFloat().withSizeKeepingCentre (18, 18), t.textCol().withAlpha (0.8f));
+        if (showProfile) profile::drawAvatar (g, ctx, s.toFloat().withSizeKeepingCentre (26, 26));
+        else style::drawIcon (g, style::Icon::Settings, s.toFloat().withSizeKeepingCentre (18, 18), t.textCol().withAlpha (0.8f));
         return;
     }
     auto sr = s.reduced (8, 0);
+    if (showProfile)
+    {
+        // the profile instead of the plain settings entry: avatar, name, the gear at the end (a click opens Réglages › Profil)
+        profile::drawAvatar (g, ctx, sr.removeFromLeft (26).toFloat().withSizeKeepingCentre (26, 26));
+        sr.removeFromLeft (10);
+        style::drawIcon (g, style::Icon::Settings, sr.removeFromRight (18).toFloat().withSizeKeepingCentre (16, 16), t.textDim());
+        g.setColour (t.textCol());
+        g.setFont (style::font (14.0f, true));
+        const auto n = profile::name (ctx);
+        g.drawText (n.isNotEmpty() ? n : "Réglages"_t, sr, juce::Justification::centredLeft, true);
+        return;
+    }
     style::drawIcon (g, style::Icon::Settings, sr.removeFromLeft (20).toFloat().withSizeKeepingCentre (18, 18), t.textCol().withAlpha (0.8f));
     sr.removeFromLeft (10);
     g.setColour (t.textCol());

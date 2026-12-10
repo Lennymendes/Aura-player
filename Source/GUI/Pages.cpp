@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "Pages.h"
+#include "Profile.h"
 #include "DspPresets.h"
 #include <random>
 #include <algorithm>
@@ -2236,6 +2237,13 @@ void SettingsPage::buildLibrary()
 
 void SettingsPage::buildInterface()
 {
+    section ("Profil"_t);
+    {
+        auto* editor = new profile::Editor (ctx);
+        editor->onChange = [this] { ctx.profileChanged(); };
+        fullRow (editor, profile::Editor::idealHeight);
+    }
+
     section ("Personnalisez Aura"_t);
     const juce::StringArray langs { juce::String::fromUTF8 ("Fran\xc3\xa7" "ais"), "English" };
     row ("Langue / Language"_t, makeCombo (langs, i18n::isEnglish() ? juce::String ("English") : langs[0], [this] (const juce::String& v)

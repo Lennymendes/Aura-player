@@ -1,10 +1,11 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // First-run assistant (« Personnalisez Aura »), also from Réglages › Interface › « Relancer l'assistant » :
 //   1. language and theme   2. layout   3. detected audio device (+ optimal profile in one click)
-//   4. music sources (local folder, NAS / Jellyfin)
+//   4. music sources (local folder, NAS / Jellyfin)   5. your profile (name, avatar; can be skipped)
 #pragma once
 
 #include "Widgets.h"
+#include "Profile.h"
 
 namespace nx
 {
@@ -17,7 +18,7 @@ public:
     void finish();
     int getStep() const noexcept { return step; }
     void setStep (int s);
-    static constexpr int numSteps = 4;
+    static constexpr int numSteps = 5;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -39,6 +40,7 @@ private:
     void paintLayout (juce::Graphics&, juce::Rectangle<int>);
     void paintDevice (juce::Graphics&, juce::Rectangle<int>);
     void paintSources (juce::Graphics&, juce::Rectangle<int>);
+    void paintProfile (juce::Graphics&, juce::Rectangle<int>);
     void searchNas();
 
     AppContext& ctx;
@@ -48,6 +50,9 @@ private:
     juce::TextButton skipButton, backButton, nextButton, folderButton, nasButton, nasConnect;
     juce::TextEditor nasAddress;
     juce::ComboBox deviceBox;
+public:
+    profile::Editor profileEditor;            // step 5 (tests reach it)
+private:
     juce::String nasStatus;
     bool nasSearching = false;
 };

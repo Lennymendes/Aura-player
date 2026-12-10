@@ -112,6 +112,7 @@ public:
     PlaybackEngine::Repeat getRepeat() const override { return eng->getRepeat(); }
     void applyEngineSettings() override;
     void applyReplayGain() override;
+    void profileChanged() override;
     juce::StringArray getBackendNames() override;
     juce::String getCurrentBackendName() override;
     void selectBackend (const juce::String& name) override;

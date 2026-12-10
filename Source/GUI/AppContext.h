@@ -227,6 +227,8 @@ public:
     virtual void setLanguage (const juce::String& code) = 0;
     /** Layout presets of the onboarding / settings: sidebar "wide" | "compact", player "bottom" | "top". */
     virtual void setLayoutOption (const juce::String& key, const juce::var& value) = 0;
+    /** The profile (name / avatar) changed: the sidebar shows it. */
+    virtual void profileChanged() = 0;
     virtual bool isSleepBlocked() = 0;
     /** Streamer / Gaming mode: interface refresh reduced to a minimum (saved in the settings). */
     virtual bool isStreamerMode() = 0;

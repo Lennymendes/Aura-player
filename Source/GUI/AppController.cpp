@@ -448,6 +448,8 @@ void AppController::showUpdateAvailable (const UpdateInfo& info, bool userAsked)
     }), true);
 }
 
+void AppController::profileChanged() { if (auto* m = getMainComponent()) m->sidebar.repaint(); }
+
 void AppController::applyPremiumDsp()
 {
     // Aura Free: FIR, E9DS and Stage Air run switched off; their saved settings stay as they are (Premium again: back on)

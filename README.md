@@ -13,7 +13,7 @@ Windows (ASIO, WASAPI exclusif) · Linux (ALSA). Logiciel **propriétaire** (voi
 - **Interface NX** : verre dépoli sur la pochette floutée, barre latérale en trois piliers (Local,
   Favoris, Playlists) étendue ou compacte, filtres par qualité en pastilles (DXD, DSD, Hi-Res, CD), pages artistes
   (photo, bannière, biographie), réglages en fenêtre modale à 6 onglets (Profil & Apparence, Audio & Sortie DAC, Lecture & Volume, Immersive & Paroles, Bibliothèque & Réseau, Intégrations & Licence) avec tableau de bord matériel, vue immersive plein écran,
-  assistant de premier démarrage, interface en français ou en anglais.
+  assistant de premier démarrage (dont une étape profil : nom d'affichage, 8 avatars dessinés ou photo importée, gardés sur l'ordinateur), interface en français ou en anglais.
 - **AURA DSP** (64 bits, préampli commun sans écrêtage) : égaliseur casque avec la base **OPRA** embarquée (profils
   paramétriques hors ligne), égaliseur paramétrique 7 à 20 bandes, **convolution FIR 64 bits** (correction de pièce :
   .wav REW / Acourate / rePhase, paquets .zip multi-fréquences, .cfg True Stereo ; FFT `pffft` en double), Stage Air,
@@ -86,7 +86,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-71 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+72 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -142,6 +142,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 149 | Linux : MPRIS2 (org.mpris.MediaPlayer2.aura), pochette, volume verrouillé, anti-veille, sans bus de session |
 | 150 | Éditions Free / Premium v1.0.0 : étages Premium contournés sans perte, Bit-Perfect libre, invitations, clé de test |
 | 151 | Réglages en 6 onglets : chaque réglage une fois et une seule, anciens onglets redirigés, LRCLIB pour un nouveau profil |
+| 152 | Profil : nom, 8 avatars intégrés, photo importée (256 px), refus d'un faux fichier, étape de l'assistant, Réglages › Profil |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

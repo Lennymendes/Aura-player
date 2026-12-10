@@ -11,8 +11,11 @@ namespace nx
 
 OnboardingWizard::OnboardingWizard (AppContext& c)
     : ctx (c), skipButton ("Passer"_t), backButton ("Précédent"_t), nextButton ("Suivant"_t),
-      folderButton ("Choisir le dossier musical…"_t), nasButton ("Rechercher les serveurs NAS / Jellyfin"_t), nasConnect ("Ajouter"_t)
+      folderButton ("Choisir le dossier musical…"_t), nasButton ("Rechercher les serveurs NAS / Jellyfin"_t), nasConnect ("Ajouter"_t),
+      profileEditor (c)
 {
+    addChildComponent (profileEditor);
+    profileEditor.onChange = [this] { ctx.profileChanged(); repaint(); };
     for (auto* b : { &skipButton, &backButton, &nextButton, &folderButton, &nasButton, &nasConnect }) addChildComponent (b);
     addChildComponent (nasAddress);
     addChildComponent (deviceBox);
@@ -133,6 +136,15 @@ void OnboardingWizard::layoutStep()
         addr.removeFromRight (8);
         nasAddress.setBounds (addr);
     }
+    const bool profileStep = step == 4;
+    profileEditor.setVisible (profileStep);
+    if (profileStep)
+    {
+        // the system's first name as a suggestion only: nothing is saved unless typed
+        profileEditor.nameField.setTextToShowWhenEmpty (profile::systemFirstName().isNotEmpty() ? profile::systemFirstName() + "  ·  " + "votre nom d'affichage"_t
+                                                                                               : juce::String ("Votre nom d'affichage (facultatif)"_t), ctx.theme().textDim());
+        profileEditor.setBounds (c.getX() + 40, c.getY() + 186, c.getWidth() - 80, profile::Editor::idealHeight);
+    }
     const bool device = step == 2;
     deviceBox.setVisible (device);
     if (device)
@@ -241,11 +253,12 @@ void OnboardingWizard::paint (juce::Graphics& g)
         g.fillRoundedRectangle (dot, 4.0f);
     }
     r.removeFromTop (18);
-    const juce::String titles[] = { "Personnalisez Aura"_t, "Disposition Aura"_t, "Votre matériel audio"_t, "Vos sources musicales"_t };
+    const juce::String titles[] = { "Personnalisez Aura"_t, "Disposition Aura"_t, "Votre matériel audio"_t, "Vos sources musicales"_t, "Votre profil"_t };
     const juce::String subs[] = { "Choisissez la langue, le mode sombre ou clair et votre couleur d'accent. Tout se change ensuite dans les réglages."_t,
                                   "Comment voulez-vous organiser le lecteur, et quelle place pour la barre d'écoute ?"_t,
                                   "Aura a détecté votre interface : activez le profil optimal en un clic."_t,
-                                  "Indiquez où se trouve votre musique : un dossier local et / ou un serveur NAS / Jellyfin du réseau."_t };
+                                  "Indiquez où se trouve votre musique : un dossier local et / ou un serveur NAS / Jellyfin du réseau."_t,
+                                  "Un nom et un avatar pour Aura, gardés sur cet ordinateur. Vous pouvez passer cette étape."_t };
     g.setColour (t.textDim());
     g.setFont (style::font (12.5f, true));
     g.drawText ("ÉTAPE "_t + juce::String (step + 1) + " / " + juce::String (numSteps), r.removeFromTop (18), juce::Justification::centredLeft);
@@ -263,7 +276,8 @@ void OnboardingWizard::paint (juce::Graphics& g)
         case 0: paintLanguage (g, r); break;
         case 1: paintLayout (g, r); break;
         case 2: paintDevice (g, r); break;
-        default: paintSources (g, r); break;
+        case 3: paintSources (g, r); break;
+        default: paintProfile (g, r); break;
     }
 }
 
@@ -497,6 +511,17 @@ void OnboardingWizard::paintSources (juce::Graphics& g, juce::Rectangle<int> r)
             g.setColour (t.textCol());
             g.drawText (juce::String::fromUTF8 ("\xe2\x97\x8f ") + sv.name, nasIn.removeFromTop (22), juce::Justification::centredLeft, true);
         }
+}
+
+void OnboardingWizard::paintProfile (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    // under the editor: what Aura does online by default (lyrics), said once here
+    const auto& t = ctx.theme();
+    auto note = r.withTrimmedTop (profile::Editor::idealHeight + 8);
+    g.setColour (t.textDim());
+    g.setFont (style::font (12.5f));
+    g.drawFittedText ("Paroles : quand un morceau n'a pas de paroles locales, Aura les cherche sur lrclib.net (titre, artiste, album, durée). "
+                      "Désactivable dans Réglages › Immersive & Paroles."_t, note.removeFromTop (40), juce::Justification::topLeft, 2);
 }
 
 } // namespace nx
