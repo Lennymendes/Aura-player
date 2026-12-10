@@ -86,7 +86,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-75 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+76 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -146,6 +146,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 153 | Vue immersive : 5 styles (Solarium, Spectrum Deck en Premium), portrait, 6 arrière-plans, cartes d'aperçu |
 | 154 | Pochettes animées : WebP image par image, GIF sous 64 Mo, mouvement lent, désactivées par défaut et en mode Streamer |
 | 155 | Commandes sans fenêtre : boucle A-B en un bouton, muet et retour, 100 % bit-perfect, gain ReplayGain appliqué |
+| 156 | Pont local Stream Deck : 127.0.0.1 seulement, jeton, streamdeck.json atomique (0600), SSE, 8 clients, commandes |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |
@@ -183,7 +184,7 @@ Le DAC du banc est virtuel (`CaptureBackend`) : il enregistre ce que le moteur e
 | `Source/Library` | SQLite, tags, scanner + veille, paroles locales (LRC / TXT, tags) |
 | `Source/Providers` | flux HTTP progressifs, UPnP / DLNA, Qobuz, Tidal (DASH fMP4), Spotify, YouTube Music, fusion |
 | `Source/GUI` | interface (fond, verre, barre latérale, pages, En cours, paroles, Signal Path, mini-lecteur, fenêtre Réglages + tableau de bord, assistant, vue immersive, dessins des DAC) |
-| `Source/Remote` | Aura Remote : serveur HTTP local, jeton, API JSON (la web app est `Resources/remote/index.html`) |
+| `Source/Remote` | Aura Remote : serveur HTTP local, jeton, API JSON (la web app est `Resources/remote/index.html`) ; pont local Stream Deck (127.0.0.1, SSE + POST) |
 | `Source/Platform` | touches multimédia, mesures système (CPU, RAM), anti-veille, pont AuraEngine X |
 | `Resources/i18n` | dictionnaire anglais `en.json` (clé = texte français) ; `tools/i18n_check.py` liste les textes sans traduction |
 | `Source/Ext` | thèmes, plug-ins JS et DSP, analyseur (spectre, VU, oscilloscope) |

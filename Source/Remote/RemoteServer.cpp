@@ -106,7 +106,7 @@ void RemoteServer::run()
 
 void RemoteServer::send (juce::StreamingSocket& s, int status, const juce::String& mime, const void* data, size_t size, const char* cacheControl)
 {
-    const char* text = status == 200 ? "OK" : status == 403 ? "Forbidden" : status == 404 ? "Not Found" : "Bad Request";
+    const char* text = status == 200 ? "OK" : status == 403 ? "Forbidden" : status == 404 ? "Not Found" : status == 503 ? "Service Unavailable" : "Bad Request";
     juce::String head;
     head << "HTTP/1.1 " << status << " " << text << "\r\n"
          << "Content-Type: " << mime << "\r\n"
@@ -117,22 +117,35 @@ void RemoteServer::send (juce::StreamingSocket& s, int status, const juce::Strin
     if (size > 0) s.write (data, (int) size);
 }
 
-void RemoteServer::handle (juce::StreamingSocket& s)
+void RemoteServer::sendText (juce::StreamingSocket& s, int status, const juce::String& mime, const juce::String& text)
 {
+    send (s, status, mime, text.toRawUTF8(), text.getNumBytesAsUTF8());
+}
+
+bool RemoteServer::tokenMatches (const juce::String& given, const juce::String& expected)
+{
+    int diff = (int) (given.length() ^ expected.length());
+    for (int i = 0; i < juce::jmin (given.length(), expected.length()); ++i) diff |= (int) (given[i] ^ expected[i]);
+    return diff == 0 && expected.isNotEmpty();
+}
+
+RemoteServer::Request RemoteServer::readRequest (juce::StreamingSocket& s)
+{
+    Request r;
     // Read the request (headers, then the body announced by Content-Length).
     juce::MemoryBlock buf;
     char tmp[4096];
     int headerEnd = -1;
     while (headerEnd < 0 && buf.getSize() < 32768)
     {
-        if (s.waitUntilReady (true, 3000) != 1) return;
+        if (s.waitUntilReady (true, 3000) != 1) return r;
         const int n = s.read (tmp, (int) sizeof (tmp), false);
-        if (n <= 0) return;
+        if (n <= 0) return r;
         buf.append (tmp, (size_t) n);
         const auto str = juce::String::fromUTF8 ((const char*) buf.getData(), (int) buf.getSize());
         headerEnd = str.indexOf ("\r\n\r\n");
     }
-    if (headerEnd < 0) return;
+    if (headerEnd < 0) return r;
     const auto all = juce::String::fromUTF8 ((const char*) buf.getData(), (int) buf.getSize());
     const auto head = all.substring (0, headerEnd);
     auto body = all.substring (headerEnd + 4);
@@ -149,10 +162,9 @@ void RemoteServer::handle (juce::StreamingSocket& s)
         if (n <= 0) break;
         body += juce::String::fromUTF8 (tmp, n);
     }
-    ++requests;
 
     // Parameters: query string + form body
-    juce::StringPairArray params;
+    auto& params = r.params;
     auto addPairs = [&params] (const juce::String& q)
     {
         for (auto& pair : juce::StringArray::fromTokens (q, "&", {}))
@@ -167,10 +179,26 @@ void RemoteServer::handle (juce::StreamingSocket& s)
     addPairs (target.fromFirstOccurrenceOf ("?", false, false));
     if (method == "POST" && ! body.trimStart().startsWith ("{")) addPairs (body.trim());
 
-    auto sendText = [&s] (int status, const juce::String& mime, const juce::String& text)
-    {
-        send (s, status, mime, text.toRawUTF8(), text.getNumBytesAsUTF8());
-    };
+
+    // "Authorization: Bearer <token>" (the Stream Deck plugin) counts as ?k=
+    for (auto& l : lines)
+        if (l.startsWithIgnoreCase ("authorization:") && ! params.containsKey ("k"))
+            params.set ("k", l.fromFirstOccurrenceOf (":", false, false).trim().fromFirstOccurrenceOf ("Bearer ", false, true).trim());
+    r.ok = true;
+    r.method = method;
+    r.path = path;
+    r.body = body;
+    return r;
+}
+
+void RemoteServer::handle (juce::StreamingSocket& s)
+{
+    const auto req = readRequest (s);
+    if (! req.ok) return;
+    ++requests;
+    const auto& path = req.path;
+    const auto& params = req.params;
+    auto sendText = [&s] (int status, const juce::String& mime, const juce::String& text) { RemoteServer::sendText (s, status, mime, text); };
 
     if (path == "/" || path == "/index.html")
     {
@@ -190,11 +218,7 @@ void RemoteServer::handle (juce::StreamingSocket& s)
     if (! path.startsWith ("/api/")) { sendText (404, "text/plain", "not found"); return; }
 
     // Token check (constant time)
-    const auto expected = getToken();
-    const auto given = params["k"];
-    int diff = (int) (given.length() ^ expected.length());
-    for (int i = 0; i < juce::jmin (given.length(), expected.length()); ++i) diff |= (int) (given[i] ^ expected[i]);
-    if (diff != 0 || expected.isEmpty()) { sendText (403, "application/json", R"({"error":"token"})"); return; }
+    if (! tokenMatches (params["k"], getToken())) { sendText (403, "application/json", R"({"error":"token"})"); return; }
 
     if (path == "/api/state") { sendText (200, "application/json", getState()); return; }
     if (path == "/api/cmd")

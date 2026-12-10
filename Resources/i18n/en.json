@@ -1761,5 +1761,15 @@
  "Classique, Sonoma et Minimaliste ; Solarium et Spectrum Deck avec Aura Premium. Fenêtre plus haute que large : la pochette passe au-dessus des paroles (portrait). Les thèmes (.nxtheme : immersive.json, --nx-immersive-*) et les plug-ins peuvent aussi la modifier.": "Classic, Sonoma and Minimalist; Solarium and Spectrum Deck with Aura Premium. A window taller than wide puts the artwork above the lyrics (portrait). Themes (.nxtheme: immersive.json, --nx-immersive-*) and plug-ins can change it too.",
  "Noir pur : fond #000000, pensé pour les écrans OLED (aucun rendu animé). Image personnalisée : une copie est gardée dans le dossier Aura.": "Pure black: #000000 background, made for OLED screens (nothing animated). Custom image: a copy is kept in the Aura folder.",
  "Utiliser les pochettes animées  ·  Consommation moyenne": "Use animated covers  ·  Medium usage",
- "cover.webp ou cover.gif animés dans le dossier de l'album, sinon un lent mouvement de la pochette. Sollicite davantage le processeur et la batterie ; 64 Mo de mémoire au plus par pochette (au-delà, la pochette fixe reste). Toujours fixe en mode Streamer.": "Animated cover.webp or cover.gif in the album folder, otherwise a slow motion of the artwork. Uses more CPU and battery; 64 MB of memory at most per cover (beyond that, the still artwork stays). Always still in Streamer mode."
+ "cover.webp ou cover.gif animés dans le dossier de l'album, sinon un lent mouvement de la pochette. Sollicite davantage le processeur et la batterie ; 64 Mo de mémoire au plus par pochette (au-delà, la pochette fixe reste). Toujours fixe en mode Streamer.": "Animated cover.webp or cover.gif in the album folder, otherwise a slow motion of the artwork. Uses more CPU and battery; 64 MB of memory at most per cover (beyond that, the still artwork stays). Always still in Streamer mode.",
+ "Pont local Stream Deck (127.0.0.1)": "Local Stream Deck bridge (127.0.0.1)",
+ "Pour le plugin Elgato Stream Deck « Aura Player » (touches et molettes Stream Deck+). Accessible depuis cet ordinateur seulement, jamais depuis le réseau. Le plugin se connecte tout seul : le port et un jeton, renouvelé à chaque lancement, sont écrits dans streamdeck.json, dans le dossier Aura.": "For the Elgato Stream Deck plugin “Aura Player” (keys and Stream Deck+ dials). Reachable from this computer only, never from the network. The plugin connects by itself: the port and a token, renewed at each launch, are written to streamdeck.json in the Aura folder.",
+ "aucun plugin connecté": "no plugin connected",
+ "plugin connecté": "plugin connected",
+ "plugins connectés": "plugins connected",
+ "Configuration manuelle dans l'inspecteur du plugin (port et jeton)": "Manual setup in the plugin's inspector (port and token)",
+ "Copier le jeton": "Copy the token",
+ "Jeton du pont Stream Deck copié": "Stream Deck bridge token copied",
+ "Pont Stream Deck : impossible d'ouvrir un port local": "Stream Deck bridge: could not open a local port",
+ "Pont Stream Deck : impossible d'écrire streamdeck.json dans le dossier Aura": "Stream Deck bridge: could not write streamdeck.json in the Aura folder"
 }

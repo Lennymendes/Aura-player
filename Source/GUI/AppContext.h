@@ -24,6 +24,7 @@ class LibraryScanner;
 class DownloadManager;
 class ArtistInfoService;
 class RemoteServer;
+class StreamDeckBridge;
 class DspPresets;
 struct StudioToolsState;
 struct E9dsState;
@@ -80,6 +81,9 @@ public:
     virtual DownloadManager& downloads() = 0;
     virtual ArtistInfoService& artistInfo() = 0;
     virtual RemoteServer& remote() = 0;
+    /** Pont local Stream Deck (127.0.0.1): off by default, kept on between runs. False if it could not start. */
+    virtual StreamDeckBridge& streamDeck() = 0;
+    virtual bool setStreamDeckEnabled (bool on) = 0;
     virtual StudioToolsState& studioTools() = 0;
     virtual E9dsState& e9ds() = 0;
     /** AURA DSP › Convolution FIR: the imported filters, the chains' state, and the setting (on, filter, trim; saved). */

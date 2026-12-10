@@ -30,6 +30,9 @@
 #include "../Ext/AudioAnalyzer.h"
 #include "../Library/ArtistInfo.h"
 #include "../Remote/RemoteServer.h"
+#include "../Remote/StreamDeckBridge.h"
+#include <map>
+#include <mutex>
 #include "../DSP/StudioTools.h"
 #include "DspPresets.h"
 #include "../Platform/SystemMonitor.h"
@@ -73,6 +76,15 @@ public:
     DownloadManager& downloads() override      { return *downloadManager; }
     ArtistInfoService& artistInfo() override   { return *artistInfoService; }
     RemoteServer& remote() override            { return *remoteServer; }
+    StreamDeckBridge& streamDeck() override    { return *streamDeckBridge; }
+    bool setStreamDeckEnabled (bool on) override;
+    /** <Aura data>/streamdeck.json: what the Stream Deck plugin reads to find the bridge (port, token). */
+    juce::File streamDeckPairingFile() const { return dataDir.getChildFile ("streamdeck.json"); }
+    /** Stream Deck: the full snapshot (JSON object, one property per section) and a command's answer. Message thread. */
+    juce::var buildStreamDeckState();
+    juce::String handleStreamDeckCommand (const juce::String& command, const juce::StringPairArray& params);
+    /** 10 Hz while at least one plugin listens: the sections that changed are pushed at once (tests call it). */
+    void streamDeckTick (bool force = false);
     StudioToolsState& studioTools() override   { return *studio; }
     void setListening (StudioToolsState::Monitor monitor, bool crossfeed, bool invertPhase) override;
     juce::var captureDspState() override;
@@ -309,6 +321,11 @@ private:
     std::unique_ptr<MediaControls> mediaControls;
     std::unique_ptr<ArtistInfoService> artistInfoService;
     std::unique_ptr<RemoteServer> remoteServer;
+    std::unique_ptr<StreamDeckBridge> streamDeckBridge;
+    std::map<juce::String, juce::String> streamDeckSent;   // last JSON pushed, per section
+    std::mutex streamDeckCoverLock;
+    juce::String streamDeckCoverKey;                      // the current cover (read by the bridge's thread)
+    double lastStreamDeckTick = 0.0, lastStreamDeckPosition = 0.0;
     std::mutex remoteArtLock;
     std::vector<std::pair<juce::String, juce::MemoryBlock>> remoteArtCache;
     std::set<juce::String> remoteHttpArt;       // online covers handed to the phone: the only URLs /api/art will fetch

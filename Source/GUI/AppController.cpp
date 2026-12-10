@@ -135,6 +135,15 @@ AppController::AppController (Options options)
         mime = "image/jpeg";
         return remoteArtwork (key, maxSize);
     };
+    streamDeckBridge = std::make_unique<StreamDeckBridge>();
+    streamDeckBridge->onCommand = [this] (const juce::String& c, const juce::StringPairArray& p) { return handleStreamDeckCommand (c, p); };
+    streamDeckBridge->getCover = [this] (int maxSize)
+    {
+        juce::String key;
+        { std::lock_guard<std::mutex> l (streamDeckCoverLock); key = streamDeckCoverKey; }
+        return key.isEmpty() ? juce::MemoryBlock() : remoteArtwork (key, maxSize);
+    };
+    streamDeckBridge->onClientsChanged = [this] (int) { streamDeckSent.clear(); streamDeckTick (true); };
 
     // Themes
     themeManager.setZeynUnlocked ((bool) appSettings.get ("zeynUnlocked", false));
@@ -310,6 +319,7 @@ AppController::AppController (Options options)
 
     lastFrame = juce::Time::getMillisecondCounterHiRes() / 1000.0;
     if ((bool) appSettings.get ("remoteEnabled", false) && isPremium()) setRemoteEnabled (true);   // left on: the saved link works again at once
+    if ((bool) appSettings.get ("streamDeckBridge", false)) setStreamDeckEnabled (true);
     if (options.createWindow && (bool) appSettings.get ("nowPlayingOverlay", false)) setNowPlayingOverlay (true);
     if (options.createWindow && (bool) appSettings.get ("autoUpdateCheck", true))
     {
@@ -489,6 +499,7 @@ AppController::~AppController()
     stopTimer();
     juce::Desktop::getInstance().removeDarkModeSettingListener (this);
     remoteServer->stop();
+    streamDeckBridge->stop();
     sleepBlocker.setActive (false);
     mediaControls.reset();
     stopIntegrations();
@@ -1277,6 +1288,7 @@ void AppController::timerCallback()
     exportNowPlaying();
     updateSystemNowPlaying (false);
     sleepBlocker.setActive (playing && (bool) appSettings.get ("preventSleep", true));
+    if (streamDeckBridge->getClientCount() > 0 && now - lastStreamDeckTick >= 0.1) streamDeckTick();   // nobody listening: nothing
     if (remoteServer->isRunning() && now - lastRemoteState > 0.25)
     {
         lastRemoteState = now;

@@ -1,6 +1,7 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "Pages.h"
 #include "Profile.h"
+#include "../Remote/StreamDeckBridge.h"
 #include "Immersive.h"
 #include "DspPresets.h"
 #include <random>
@@ -1651,7 +1652,7 @@ juce::String SettingsPage::tabOfSection (const juce::String& title)
         { "ReplayGain", "lecture" }, { "Outils Studio", "lecture" },
         { "Vue immersive", "immersive" }, { "Paroles", "immersive" },
         { "Dossiers de musique", "bibliotheque" }, { "Library Doctor", "bibliotheque" }, { "NAS / Jellyfin", "bibliotheque" },
-        { "Téléchargements", "bibliotheque" }, { "Artistes", "bibliotheque" }, { "Aura Remote", "bibliotheque" },
+        { "Téléchargements", "bibliotheque" }, { "Artistes", "bibliotheque" }, { "Aura Remote", "bibliotheque" }, { "Stream Deck", "bibliotheque" },
         { "Communauté", "apropos" }, { "Discord", "apropos" }, { "Mode Streamer & OBS", "apropos" }, { "AuraEngine X", "apropos" },
         { "Licence & Mises à jour", "apropos" }, { "À propos", "apropos" }, { "Licences & mentions légales", "apropos" }, { "Marques", "apropos" } };
     for (auto& m : map)
@@ -2366,6 +2367,28 @@ void SettingsPage::buildRemote()
     {
         fullRow (makeRemotePanel (ctx).release(), RemotePanelHeight);
         row ("Régénérer le lien et le QR code (révoque les appareils déjà connectés)"_t, makeButton ("Nouveau code"_t, [this] { ctx.remote().regenerateToken(); refresh(); }));
+    }
+
+    section ("Stream Deck");
+    auto& bridge = ctx.streamDeck();
+    row ("Pont local Stream Deck (127.0.0.1)"_t, makeToggle (bridge.isRunning(), [this] (bool v) { ctx.setStreamDeckEnabled (v); refresh(); }), 36,
+         "Pour le plugin Elgato Stream Deck « Aura Player » (touches et molettes Stream Deck+). Accessible depuis cet ordinateur seulement, "
+         "jamais depuis le réseau. Le plugin se connecte tout seul : le port et un jeton, renouvelé à chaque lancement, sont écrits dans "
+         "streamdeck.json, dans le dossier Aura."_t);
+    if (bridge.isRunning())
+    {
+        row ("État"_t, new LiveStatus (ctx, [this]
+        {
+            auto& b = ctx.streamDeck();
+            const int n = b.getClientCount();
+            return "127.0.0.1:" + juce::String (b.getPort()) + "  ·  "
+                 + (n == 0 ? juce::String ("aucun plugin connecté"_t) : juce::String (n) + " " + (n == 1 ? "plugin connecté"_t : "plugins connectés"_t));
+        }), 36);
+        row ("Configuration manuelle dans l'inspecteur du plugin (port et jeton)"_t, makeButton ("Copier le jeton"_t, [this]
+        {
+            juce::SystemClipboard::copyTextToClipboard (ctx.streamDeck().getToken());
+            ctx.showMessage ("Jeton du pont Stream Deck copié"_t);
+        }), 36);
     }
 }
 

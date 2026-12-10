@@ -53,10 +53,22 @@ public:
     std::function<void()> onTokenChanged;
     juce::String webApp;     // index.html (defaults to the embedded one)
 
+    /** One HTTP request read from a socket (also the Stream Deck bridge): query string + form body in params. */
+    struct Request
+    {
+        bool ok = false;
+        juce::String method, path, body;
+        juce::StringPairArray params;
+    };
+    static Request readRequest (juce::StreamingSocket& s);
+    static void send (juce::StreamingSocket& s, int status, const juce::String& mime, const void* data, size_t size, const char* cacheControl = "no-store");
+    static void sendText (juce::StreamingSocket& s, int status, const juce::String& mime, const juce::String& text);
+    /** Constant-time comparison of a given token with the expected one (an empty expected token never matches). */
+    static bool tokenMatches (const juce::String& given, const juce::String& expected);
+
 private:
     void run() override;
     void handle (juce::StreamingSocket& socket);
-    static void send (juce::StreamingSocket& s, int status, const juce::String& mime, const void* data, size_t size, const char* cacheControl = "no-store");
 
     std::unique_ptr<juce::StreamingSocket> listener;
     std::atomic<bool> running { false };
