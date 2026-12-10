@@ -136,7 +136,8 @@ bool Library::createSchema (juce::String& error)
     db.exec ("ALTER TABLE tracks ADD COLUMN hires_ext REAL");
     db.exec ("ALTER TABLE tracks ADD COLUMN hires_wall REAL");
     // ReplayGain: the file's tags (dB at -18 LUFS, peaks dBFS), and Aura's own BS.1770-4 measurement (LUFS + gated blocks)
-    for (auto* c : { "rg_track REAL", "rg_track_peak REAL", "rg_album REAL", "rg_album_peak REAL", "lufs REAL", "lufs_hist TEXT" })
+    for (auto* c : { "rg_track REAL", "rg_track_peak REAL", "rg_album REAL", "rg_album_peak REAL", "lufs REAL", "lufs_hist TEXT",
+                     "lyrics_offset_ms INTEGER DEFAULT 0" })
         db.exec ((juce::String ("ALTER TABLE tracks ADD COLUMN ") + c).toRawUTF8());
     // Tag & Cover Doctor: versions hidden from the library (the files stay; a rescan skips them)
     db.exec ("CREATE TABLE IF NOT EXISTS hidden_tracks (source TEXT NOT NULL, external_id TEXT NOT NULL, hidden INTEGER, PRIMARY KEY (source, external_id))");
@@ -199,6 +200,22 @@ Library::Loudness Library::getLoudness (const juce::String& source, const juce::
     }
     r.albumLufs = sum.integrated();
     return r;
+}
+
+int Library::getLyricsOffsetMs (const juce::String& source, const juce::String& externalId)
+{
+    std::lock_guard<std::recursive_mutex> l (db.getMutex());
+    SqliteStatement q (db, "SELECT lyrics_offset_ms FROM tracks WHERE source = ?1 AND external_id = ?2");
+    q.bind (1, source).bind (2, externalId);
+    return q.step() && ! q.isNull (0) ? q.getInt (0) : 0;
+}
+
+void Library::setLyricsOffsetMs (const juce::String& source, const juce::String& externalId, int ms)
+{
+    std::lock_guard<std::recursive_mutex> l (db.getMutex());
+    SqliteStatement u (db, "UPDATE tracks SET lyrics_offset_ms = ?3 WHERE source = ?1 AND external_id = ?2");
+    u.bind (1, source).bind (2, externalId).bind (3, ms);
+    u.step();
 }
 
 bool Library::hasLoudness (const juce::String& path)

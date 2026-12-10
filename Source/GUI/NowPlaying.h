@@ -34,9 +34,11 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool hasLyrics() const { return ! lyrics.isEmpty(); }
     juce::String statusText;   // "Recherche des paroles…", "Pas de paroles"
+    double fixedTime = -1.0;   // >= 0: draw at that time instead of the playback position (previews, tests)
 private:
     void timerCallback() override;
     void layoutLines();
+    double lyricsTime() const;                            // playback position + the listener's offset
     AppContext& ctx;
     Lyrics lyrics;
     std::vector<juce::Rectangle<float>> lineBounds;   // at scroll 0

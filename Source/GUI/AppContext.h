@@ -200,6 +200,9 @@ public:
     virtual void showTagDoctor() = 0;
     /** Paroles › Modifier (sync false) / Synchronisation (true): the editor of the current track's .lrc. */
     virtual void showLyricsEditor (bool sync) = 0;
+    /** Moves the current track's lyrics by `ms` (+ = earlier), 0 = back to none; kept per track in the library. */
+    virtual void nudgeLyricsOffset (int ms) = 0;
+    virtual int getLyricsOffsetMs() = 0;
     /** Reads the current track's lyrics again (after the editor saved them). */
     virtual void reloadLyrics() = 0;
     /** Official links (shop, Discord community); an empty Discord address hides its buttons. */

@@ -1679,5 +1679,11 @@
  "Anti-écrêtage": "Clipping prevention",
  "Le gain est limité pour que la crête reste sous 0,0 dBFS (sous le plafond d'Auto-Headroom quand il est actif). True Peak mesuré, sinon la crête du tag.": "The gain is limited so that the peak stays under 0.0 dBFS (under the Auto-Headroom ceiling when it is on). Measured True Peak, otherwise the tag's peak.",
  "Appliquer aussi au DSD": "Apply to DSD too",
- "Désactivé : une source DSD n'est jamais modifiée. Activé : DSD -> DXD 64 bits, comme AURA DSP.": "Off: a DSD source is never modified. On: DSD -> 64-bit DXD, like AURA DSP."
+ "Désactivé : une source DSD n'est jamais modifiée. Activé : DSD -> DXD 64 bits, comme AURA DSP.": "Off: a DSD source is never modified. On: DSD -> 64-bit DXD, like AURA DSP.",
+ "Plus tôt de 500 ms": "500 ms earlier",
+ "Plus tôt de 100 ms": "100 ms earlier",
+ "Plus tard de 100 ms": "100 ms later",
+ "Plus tard de 500 ms": "500 ms later",
+ "Aucun décalage": "No offset",
+ "Décalage des paroles": "Lyrics offset"
 }

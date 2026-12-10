@@ -1,6 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
-// Time-synced lyrics: LRC parser (multiple time tags per line, [offset:], enhanced <mm:ss.xx> word tags
-// stripped), local sources only (sidecar .lrc / .txt, embedded tags): no online lyrics service.
+// Time-synced lyrics: LRC parser (multiple time tags per line, [offset:], Enhanced LRC <mm:ss.xx> word tags kept
+// as word timings for the karaoke highlight), local sources (sidecar .lrc / .txt, embedded tags).
 #pragma once
 
 #include <juce_core/juce_core.h>
@@ -12,10 +12,19 @@ namespace nx
 
 struct TrackInfo;
 
+/** One word of an Enhanced LRC line: from `time`, the characters [start, start + length) of the line's text.
+    A tag with no word after it (the end of the last word) is a word of length 0. */
+struct LyricWord
+{
+    double time = 0.0;
+    int start = 0, length = 0;
+};
+
 struct LyricLine
 {
     double time = 0.0;      // seconds
     juce::String text;
+    std::vector<LyricWord> words;   // empty: a plain LRC line (the whole line at once)
 };
 
 struct Lyrics
@@ -25,9 +34,14 @@ struct Lyrics
     juce::String plain;
     juce::String source;            // "Fichier .lrc", "Fichier .txt", "Tags"
 
+    double offset = 0.0;            // the listener's own correction (seconds, + = lyrics earlier), kept per track by the library
+
     bool isEmpty() const noexcept { return lines.empty() && plain.isEmpty(); }
     /** Index of the line being sung at time t (-1 before the first line). */
     int indexAt (double t) const noexcept;
+    /** Enhanced LRC: how many characters of line `index` are sung at time t, fractional inside the current word
+        (a word fills until the next word, the last one for 1 s at most, never past the next line). -1: no word timings. */
+    double sungCharacters (int index, double t) const noexcept;
 };
 
 Lyrics parseLrc (const juce::String& text);

@@ -710,6 +710,29 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
     t.check (app.currentTrack() != nullptr && app.currentTrack()->title.contains ("Night"), "lecture lancée depuis l'interface : "_t + (app.currentTrack() ? app.currentTrack()->title : juce::String()));
     t.check (shoot ("04_en_cours_paroles") > 60, "En cours : pochette, paroles synchronisées, chemin du signal"_t);
     {
+        // Enhanced LRC, off-screen at 1280 px: the active line soft, its sung part in full colour, gliding inside the word
+        nx::LyricsView view (app);
+        view.setSize (1280, 420);
+        view.setLyrics (nx::parseLrc ("[00:01.00]<00:01.00>Les <00:01.40>phares <00:02.00>glissent<00:03.00>\n[00:04.00]Suite\n"));
+        auto bright = [&] (double at)
+        {
+            view.fixedTime = at;
+            const auto img = view.createComponentSnapshot (view.getLocalBounds(), true, 1.0f);
+            int n = 0;
+            for (int y = 0; y < 120; ++y)
+                for (int x = 0; x < img.getWidth(); ++x) n += img.getPixelAt (x, y).getAlpha() > 220 ? 1 : 0;
+            return n;
+        };
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const int before = bright (1.02), inWord = bright (1.70), later = bright (2.50), all = bright (3.50);
+        const double ms = (juce::Time::getMillisecondCounterHiRes() - t0) / 4.0;
+        view.fixedTime = 3.5;
+        savePng (view.createComponentSnapshot (view.getLocalBounds(), true, 1.0f), shots.getChildFile ("04k_paroles_mot_a_mot_1280.png"));
+        t.check (before < inWord && inWord < later && later < all && inWord > 0,
+                 "paroles mot à mot à 1280 px : la partie chantée s'étend dans le mot ("_t + juce::String (before) + " < " + juce::String (inWord)
+                     + " < " + juce::String (later) + " < " + juce::String (all) + " px, " + juce::String (ms, 1) + " ms par image)");
+    }
+    {
         // Now Playing: the cover opens full size, the (i) opens the track sheet
         auto& np = main->getNowPlaying();
         auto& viewer = main->getArtworkViewer();

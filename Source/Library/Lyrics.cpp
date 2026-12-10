@@ -14,6 +14,23 @@ int Lyrics::indexAt (double t) const noexcept
     return (int) (it - lines.begin()) - 1;
 }
 
+double Lyrics::sungCharacters (int index, double t) const noexcept
+{
+    if (! synced || index < 0 || index >= (int) lines.size() || lines[(size_t) index].words.empty()) return -1.0;
+    const auto& line = lines[(size_t) index];
+    const double lineEnd = index + 1 < (int) lines.size() ? lines[(size_t) index + 1].time : line.time + 1e9;
+    double sung = line.words.front().start;
+    for (size_t k = 0; k < line.words.size(); ++k)
+    {
+        const auto& w = line.words[k];
+        if (t < w.time) break;
+        const double end = k + 1 < line.words.size() ? line.words[k + 1].time : juce::jmin (lineEnd, w.time + 1.0);
+        const double f = end > w.time ? juce::jlimit (0.0, 1.0, (t - w.time) / (end - w.time)) : 1.0;
+        sung = w.start + f * w.length;
+    }
+    return sung;
+}
+
 namespace
 {
     /** "mm:ss.xx" / "mm:ss:xx" / "mm:ss" -> seconds, or -1. */
@@ -44,6 +61,46 @@ namespace
         return out.trim();
     }
 
+    /** The text of a line and its <mm:ss.xx> word timings (text before the first tag starts with the line). */
+    struct Words { juce::String text; std::vector<LyricWord> words; };
+    Words parseWords (const juce::String& body, double lineTime)
+    {
+        Words r;
+        double at = lineTime;
+        int start = 0;
+        bool tagged = false;
+        auto close = [&]
+        {
+            if (r.text.length() > start || tagged) r.words.push_back ({ at, start, r.text.length() - start });
+        };
+        for (int i = 0; i < body.length();)
+        {
+            if (body[i] == '<')
+                if (const int end = body.indexOfChar (i, '>'); end > i)
+                    if (const double t = parseTimeTag (body.substring (i + 1, end)); t >= 0.0)
+                    {
+                        close();
+                        at = t; start = r.text.length(); tagged = true;
+                        i = end + 1;
+                        continue;
+                    }
+            r.text << body[i++];
+        }
+        close();
+        if (! tagged) return { r.text.trim(), {} };                        // a plain line
+        // trim like the plain text: the characters move left by the leading spaces, nothing past the end
+        const int lead = r.text.length() - r.text.trimStart().length();
+        r.text = r.text.trim();
+        for (auto& w : r.words)
+        {
+            const int s0 = juce::jlimit (0, r.text.length(), w.start - lead), e0 = juce::jlimit (s0, r.text.length(), w.start + w.length - lead);
+            w.start = s0; w.length = e0 - s0;
+        }
+        // a leading part with no tag of its own and no text left (spaces before the first tag) is dropped
+        if (r.words.size() > 1 && r.words.front().length == 0 && r.words.front().time == lineTime) r.words.erase (r.words.begin());
+        return r;
+    }
+
     /** "v1:", "v2:" ... at the start of a line: the singer of a duet (Apple Music lyrics turned into LRC). */
     juce::String stripVoiceTag (const juce::String& s)
     {
@@ -57,8 +114,10 @@ namespace
 Lyrics parseLrc (const juce::String& text)
 {
     Lyrics l;
-    double offset = 0.0;
+    double offset = 0.0;              // [offset:] applies to the whole file, wherever it stands
     juce::StringArray plainLines;
+    struct Pending { std::vector<double> times; juce::String body; };
+    std::vector<Pending> pending;
 
     for (auto line : juce::StringArray::fromLines (text))
     {
@@ -75,11 +134,25 @@ Lyrics parseLrc (const juce::String& text)
             else if (times.empty()) { line = {}; break; }   // [ar:], [ti:]... metadata line
             line = line.substring (close + 1).trimStart();
         }
-        const auto words = stripVoiceTag (stripWordTags (line));
-        if (times.empty()) { if (words.isNotEmpty()) plainLines.add (words); continue; }
-        for (auto t : times) l.lines.push_back ({ juce::jmax (0.0, t - offset), words });
+        if (times.empty())
+        {
+            if (const auto words = stripVoiceTag (stripWordTags (line)); words.isNotEmpty()) plainLines.add (words);
+            continue;
+        }
+        pending.push_back ({ times, stripVoiceTag (line) });
     }
 
+    for (auto& p : pending)
+    {
+        auto words = parseWords (p.body, p.times.front());
+        // word timings are absolute: they belong to the line's first time tag, a repeated line (refrain) moves them along
+        for (auto t : p.times)
+        {
+            LyricLine line { juce::jmax (0.0, t - offset), words.text, words.words };
+            for (auto& w : line.words) w.time = juce::jmax (0.0, w.time + (t - p.times.front()) - offset);
+            l.lines.push_back (std::move (line));
+        }
+    }
     std::stable_sort (l.lines.begin(), l.lines.end(), [] (const LyricLine& a, const LyricLine& b) { return a.time < b.time; });
     l.synced = ! l.lines.empty();
     l.plain = l.synced ? juce::String() : plainLines.joinIntoString ("\n");

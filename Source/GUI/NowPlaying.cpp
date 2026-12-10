@@ -100,11 +100,22 @@ LyricsView::LyricsView (AppContext& c) : ctx (c) { startTimerHz (60); }
 
 void LyricsView::setLyrics (const Lyrics& l)
 {
+    // the same lyrics again (a new offset): keep the place, no jump back to the top
+    const bool same = l.synced == lyrics.synced && l.lines.size() == lyrics.lines.size() && l.plain == lyrics.plain
+                      && (l.lines.empty() || l.lines.back().text == lyrics.lines.back().text);
     lyrics = l;
-    current = -1;
-    scroll = targetScroll = manualOffset = 0.0f;
+    if (! same)
+    {
+        current = -1;
+        scroll = targetScroll = manualOffset = 0.0f;
+    }
     layoutLines();
     repaint();
+}
+
+double LyricsView::lyricsTime() const
+{
+    return (fixedTime >= 0.0 ? fixedTime : ctx.engine().getPositionSeconds()) + lyrics.offset;
 }
 
 void LyricsView::layoutLines()
@@ -142,7 +153,7 @@ void LyricsView::timerCallback()
     const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
     if (lyrics.synced && ! lineBounds.empty())
     {
-        const int idx = lyrics.indexAt (ctx.engine().getPositionSeconds() + 0.15);
+        const int idx = lyrics.indexAt (lyricsTime() + 0.15);
         if (idx != current) current = idx;
         const int c = juce::jmax (0, current);
         if (now - lastManual > 3.0) manualOffset *= 0.9f;
@@ -205,6 +216,7 @@ void LyricsView::paint (juce::Graphics& g)
         return;
     }
 
+    const int current = lyrics.indexAt (lyricsTime() + 0.15);   // the line at this very frame (the timer only scrolls)
     for (size_t i = 0; i < lineBounds.size(); ++i)
     {
         auto b = lineBounds[i].translated (0, -scroll);
@@ -224,6 +236,37 @@ void LyricsView::paint (juce::Graphics& g)
             g.setColour (t.accent().withAlpha (0.10f));
             g.fillRoundedRectangle (b.withHeight (tl.getHeight() + 12.0f).translated (-8.0f, -6.0f).withWidth (juce::jmin (b.getWidth(), tl.getWidth() + 24.0f)), 12.0f);
         }
+        const double sung = isCurrent ? lyrics.sungCharacters ((int) i, lyricsTime()) : -1.0;
+        if (sung < 0.0)
+        {
+            tl.draw (g, b.withHeight (tl.getHeight()));
+            continue;
+        }
+        // Enhanced LRC: the line in a soft tint, the sung part in full colour up to the current point of the word
+        // (clipped glyph by glyph, sub-pixel, so the fill glides instead of jumping a word at a time)
+        juce::AttributedString dim;
+        dim.append (text, style::font (size, true), active.withMultipliedAlpha (0.42f));
+        dim.setWordWrap (juce::AttributedString::byWord);
+        juce::TextLayout dimLayout;
+        dimLayout.createLayout (dim, b.getWidth());
+        dimLayout.draw (g, b.withHeight (tl.getHeight()));
+        juce::Path clip;
+        for (int li = 0; li < tl.getNumLines(); ++li)
+        {
+            const auto& line = tl.getLine (li);
+            const float top = b.getY() + line.lineOrigin.y - line.ascent, height = line.ascent + line.descent;
+            for (auto* run : line.runs)
+                for (int k = 0; k < run->glyphs.size(); ++k)
+                {
+                    const double ch = run->stringRange.getStart() + k;
+                    if (ch >= sung) break;
+                    const auto& gl = run->glyphs.getReference (k);
+                    const float w = (float) juce::jmin (1.0, sung - ch) * gl.width;
+                    clip.addRectangle (b.getX() + line.lineOrigin.x + gl.anchor.x, top, w + 0.01f, height);
+                }
+        }
+        juce::Graphics::ScopedSaveState keep (g);
+        g.reduceClipRegion (clip);
         tl.draw (g, b.withHeight (tl.getHeight()));
     }
 }
@@ -323,10 +366,23 @@ void NowPlayingPage::showLyricsMenu()
     juce::PopupMenu m;
     m.addItem (1, "Modifier les paroles"_t);
     m.addItem (2, "Synchronisation"_t);
+    // quick correction for lyrics a little off (another pressing, a remaster): per track, the files untouched
+    const int offset = ctx.getLyricsOffsetMs();
+    juce::PopupMenu shift;
+    shift.addItem (10, "Plus tôt de 500 ms"_t);
+    shift.addItem (11, "Plus tôt de 100 ms"_t);
+    shift.addItem (12, "Plus tard de 100 ms"_t);
+    shift.addItem (13, "Plus tard de 500 ms"_t);
+    shift.addSeparator();
+    shift.addItem (14, "Aucun décalage"_t, offset != 0);
+    m.addSubMenu ("Décalage des paroles"_t + (offset != 0 ? " (" + juce::String (offset > 0 ? "+" : "") + juce::String (offset) + " ms)" : juce::String()), shift);
     juce::Component::SafePointer<NowPlayingPage> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&lyricsMenuButton), [safe] (int id)
     {
-        if (safe != nullptr && id > 0) safe->ctx.showLyricsEditor (id == 2);
+        if (safe == nullptr || id <= 0) return;
+        if (id <= 2) { safe->ctx.showLyricsEditor (id == 2); return; }
+        const int steps[] = { 500, 100, -100, -500, 0 };
+        if (id >= 10 && id <= 14) safe->ctx.nudgeLyricsOffset (steps[id - 10]);
     });
 }
 

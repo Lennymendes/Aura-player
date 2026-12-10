@@ -1110,9 +1110,20 @@ void AppController::onTrackChanged()
 
 void AppController::loadLyrics (const TrackInfo& t)
 {
-    const auto local = loadLocalLyrics (t);      // local files and tags only: no online lyrics service
-    if (auto* m = getMainComponent())
-        m->setLyrics (local, local.isEmpty() ? juce::String ("Pas de paroles pour ce morceau"_t) : juce::String());
+    shownLyrics = loadLocalLyrics (t);
+    shownLyrics.offset = lib.getLyricsOffsetMs (t.source, t.externalId) / 1000.0;
+    shownLyricsStatus = shownLyrics.isEmpty() ? juce::String ("Pas de paroles pour ce morceau"_t) : juce::String();
+    if (auto* m = getMainComponent()) m->setLyrics (shownLyrics, shownLyricsStatus);
+}
+
+void AppController::nudgeLyricsOffset (int ms)
+{
+    const auto* t = currentTrack();
+    if (t == nullptr) return;
+    const int now = ms == 0 ? 0 : juce::jlimit (-30000, 30000, getLyricsOffsetMs() + ms);
+    lib.setLyricsOffsetMs (t->source, t->externalId, now);
+    shownLyrics.offset = now / 1000.0;
+    if (auto* m = getMainComponent()) m->setLyrics (shownLyrics, shownLyricsStatus);
 }
 
 void AppController::timerCallback()

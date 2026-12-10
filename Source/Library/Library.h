@@ -120,6 +120,9 @@ public:
     struct Loudness { replaygain::Tags tags; double trackLufs = replaygain::none, albumLufs = replaygain::none; };
     Loudness getLoudness (const juce::String& source, const juce::String& externalId);
     bool hasLoudness (const juce::String& path);
+    /** The listener's lyrics correction for a track (ms, + = lyrics earlier); kept here, never written to the files. */
+    int getLyricsOffsetMs (const juce::String& source, const juce::String& externalId);
+    void setLyricsOffsetMs (const juce::String& source, const juce::String& externalId, int ms);
     void setLoudness (const juce::String& path, double lufs, const loudness::Histogram& blocks);
     /** Tag & Cover Doctor: a version hidden from the library (the file stays where it is; rescans skip it). */
     bool hideTrack (const juce::String& source, const juce::String& externalId);

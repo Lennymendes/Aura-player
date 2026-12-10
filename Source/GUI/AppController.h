@@ -200,6 +200,8 @@ public:
     std::function<void()> quitHook;
     void showTagDoctor() override;
     void showLyricsEditor (bool sync) override;
+    void nudgeLyricsOffset (int ms) override;
+    int getLyricsOffsetMs() override { return juce::roundToInt (shownLyrics.offset * 1000.0); }
     void reloadLyrics() override { if (const auto* t = currentTrack()) loadLyrics (*t); }
     juce::String shopUrl() override    { return links::resolve (appSettings.get ("purchaseUrl"), links::shop); }
     juce::String discordUrl() override { return links::resolve (appSettings.get ("discordUrl"), links::discord); }
@@ -253,6 +255,8 @@ private:
     void darkModeSettingChanged() override { if (getAppearance() == "system") applyThemeNow (themeForAppearance()); }
     void onTrackChanged();
     void loadLyrics (const TrackInfo& t);
+    Lyrics shownLyrics;                                  // what the lyrics views show (with the track's offset)
+    juce::String shownLyricsStatus;
     void saveEngineSettings();
     void updateSystemNowPlaying (bool force);
     void loadEngineSettings();
