@@ -97,9 +97,10 @@ NX_TEST_SECTION (157, "Pont Stream Deck, instantané : badges PCM / DXD 384 kHz 
                  && tel["dsdTransport"].toString() == "none" && snap["transport"]["title"].toString() == "Piste"
                  && snap["license"]["edition"].toString() == "free" && snap["conversion"]["available"].size() == 1
                  && (bool) snap["dsp"]["modules"]["e9ds"]["locked"] && ! (bool) snap["dsp"]["modules"]["crossfeed"]["locked"]
-                 && snap["volume"]["volumeDb"].toString() == "0" && ! (bool) snap["volume"]["volumeLocked"]
+                 && snap["volume"]["volumeDb"].isDouble() && (double) snap["volume"]["volumeDb"] == 0.0 && ! (bool) snap["volume"]["volumeLocked"]
                  && snap["devices"]["list"].size() >= 1,
-             "instantané complet en lecture PCM 16 / 44,1 kHz (Free) : "_t + sections.joinIntoString (", ") + " · " + tel["formatBadge"].toString());
+             "instantané complet en lecture PCM 16 / 44,1 kHz (Free) : "_t + sections.joinIntoString (", ") + " · " + tel["formatBadge"].toString()
+                 + " · " + juce::JSON::toString (tel, true) + " · volume " + juce::JSON::toString (snap["volume"], true));
 
     // a plugin connects: the snapshot at once, then a toggle made in Aura arrives as a patch at the next 10 Hz comparison
     juce::StreamingSocket sock;
