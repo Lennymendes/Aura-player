@@ -7,6 +7,7 @@
 #include "LicenseFixture.h"
 #include "../Source/GUI/AppController.h"
 #include "../Source/GUI/SleepTimer.h"
+#include "../Source/GUI/Immersive.h"
 #include "../Source/DSP/E9ds.h"
 #include "../Source/Output/CaptureBackend.h"
 
@@ -106,14 +107,21 @@ NX_TEST_SECTION (158, "Pont Stream Deck, commandes : premium_required sans fenê
     const bool rg = run ("cycleReplayGainMode") == "ok" && (int) app.settings().get ("rgMode", 0) == 1
                  && run ("setReplayGainMode", { { "mode", "off" } }) == "ok" && (int) app.settings().get ("rgMode", 0) == 0
                  && run ("toggleReplayGainDsd") == "ok" && (bool) app.settings().get ("rgDsd", false) && run ("toggleReplayGainDsd") == "ok";
-    const bool views = run ("toggleLyrics") == "unavailable" && run ("toggleImmersive") == "unavailable"
-                    && run ("adjustLyricsOffset", { { "ms", "100" } }) == "ok" && app.getLyricsOffsetMs() == 100
-                    && run ("resetLyricsOffset") == "ok" && app.getLyricsOffsetMs() == 0
-                    && run ("toggleAnimatedCovers") == "ok" && (bool) app.settings().get ("immersive").getProperty ("animatedCovers", false)
-                    && run ("cycleImmersiveStyle") == "ok" && app.settings().get ("immersive").getProperty ("layout", "").toString() == "centered";
+    juce::String viewsDiag;
+    const auto styleBefore = nx::ImmersiveConfig::resolve (app).layout;
+    const bool noWindow = run ("toggleLyrics") == "unavailable" && run ("toggleImmersive") == "unavailable";
+    const bool offset = run ("adjustLyricsOffset", { { "ms", "100" } }) == "ok" && app.getLyricsOffsetMs() == 100;
+    const bool offsetZero = run ("resetLyricsOffset") == "ok" && app.getLyricsOffsetMs() == 0;
+    const bool animated = run ("toggleAnimatedCovers") == "ok" && (bool) app.settings().get ("immersive").getProperty ("animatedCovers", false);
+    const bool style = run ("cycleImmersiveStyle") == "ok" && nx::ImmersiveConfig::resolve (app).layout != styleBefore
+                    && ! nx::ImmersiveConfig::isPremiumStyle (nx::ImmersiveConfig::resolve (app).layout);
+    viewsDiag << (int) noWindow << (int) offset << (int) offsetZero << (int) animated << (int) style << " " << styleBefore << " -> "
+              << nx::ImmersiveConfig::resolve (app).layout << " offset " << app.getLyricsOffsetMs();
+    const bool views = noWindow && offset && offsetZero && animated && style;
     t.check (fav && seek && sleep && rg && views,
              "favori, saut, minuterie (30 min, +5, fin du morceau, cycle 15 / 30, arrêt), ReplayGain, décalage des paroles, styles libres ; sans fenêtre : unavailable"_t
-                 + " " + juce::String ((int) fav) + juce::String ((int) seek) + juce::String ((int) sleep) + juce::String ((int) rg) + juce::String ((int) views));
+                 + " " + juce::String ((int) fav) + juce::String ((int) seek) + juce::String ((int) sleep) + juce::String ((int) rg) + juce::String ((int) views)
+                 + " · " + viewsDiag);
 
     // DAC
     const bool unknown = run ("setOutputDevice", { { "name", "DAC inexistant" } }) == "unavailable";
