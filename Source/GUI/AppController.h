@@ -258,6 +258,7 @@ private:
     void darkModeSettingChanged() override { if (getAppearance() == "system") applyThemeNow (themeForAppearance()); }
     void onTrackChanged();
     void loadLyrics (const TrackInfo& t);
+    juce::String nowPlayingTransport;                   // loop / shuffle / volume / playing last sent to the system
     Lyrics shownLyrics;                                  // what the lyrics views show (with the track's offset)
     juce::String shownLyricsStatus;
     void saveEngineSettings();

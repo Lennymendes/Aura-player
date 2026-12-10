@@ -1699,5 +1699,6 @@
  "Désactivé : seulement quand vous cliquez « Rechercher des paroles en ligne ». Activé : pour chaque morceau sans paroles locales, Aura envoie à lrclib.net le titre, l'artiste, l'album et la durée (et votre adresse IP). Les résultats sont gardés dans la bibliothèque ; vos fichiers ne sont jamais modifiés.": "Off: only when you click \"Search lyrics online\". On: for every track without local lyrics, Aura sends lrclib.net the title, artist, album and duration (and your IP address). Results are kept in the library; your files are never modified.",
  "Piste virtuelle (feuille CUE, image SACD) : pas de fichier .lrc possible, les paroles restent dans le cache d'Aura": "Virtual track (cue sheet, SACD image): no .lrc file possible, the lyrics stay in Aura's cache",
  "Morceau distant (NAS, réseau, streaming) : pas de fichier .lrc possible, les paroles restent dans le cache d'Aura": "Remote track (NAS, network, streaming): no .lrc file possible, the lyrics stay in Aura's cache",
- "Un fichier .lrc existe déjà à côté du morceau": "An .lrc file already exists next to the track"
+ "Un fichier .lrc existe déjà à côté du morceau": "An .lrc file already exists next to the track",
+ "seul org.freedesktop.ScreenSaver répond : l'écran reste aussi allumé": "only org.freedesktop.ScreenSaver answers: the screen stays on too"
 }

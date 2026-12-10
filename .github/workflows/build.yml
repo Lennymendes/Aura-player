@@ -31,10 +31,15 @@ jobs:
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Compiler
         run: cmake --build build --config Release
+      - name: Bus de session (MPRIS2, anti-veille)
+        run: |
+          command -v dbus-run-session || sudo apt-get install -y dbus-daemon || sudo apt-get install -y dbus
+          command -v dbus-run-session && dbus-daemon --version | head -1
       - name: Banc d'essai
         env:
           NX_SELFTEST_LOG: ${{ runner.temp }}/selftest.log
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" "build/NXPlayer_artefacts/Release/Aura" --selftest
+          NX_EXPECT_DBUS: "1"
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" "build/NXPlayer_artefacts/Release/Aura" --selftest
       - name: Rapport du banc d'essai
         if: always()
         shell: bash

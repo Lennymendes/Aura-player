@@ -3,7 +3,7 @@
 // the background, and the "Now Playing" metadata shown by the system.
 //   macOS   : MPRemoteCommandCenter + MPNowPlayingInfoCenter (MediaControls_mac.mm)
 //   Windows : SystemMediaTransportControls through ISystemMediaTransportControlsInterop (win/MediaControls_win.cpp)
-//   other   : no-op
+//   Linux   : MPRIS2 on the session bus, libdbus-1 loaded at run time (DbusLinux.cpp); no-op without a bus
 #pragma once
 
 #include <juce_core/juce_core.h>
@@ -20,6 +20,10 @@ struct NowPlayingInfo
     bool playing = false, hasTrack = false;
     juce::String artworkId;          // changes when the artwork changes (avoids re-sending the image)
     juce::MemoryBlock artworkPng;    // empty = no artwork (yet)
+    int loop = 0;                    // 0 off, 1 the track, 2 the queue
+    bool shuffle = false, canNext = false, canPrevious = false;
+    double volume = 1.0;             // 0..1, the player's volume
+    bool volumeLocked = false;       // fixed / locked volume (bit-perfect, RME DSD Direct): requests to change it are ignored
 };
 
 class MediaControls
@@ -27,8 +31,12 @@ class MediaControls
 public:
     struct Callbacks
     {
-        std::function<void()> play, pause, toggle, next, previous;
+        std::function<void()> play, pause, toggle, next, previous, stop;
         std::function<void (double seconds)> seek;
+        std::function<void (int loop)> setLoop;            // 0 off, 1 the track, 2 the queue
+        std::function<void (bool)> setShuffle;
+        std::function<void (double volume)> setVolume;      // 0..1
+        juce::File artworkDir;                              // where a backend may keep the cover as a file (MPRIS)
     };
 
     virtual ~MediaControls() = default;

@@ -37,6 +37,7 @@ void HardwareDashboard::refresh()
     const bool preventing = (bool) ctx.settings().get ("preventSleep", true);
     sleepLine = ! SleepBlocker::isSupported() ? juce::String ("Mise en veille : non gérée sur ce système"_t)
               : sleepBlocked ? juce::String ("Veille empêchée : lecture en cours"_t)
+                                   + (SleepBlocker::note().isNotEmpty() ? " (" + SleepBlocker::note() + ")" : juce::String())
               : preventing ? juce::String ("Veille empêchée pendant la lecture (prêt)"_t)
                            : juce::String ("Mise en veille autorisée"_t);
     exclusive = status.open ? status.exclusive : eff.exclusive;

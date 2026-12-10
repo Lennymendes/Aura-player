@@ -26,6 +26,9 @@ Windows (ASIO, WASAPI exclusif) · Linux (ALSA). Logiciel **propriétaire** (voi
 - **Paroles en ligne (LRCLIB)** : seulement sans paroles locales, sur bouton (ou automatiquement si activé dans Réglages
   › Paroles), correspondance exacte par la durée puis recherche filtrée, cache dans la bibliothèque (absences revérifiées
   après 7 jours), « Enregistrer en .lrc » sur action manuelle ; fichiers audio jamais modifiés.
+- **Linux : MPRIS2 et anti-veille** : touches multimédia et « En cours » du bureau (org.mpris.MediaPlayer2.aura, pochette
+  en file://), veille empêchée pendant la lecture (portail Inhibit, sinon ScreenSaver) ; libdbus-1 chargée à l'exécution,
+  rien sans bus de session.
 - **ReplayGain** : Album / Piste / Auto, tags ReplayGain 1 / 2 et R128 (Opus), sinon mesure BS.1770-4 d'Aura (filtre K
   calculé pour la fréquence réelle, 44,1 à 384 kHz) gardée dans la bibliothèque, fichiers jamais modifiés ; un seul étage
   de gain avec l'Auto-Headroom, anti-écrêtage ; désactivé : bit-perfect strict.
@@ -68,7 +71,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-68 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+69 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -121,6 +124,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 146 | Répéter la piste avec Memory Play partagé (CUE et fichier), 200 pistes de 0,05 s sans coupure |
 | 147 | Paroles Enhanced LRC : mots horodatés, refrains, [offset:], progression dans le mot |
 | 148 | Paroles en ligne LRCLIB : serveur local, repli recherche, 404 / hors ligne / délai, cache, aucune écriture audio |
+| 149 | Linux : MPRIS2 (org.mpris.MediaPlayer2.aura), pochette, volume verrouillé, anti-veille, sans bus de session |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

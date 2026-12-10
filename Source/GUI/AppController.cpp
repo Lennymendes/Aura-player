@@ -256,6 +256,16 @@ AppController::AppController (Options options)
         cb.next = [this] { eng->next(); };
         cb.previous = [this] { eng->previous(); };
         cb.seek = [this] (double t) { eng->seek (t); updateSystemNowPlaying (true); };
+        cb.stop = [this] { eng->stop(); updateSystemNowPlaying (true); };
+        cb.setLoop = [this] (int loop)
+        {
+            eng->setRepeat (loop == 1 ? PlaybackEngine::Repeat::One : loop == 2 ? PlaybackEngine::Repeat::All : PlaybackEngine::Repeat::Off);
+            if (auto* m = getMainComponent()) m->stateChanged();
+            updateSystemNowPlaying (true);
+        };
+        cb.setShuffle = [this] (bool on) { eng->setShuffle (on); if (auto* m = getMainComponent()) m->stateChanged(); updateSystemNowPlaying (true); };
+        cb.setVolume = [this] (double v) { if (! eng->isFixedVolume()) setUserVolume (v); updateSystemNowPlaying (true); };   // never past a lock
+        cb.artworkDir = getDataDir().getChildFile ("Cache").getChildFile ("mpris");
         void* handle = mainWindow->getPeer() != nullptr ? mainWindow->getPeer()->getNativeHandle() : nullptr;
         mediaControls = MediaControls::create (std::move (cb), handle);
 
@@ -1042,10 +1052,24 @@ void AppController::updateSystemNowPlaying (bool force)
     const auto* t = currentTrack();
     // Without a forced update, refresh every 5 s (position drift) or while the artwork is still loading.
     const bool artworkPending = t != nullptr && t->artworkKey.isNotEmpty() && nowPlayingArtworkSent != t->artworkKey;
+    // the transport state a desktop shows (MPRIS): any change is sent at once
+    const auto repeat = eng->getRepeat();
+    const int loop = repeat == PlaybackEngine::Repeat::One ? 1 : repeat == PlaybackEngine::Repeat::All ? 2 : 0;
+    const double volume = eng->isFixedVolume() ? 1.0 : getUserVolume();
+    const auto transport = juce::String (loop) + (eng->isShuffle() ? "s" : "-") + (eng->isFixedVolume() ? "L" : "-") + juce::String (volume, 3)
+                         + (eng->getState() == PlaybackEngine::State::Playing ? "p" : "-");
+    force = force || transport != nowPlayingTransport;
+    nowPlayingTransport = transport;
     if (! force && now - lastNowPlayingUpdate < 5.0 && ! (artworkPending && now - lastNowPlayingUpdate > 0.5)) return;
     lastNowPlayingUpdate = now;
 
     NowPlayingInfo info;
+    info.loop = loop;
+    info.shuffle = eng->isShuffle();
+    info.volume = volume;
+    info.volumeLocked = eng->isFixedVolume();
+    info.canNext = eng->getNextIndex (eng->getCurrentIndex()) >= 0;
+    info.canPrevious = t != nullptr;
     if (t != nullptr)
     {
         info.hasTrack = true;

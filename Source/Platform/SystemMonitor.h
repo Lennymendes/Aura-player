@@ -51,8 +51,10 @@ public:
     ~SleepBlocker();
     void setActive (bool shouldBlock);
     bool isActive() const noexcept { return active; }
-    /** False on systems where Aura cannot hold such an assertion (Linux without a session API). */
+    /** False on systems where Aura cannot hold such an assertion (Linux without a session bus). */
     static bool isSupported();
+    /** A remark on how it is held (Linux: ScreenSaver only, the screen stays on too), empty when nothing to say. */
+    static juce::String note();
 private:
     bool active = false;
     juce::uint32 macAssertion = 0;

@@ -1,5 +1,7 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "SystemMonitor.h"
+#include "DbusLinux.h"
+#include "../Core/Text.h"
 
 #if JUCE_MAC
  #include <mach/mach.h>
@@ -128,9 +130,20 @@ bool SleepBlocker::isSupported()
 {
    #if JUCE_MAC || JUCE_WINDOWS
     return true;
+   #elif JUCE_LINUX
+    return dbus::available();          // portal Inhibit / ScreenSaver on the session bus
    #else
     return false;
    #endif
+}
+
+juce::String SleepBlocker::note()
+{
+   #if JUCE_LINUX
+    if (dbus::Inhibitor::get().current() == dbus::Inhibitor::Method::ScreenSaver)
+        return "seul org.freedesktop.ScreenSaver répond : l'écran reste aussi allumé"_t;
+   #endif
+    return {};
 }
 
 void SleepBlocker::setActive (bool shouldBlock)
@@ -152,6 +165,9 @@ void SleepBlocker::setActive (bool shouldBlock)
     }
    #elif JUCE_WINDOWS
     SetThreadExecutionState (shouldBlock ? (ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED) : ES_CONTINUOUS);
+   #elif JUCE_LINUX
+    if (shouldBlock && ! isSupported()) return;   // no session bus: stays inactive
+    dbus::Inhibitor::get().set (shouldBlock);      // taken / released on its own thread
    #else
     if (shouldBlock) return;   // not supported: stays inactive
    #endif
