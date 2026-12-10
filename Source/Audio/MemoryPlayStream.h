@@ -16,8 +16,8 @@ class MemoryPlayStream : public juce::InputStream
 {
 public:
     /** nullptr if the file cannot be opened, is larger than maxBytes or the memory cannot be reserved.
-        shareWithPrevious: the tracks of one cue sheet image reuse the copy the previous stream on that file still holds. */
-    static std::unique_ptr<MemoryPlayStream> open (const juce::File& file, juce::int64 maxBytes, bool shareWithPrevious = false);
+        A file the previous stream still holds (the next track of a cue sheet image, a repeated track) reuses its copy. */
+    static std::unique_ptr<MemoryPlayStream> open (const juce::File& file, juce::int64 maxBytes);
     ~MemoryPlayStream() override;
 
     juce::int64 getTotalLength() override { return shared->size; }

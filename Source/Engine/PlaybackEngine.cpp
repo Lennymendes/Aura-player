@@ -21,6 +21,7 @@ namespace nx
 
 namespace
 {
+    constexpr size_t kMaxPendingStarts = 16;     // track starts (events) queued ahead of playback, see run()
     constexpr size_t kRingBytes = 8u << 20;      // 8 Mo: ~2,7 s of stereo DXD 384 kHz, ~3 s of DSD512
     constexpr int kChunkFrames = 8192;
     constexpr int kDopMinPrerollMs = 400;        // true DSD silence (0x05/0xFA markers + 0x69) before the first music
@@ -409,6 +410,7 @@ void PlaybackEngine::stop()
     }
     stopDecoding = true;
     flushGen.fetch_add (1);                      // the audio thread drops everything
+    notify();
     reconfigurePlanId = 0;
     positionUnits = 0;
     if (keepsDopCarrier())
@@ -512,6 +514,7 @@ void PlaybackEngine::requestFlushStart (int index, double seconds)
     currentIndex = index;
     positionBase = seconds;
     positionUnits = 0;
+    notify();                                    // the decoder may be waiting (ring full, track starts bounded)
 }
 
 double PlaybackEngine::getPositionSeconds() const noexcept
@@ -654,7 +657,17 @@ void PlaybackEngine::run()
         if (produced > 0)
             continue;
 
-        // End of this track: gapless move to the next one.
+        // End of this track. Every track start keeps its plan until the audio thread reaches it, and only the last 32
+        // plans (64 wire slots, 256 events) are kept: very short tracks (a repeated jingle, 0,05 s files) could queue
+        // ~170 starts in the 8 Mo ring and push out the plan the DAC is still to be opened with (it then never started).
+        // So at most kMaxPendingStarts boundaries wait ahead of playback; a stop, a seek, a new track or the exit wake
+        // this up at once (notify), and 16 starts ahead is still 16 whole tracks of margin for the audio thread.
+        while (events.readable() >= kMaxPendingStarts && ! threadShouldExit() && flushGen.load() == decoderGen
+               && ! stopDecoding.load())
+            wait (2);
+        if (threadShouldExit() || flushGen.load() != decoderGen || stopDecoding.load()) continue;
+
+        // Gapless move to the next one.
         bool moved = false;
         int index = decIndex + 1;
         size_t n;
@@ -717,7 +730,7 @@ bool PlaybackEngine::openItem (int index, double startSeconds, bool flush)
     {
         // Memory Play: the file is copied into RAM (in the background, playback starts at once).
         if (s.memoryPlay)
-            if (auto m = MemoryPlayStream::open (juce::File (filePath), (juce::int64) juce::jmax (1, s.memoryPlayMaxMb) * 1024 * 1024, fromCue))
+            if (auto m = MemoryPlayStream::open (juce::File (filePath), (juce::int64) juce::jmax (1, s.memoryPlayMaxMb) * 1024 * 1024))
             {
                 stream = std::move (m);
                 inMemory = true;
@@ -1688,7 +1701,11 @@ bool PlaybackEngine::configureDevice (int planId)
     {
         std::lock_guard<std::mutex> l (controlLock);
         auto it = plans.find (planId);
-        if (it == plans.end()) return false;
+        if (it == plans.end())
+        {
+            audioLog ("Moteur : plan " + juce::String (planId) + " introuvable, peripherique non configure");
+            return false;
+        }
         plan = it->second;
         s = resolveProfile (settings, deviceName);
         dev = deviceName;

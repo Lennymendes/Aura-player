@@ -9,6 +9,7 @@ namespace
 {
     std::atomic<juce::int64> resident { 0 };
     std::atomic<int> completed { 0 };
+    std::mutex cacheLock;                        // the reuse check in open() and the last owner's cancel are one step
 }
 
 juce::int64 MemoryPlayStream::residentBytes() noexcept { return resident.load(); }
@@ -25,19 +26,18 @@ MemoryPlayStream::Shared::~Shared()
     if (data != nullptr) resident -= size;
 }
 
-std::unique_ptr<MemoryPlayStream> MemoryPlayStream::open (const juce::File& file, juce::int64 maxBytes, bool shareWithPrevious)
+std::unique_ptr<MemoryPlayStream> MemoryPlayStream::open (const juce::File& file, juce::int64 maxBytes)
 {
     const auto size = file.getSize();
     if (size <= 0 || size > maxBytes || ! file.existsAsFile()) return nullptr;
 
-    // the tracks of one cue sheet image follow each other: they share one copy (the previous track still holds it)
-    static std::mutex cacheLock;
+    // the tracks of one cue sheet image, or a repeated track, follow each other: one copy (the previous stream still holds it)
     static std::weak_ptr<Shared> lastShared;
     static juce::String lastKey;
     const auto key = file.getFullPathName() + "|" + juce::String (size) + "|" + juce::String (file.getLastModificationTime().toMilliseconds());
     {
         std::lock_guard<std::mutex> l (cacheLock);
-        if (auto s = lastShared.lock(); shareWithPrevious && s != nullptr && lastKey == key && ! s->failed.load() && ! s->cancel.load())
+        if (auto s = lastShared.lock(); s != nullptr && lastKey == key && ! s->failed.load() && ! s->cancel.load())
             return std::unique_ptr<MemoryPlayStream> (new MemoryPlayStream (std::move (s)));
     }
 
@@ -78,7 +78,9 @@ std::unique_ptr<MemoryPlayStream> MemoryPlayStream::open (const juce::File& file
 
 MemoryPlayStream::~MemoryPlayStream()
 {
-    if (shared.use_count() == 1) shared->cancel = true;     // the last stream on this copy: the loader may stop
+    std::lock_guard<std::mutex> l (cacheLock);
+    if (shared.use_count() == 1 && shared->loaded.load() < shared->size)
+        shared->cancel = true;                              // the last stream on this copy: the loader may stop
 }
 
 int MemoryPlayStream::read (void* dest, int numBytes)
