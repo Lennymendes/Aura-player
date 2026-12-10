@@ -86,7 +86,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-76 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+77 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -147,6 +147,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 154 | Pochettes animées : WebP image par image, GIF sous 64 Mo, mouvement lent, désactivées par défaut et en mode Streamer |
 | 155 | Commandes sans fenêtre : boucle A-B en un bouton, muet et retour, 100 % bit-perfect, gain ReplayGain appliqué |
 | 156 | Pont local Stream Deck : 127.0.0.1 seulement, jeton, streamdeck.json atomique (0600), SSE, 8 clients, commandes |
+| 157 | Pont Stream Deck, instantané : badges PCM / DXD 384 kHz / DSD DoP, axe de conversion, sections, changement poussé aussitôt |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

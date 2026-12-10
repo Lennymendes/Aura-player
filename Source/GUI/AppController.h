@@ -85,6 +85,7 @@ public:
     juce::String handleStreamDeckCommand (const juce::String& command, const juce::StringPairArray& params);
     /** 10 Hz while at least one plugin listens: the sections that changed are pushed at once (tests call it). */
     void streamDeckTick (bool force = false);
+    int getStreamDeckTickCount() const noexcept { return streamDeckTicks; }   // tests: 0 % CPU without a plugin
     StudioToolsState& studioTools() override   { return *studio; }
     void setListening (StudioToolsState::Monitor monitor, bool crossfeed, bool invertPhase) override;
     juce::var captureDspState() override;
@@ -326,6 +327,10 @@ private:
     std::mutex streamDeckCoverLock;
     juce::String streamDeckCoverKey;                      // the current cover (read by the bridge's thread)
     double lastStreamDeckTick = 0.0, lastStreamDeckPosition = 0.0;
+    int streamDeckTicks = 0;
+    juce::StringArray streamDeckDevices;                  // the outputs, refreshed at a change or every 5 s
+    int streamDeckDevicesGen = -1;
+    double streamDeckDevicesAt = 0.0;
     std::mutex remoteArtLock;
     std::vector<std::pair<juce::String, juce::MemoryBlock>> remoteArtCache;
     std::set<juce::String> remoteHttpArt;       // online covers handed to the phone: the only URLs /api/art will fetch

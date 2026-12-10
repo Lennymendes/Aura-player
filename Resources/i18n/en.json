@@ -1771,5 +1771,6 @@
  "Copier le jeton": "Copy the token",
  "Jeton du pont Stream Deck copié": "Stream Deck bridge token copied",
  "Pont Stream Deck : impossible d'ouvrir un port local": "Stream Deck bridge: could not open a local port",
- "Pont Stream Deck : impossible d'écrire streamdeck.json dans le dossier Aura": "Stream Deck bridge: could not write streamdeck.json in the Aura folder"
+ "Pont Stream Deck : impossible d'écrire streamdeck.json dans le dossier Aura": "Stream Deck bridge: could not write streamdeck.json in the Aura folder",
+ "Natif": "Native"
 }
