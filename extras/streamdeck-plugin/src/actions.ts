@@ -2,8 +2,9 @@
 // views.ts (what to show, what to send). Every visible key / dial is redrawn when Aura's state or the connection changes,
 // only when its picture actually changes.
 import { action, SingletonAction, type DialAction, type DialDownEvent, type DialRotateEvent, type DidReceiveSettingsEvent,
-                     type JsonObject, type KeyAction, type KeyDownEvent, type KeyUpEvent, type TouchTapEvent, type WillAppearEvent,
+                     type KeyAction, type KeyDownEvent, type KeyUpEvent, type TouchTapEvent, type WillAppearEvent,
                      type WillDisappearEvent } from "@elgato/streamdeck";
+import type { JsonObject } from "@elgato/utils";      // the SDK's own JSON types (a dependency of @elgato/streamdeck)
 import { bridge } from "./connection.ts";
 import { colours, dataUrl, iconSvg, renderKey, renderOffline, toneColour, type KeyView } from "./render.ts";
 import * as v from "./views.ts";
@@ -37,7 +38,7 @@ async function draw (inst: Instance): Promise<void>
             title: d.pro ? `${d.title} · PRO` : d.title,
             value: d.value,
             icon: dataUrl (iconSvg (d.icon, colour, 48)),
-            indicator: { value: Math.round (d.indicator ?? 0), opacity: d.indicator === undefined ? 0 : 1, bar_fill_c: colour }
+            indicator: Math.round (d.indicator ?? 0)
         };
         const key = JSON.stringify (feedback);
         if (key === inst.drawn) return;
