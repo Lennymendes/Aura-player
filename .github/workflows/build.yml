@@ -79,6 +79,44 @@ jobs:
           grep -F "[ÉCHEC]" "$f" | head -20 | while IFS= read -r l; do echo "::error title=Banc d'essai::$l"; done || true
           body=$(tail -n 80 "$f" | sed -e 's/%/%25/g' -e 's/\r//g' | awk 'BEGIN{ORS="%0A"} {print}')
           echo "::notice title=Fin du journal du banc d'essai::$body"
+      # Developer ID + notarisation, seulement si les 5 secrets Apple existent (sinon : la signature ad hoc reste, rien ne bloque)
+      - name: Signer (Developer ID) et notariser
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE_P12" ] || [ -z "$APPLE_CERTIFICATE_PASSWORD" ] || [ -z "$APPLE_ID" ] || [ -z "$APPLE_TEAM_ID" ] || [ -z "$APPLE_APP_PASSWORD" ]; then
+            echo "::notice title=Signature macOS::secrets Apple absents : Aura.app garde la signature ad hoc (non notarisée)"
+            exit 0
+          fi
+          set -euo pipefail
+          APP="build/NXPlayer_artefacts/Release/Aura.app"
+          KC="$RUNNER_TEMP/aura-signing.keychain-db"
+          KP="$(uuidgen)"
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          echo "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/aura.p12"
+          security import "$RUNNER_TEMP/aura.p12" -k "$KC" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/aura.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID="$(security find-identity -v -p codesigning "$KC" | grep "Developer ID Application" | head -1 | awk '{print $2}' || true)"
+          [ -n "$ID" ] || { echo "::error title=Signature macOS::aucune identité « Developer ID Application » dans le certificat"; exit 1; }
+          # le code imbriqué d'abord (plug-ins DSP, bibliothèques), puis l'app avec ses entitlements
+          find "$APP/Contents" -type f \( -name "*.dylib" -o -name "*.so" \) -exec codesign --force --options runtime --timestamp --sign "$ID" {} +
+          codesign --force --options runtime --timestamp --entitlements packaging/macos/Aura.entitlements --identifier com.nextdsp.aura --sign "$ID" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$RUNNER_TEMP/aura-notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/aura-notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait --timeout 30m
+          xcrun stapler staple "$APP"            # le ticket dans l'app elle-même, avant l'archive finale
+          xcrun stapler validate "$APP"
+          spctl --assess --type execute --verbose=2 "$APP"
+          security delete-keychain "$KC"
       - name: Archive
         run: ditto -c -k --sequesterRsrc --keepParent "build/NXPlayer_artefacts/Release/Aura.app" NXPlayer-macOS.zip
       - uses: actions/upload-artifact@v4

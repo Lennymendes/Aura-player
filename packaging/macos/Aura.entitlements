@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Aura (NextDSP) : Hardened Runtime. Seule exception : les plug-ins DSP natifs de tiers (Plugins/DSP/*.dylib),
+     signés par leurs auteurs et non par NextDSP, doivent pouvoir être chargés. -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>

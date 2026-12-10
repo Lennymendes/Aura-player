@@ -422,6 +422,25 @@ Thèmes : `docs/THEMES.md`. Plug-ins : `docs/PLUGINS.md`.
    système), **Pas maintenant**, **Ignorer cette version**. `"mandatory": true` retire « Ignorer ». La licence et les
    réglages sont conservés. L'adresse du fichier se change avec le réglage `updateUrl` (par ex. sur votre site).
 
+### macOS : signature Developer ID et notarisation
+
+Aura.app est toujours signée (ad hoc, identifiant `com.nextdsp.aura`, Hardened Runtime, entitlements
+`packaging/macos/Aura.entitlements` : seule exception `com.apple.security.cs.disable-library-validation`, pour les
+plug-ins DSP natifs de tiers dans `Plugins/DSP/`). Le banc d'essai tourne donc sous le même runtime que la version
+publiée. Pour une app acceptée par Gatekeeper, ajouter dans les secrets du dépôt GitHub :
+
+| Secret | Contenu |
+|---|---|
+| `APPLE_CERTIFICATE_P12` | le certificat « Developer ID Application » + sa clé, exportés en .p12 puis encodés en base64 |
+| `APPLE_CERTIFICATE_PASSWORD` | le mot de passe du .p12 |
+| `APPLE_ID` | l'identifiant Apple du compte développeur |
+| `APPLE_TEAM_ID` | l'identifiant d'équipe (10 caractères) |
+| `APPLE_APP_PASSWORD` | un mot de passe pour app (appleid.apple.com) |
+
+Avec les 5 secrets, la CI signe les bibliothèques puis l'app (`--options runtime --timestamp`), vérifie
+(`codesign --verify --deep --strict`), notarise (`notarytool --wait`), agrafe le ticket dans l'app
+(`stapler staple`) puis crée l'archive. Sans eux, l'étape s'annonce et passe : rien ne bloque.
+
 ## Licences
 
 Aura est un logiciel propriétaire : © 2026 NextDSP (ZEYN), tous droits réservés (`LICENSE`).

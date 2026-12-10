@@ -356,6 +356,8 @@ endif()
 # (après la copie des thèmes, plug-ins et du catalogue dans le bundle).
 if(APPLE)
     add_custom_command(TARGET NXPlayer POST_BUILD
-        COMMAND codesign --force --deep --sign - --identifier "com.nxaudio.nxplayer" "$<TARGET_BUNDLE_DIR:NXPlayer>"
-        COMMENT "Signature ad hoc d'Aura.app (com.nxaudio.nxplayer)")
+        COMMAND codesign --force --deep --sign - --options runtime
+                --entitlements "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Aura.entitlements"
+                --identifier "com.nextdsp.aura" "$<TARGET_BUNDLE_DIR:NXPlayer>"
+        COMMENT "Signature ad hoc d'Aura.app (com.nextdsp.aura, Hardened Runtime : le banc d'essai tourne comme la version notarisée)")
 endif()
