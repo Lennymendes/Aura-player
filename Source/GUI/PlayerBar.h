@@ -41,17 +41,16 @@ public:
     int getClockIntervalMs() const { return getTimerInterval(); }
 
     // A-B loop (button, keys I / O / L, markers on the seek bar)
-    /** Keyboard shortcuts: volume ± (slider position, 0..1) and mute / unmute (back to the previous level). */
+    /** Keyboard shortcuts: volume ± (slider position, 0..1). Mute: AppContext::toggleMute. */
     void stepVolume (double delta);
-    void toggleMute();
+    /** The controller's volume (0..1) on the slider and the speaker icon, without sending it back. */
+    void showVolume (double v);
     double getVolumePosition() const { return volume.getValue(); }
     juce::Rectangle<int> getVolumeBounds() const { return volume.getBounds(); }
     juce::Rectangle<int> getTextBounds() const { return textArea; }
     bool isShowingDeviceOpening() const noexcept { return openingShown; }
-    void markLoopA();
-    double getPendingLoopA() const noexcept { return pendingLoopA; }
-    void markLoopB();
-    void clearLoop();
+    /** The loop button and the seek-bar markers from the controller's A-B state. */
+    void refreshLoop();
 
     /** Volume slider position 0..1 (Aura Remote, keyboard). */
     void setVolumeLevel (double v);
@@ -86,11 +85,9 @@ private:
     SeekBar seek;
     LoopButton loopButton;
     float uiScale = 1.0f;
-    double pendingLoopA = -1.0;
     void syncLoop();
     QualityBadge badge;
     juce::Slider volume;
-    double volumeBeforeMute = 1.0;
     juce::Label volumeLock;              // "Volume Fixe / DoP" over the greyed slider
     PluginSlot pluginSlot;
     juce::Rectangle<int> textArea;

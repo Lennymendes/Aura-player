@@ -983,7 +983,7 @@ void MainComponent::performShortcut (shortcuts::Action a)
         case A::Previous:   e.previous(); break;
         case A::VolumeUp:   player.stepVolume (0.05); break;
         case A::VolumeDown: player.stepVolume (-0.05); break;
-        case A::Mute:       player.toggleMute(); break;
+        case A::Mute:       ctx.toggleMute(); break;
         case A::Shuffle:    player.shuffleButton.onClick(); break;
         case A::Repeat:     player.repeatButton.onClick(); break;
         case A::Streamer:   ctx.setStreamerMode (! ctx.isStreamerMode()); break;
@@ -1027,9 +1027,9 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     if (k.getModifiers().isAnyModifierKeyDown() == false)
     {
         const auto c = juce::CharacterFunctions::toLowerCase (k.getTextCharacter());
-        if (c == 'i') { player.markLoopA(); return true; }
-        if (c == 'o') { player.markLoopB(); return true; }
-        if (c == 'l') { player.clearLoop(); return true; }
+        if (c == 'i') { ctx.markLoopA(); return true; }
+        if (c == 'o') { ctx.markLoopB(); return true; }
+        if (c == 'l') { ctx.clearLoop(); return true; }
         if (c == 'f') { setImmersive (! immersive.isVisible()); return true; }
     }
     return false;

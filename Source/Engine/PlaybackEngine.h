@@ -125,6 +125,12 @@ public:
 
     State getState() const noexcept { return state.load(); }
     int getCurrentIndex() const noexcept { return currentIndex.load(); }
+    /** ReplayGain + preamp applied to the current track (dB), NaN = none (message thread). */
+    double getCurrentReplayGainDb() const
+    {
+        const int i = currentIndex.load();
+        return i >= 0 && i < (int) queue.size() ? queue[(size_t) i].replayGainDb : std::numeric_limits<double>::quiet_NaN();
+    }
     double getPositionSeconds() const noexcept;
     double getDurationSeconds() const;
 

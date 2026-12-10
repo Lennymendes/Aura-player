@@ -212,6 +212,22 @@ public:
     juce::String discordUrl() override { return links::resolve (appSettings.get ("discordUrl"), links::discord); }
     void setUserVolume (double v) override;
     double getUserVolume() override;
+    void applyUserVolume (double v) override;
+    bool isVolumeLocked() override;
+    bool toggleMute() override;
+    void markLoopA() override;
+    void markLoopB() override;
+    void clearLoop() override;
+    double getPendingLoopA() override { return loopPendingA; }
+    void setPendingLoopA (double seconds) override { loopPendingA = seconds; }
+    /** Off -> A -> A-B -> off (one button: Stream Deck). */
+    void stepLoop();
+    /** Lyrics shown on Now Playing, Studio View open, Immersive open (false without a window). */
+    bool isLyricsVisible();
+    void toggleLyrics();
+    bool isStudioViewOpen();
+    void toggleStudioView();
+    bool isImmersiveOpen();
     bool setRemoteEnabled (bool on) override;
     void setLanguage (const juce::String& code) override;
     void setLayoutOption (const juce::String& key, const juce::var& value) override;
@@ -250,6 +266,8 @@ public:
     juce::MemoryBlock remoteArtwork (const juce::String& key, int maxSize);
 
     MainComponent* getMainComponent();
+    double loopPendingA = -1.0;
+    double volumeBeforeMute = 1.0;
     MainWindow* getMainWindow() { return mainWindow.get(); }
     juce::File getDataDir() const { return dataDir; }
     static juce::File defaultDataDir();

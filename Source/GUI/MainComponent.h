@@ -105,6 +105,7 @@ public:
     void showOnboarding();
     void setImmersive (bool on);
     bool isImmersive() const { return immersive.isVisible(); }
+    bool isLyricsShown() const { return current.page == PageId::NowPlaying && nowPlaying.showLyrics; }
     void languageChanged();
     SettingsWindow& getSettingsWindow() { return settingsWindow; }
     OnboardingWizard& getOnboarding() { return onboarding; }

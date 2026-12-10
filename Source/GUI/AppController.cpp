@@ -1991,8 +1991,106 @@ void AppController::showAuraDsp()
 
 void AppController::setUserVolume (double v)
 {
-    if (auto* m = getMainComponent()) m->player.setVolumeLevel (v);
-    else appSettings.set ("volume", juce::jlimit (0.0, 1.0, v));
+    if (! isVolumeLocked()) applyUserVolume (v);
+}
+
+void AppController::applyUserVolume (double v)
+{
+    v = juce::jlimit (0.0, 1.0, v);
+    if (v >= 0.999)
+    {
+        eng->setVolume (1.0);
+        eng->setFixedVolume (true);                  // bit-perfect again
+    }
+    else
+    {
+        // perceptual taper: 0 -> mute, 0.5 -> about -18 dB
+        const double db = v <= 0.0 ? -120.0 : 60.0 * std::log10 (v);
+        eng->setFixedVolume (false);
+        eng->setVolume (juce::Decibels::decibelsToGain (db, -120.0));
+    }
+    appSettings.set ("volume", v);
+    if (auto* m = getMainComponent()) m->player.showVolume (v);
+}
+
+bool AppController::isVolumeLocked()
+{
+    // same rule as the player bar: DoP is a bit-exact carrier, the RME « DSD Direct » profile holds 100 %
+    const bool dop = ! eng->getSignalPath().nodes.empty() && eng->getCurrentPlan().wire == WireFormat::DoP;
+    return dop || eng->isVolumeLockedByProfile();
+}
+
+bool AppController::toggleMute()
+{
+    if (isVolumeLocked()) return false;
+    const double v = getUserVolume();
+    if (v > 0.0) volumeBeforeMute = v;
+    applyUserVolume (v > 0.0 ? 0.0 : (volumeBeforeMute > 0.0 ? volumeBeforeMute : 1.0));
+    return true;
+}
+
+void AppController::markLoopA()
+{
+    if (eng->getCurrentIndex() < 0) return;
+    if (eng->isLoopActive()) eng->clearLoop();
+    loopPendingA = eng->getPositionSeconds();
+    if (auto* m = getMainComponent()) m->player.refreshLoop();
+    showMessage ("Boucle : début A à "_t + style::formatTime (loopPendingA) + " (O pour la fin B)"_t);
+}
+
+void AppController::markLoopB()
+{
+    if (eng->getCurrentIndex() < 0) return;
+    const double a = loopPendingA >= 0.0 ? loopPendingA : (eng->isLoopActive() ? eng->getLoopA() : 0.0);
+    const double b = eng->getPositionSeconds();
+    if (b - a < 0.1) { showMessage ("Boucle : la fin B doit être après le début A"_t); return; }
+    eng->setLoop (a, b);
+    loopPendingA = -1.0;
+    if (auto* m = getMainComponent()) m->player.refreshLoop();
+    showMessage ("Boucle A-B : "_t + style::formatTime (a) + " → "_t + style::formatTime (b) + " (L pour arrêter)"_t);
+}
+
+void AppController::clearLoop()
+{
+    eng->clearLoop();
+    loopPendingA = -1.0;
+    if (auto* m = getMainComponent()) m->player.refreshLoop();
+}
+
+void AppController::stepLoop()
+{
+    if (eng->isLoopActive()) clearLoop();
+    else if (loopPendingA >= 0.0) markLoopB();
+    else markLoopA();
+}
+
+bool AppController::isLyricsVisible()
+{
+    auto* m = getMainComponent();
+    return m != nullptr && m->isLyricsShown();
+}
+
+void AppController::toggleLyrics()
+{
+    if (auto* m = getMainComponent(); m != nullptr && m->player.onToggleLyrics) m->player.onToggleLyrics();
+}
+
+bool AppController::isStudioViewOpen()
+{
+    auto* m = getMainComponent();
+    return m != nullptr && m->getStudioView().isVisible();
+}
+
+void AppController::toggleStudioView()
+{
+    if (isStudioViewOpen()) getMainComponent()->getStudioView().close();
+    else showStudioView();
+}
+
+bool AppController::isImmersiveOpen()
+{
+    auto* m = getMainComponent();
+    return m != nullptr && m->isImmersive();
 }
 
 double AppController::getUserVolume() { return (double) appSettings.get ("volume", 1.0); }
@@ -2253,7 +2351,7 @@ juce::String AppController::buildRemoteState()
     o->setProperty ("loop", eng->isLoopActive());
     o->setProperty ("loopA", eng->getLoopA());
     o->setProperty ("loopB", eng->getLoopB());
-    if (auto* m = getMainComponent()) o->setProperty ("loopPendingA", m->player.getPendingLoopA());   // A set, waiting for B
+    o->setProperty ("loopPendingA", loopPendingA);   // A set, waiting for B
     const auto path = eng->getSignalPath();
     o->setProperty ("path", path.nodes.empty() ? juce::String() : pipelineLabel (eng->getCurrentPlan(), toString (path.overall)));
     o->setProperty ("quality", path.nodes.empty() ? juce::String() : toString (path.overall));
@@ -2309,7 +2407,6 @@ juce::String AppController::buildRemoteLibrary (const juce::StringPairArray& par
 
 void AppController::handleRemoteCommand (const juce::String& c, const juce::StringPairArray& p)
 {
-    auto* main = getMainComponent();
     if (c == "play") eng->play();
     else if (c == "pause") eng->pause();
     else if (c == "toggle") eng->togglePlayPause();
@@ -2318,9 +2415,9 @@ void AppController::handleRemoteCommand (const juce::String& c, const juce::Stri
     else if (c == "prev") eng->previous();
     else if (c == "seek") eng->seek (juce::jmax (0.0, p["t"].getDoubleValue()));
     else if (c == "volume") setUserVolume (juce::jlimit (0.0, 1.0, p["v"].getDoubleValue()));
-    else if (c == "loopA" && main != nullptr) main->player.markLoopA();
-    else if (c == "loopB" && main != nullptr) main->player.markLoopB();
-    else if (c == "loopClear" && main != nullptr) main->player.clearLoop();
+    else if (c == "loopA") markLoopA();
+    else if (c == "loopB") markLoopB();
+    else if (c == "loopClear") clearLoop();
     else if (c == "profile")
     {
         auto s = eng->getSettings();

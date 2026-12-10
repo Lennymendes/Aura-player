@@ -59,14 +59,14 @@ PlayerBar::PlayerBar (AppContext& c)
     addAndMakeVisible (loopButton);
     loopButton.onClick = [this]
     {
-        if (loopButton.stage == 0) markLoopA();
-        else if (loopButton.stage == 1) markLoopB();
-        else clearLoop();
+        if (loopButton.stage == 0) ctx.markLoopA();
+        else if (loopButton.stage == 1) ctx.markLoopB();
+        else ctx.clearLoop();
     };
     seek.onLoopEdited = [this] (double a, double b)
     {
         if (loopButton.stage == 2 && b > a) ctx.engine().setLoop (a, b);
-        else if (loopButton.stage == 1) pendingLoopA = a;
+        else if (loopButton.stage == 1) ctx.setPendingLoopA (a);
     };
     addAndMakeVisible (badge);
     addAndMakeVisible (pluginSlot);
@@ -97,28 +97,11 @@ PlayerBar::PlayerBar (AppContext& c)
     lyricsButton.onClick = [this] { if (onToggleLyrics) onToggleLyrics(); };
     queueButton.onClick = [this] { if (onToggleQueue) onToggleQueue(); };
     miniButton.onClick = [this] { ctx.toggleMiniPlayer(); };
-    volumeButton.onClick = [this] { toggleMute(); };
+    volumeButton.onClick = [this] { ctx.toggleMute(); };
     seek.onSeek = [this] (double s) { ctx.engine().seek (s); };
     badge.onClick = [this] { if (onShowSignalPath) onShowSignalPath(); };
 
-    volume.onValueChange = [this]
-    {
-        const double v = volume.getValue();
-        if (v >= 0.999)
-        {
-            ctx.engine().setVolume (1.0);
-            ctx.engine().setFixedVolume (true);      // bit-perfect again
-        }
-        else
-        {
-            // perceptual taper: 0 -> mute, 0.5 -> about -18 dB
-            const double db = v <= 0.0 ? -120.0 : 60.0 * std::log10 (v);
-            ctx.engine().setFixedVolume (false);
-            ctx.engine().setVolume (juce::Decibels::decibelsToGain (db, -120.0));
-        }
-        volumeButton.setIcon (v <= 0.0 ? style::Icon::VolumeMute : style::Icon::Volume);
-        ctx.settings().set ("volume", v);
-    };
+    volume.onValueChange = [this] { ctx.applyUserVolume (volume.getValue()); };
     volume.setValue ((double) ctx.settings().get ("volume", 1.0), juce::sendNotificationSync);
 
     startTimerHz (30);
@@ -133,12 +116,10 @@ void PlayerBar::stepVolume (double delta)
     if (volume.isEnabled()) volume.setValue (juce::jlimit (0.0, 1.0, volume.getValue() + delta), juce::sendNotificationSync);
 }
 
-void PlayerBar::toggleMute()
+void PlayerBar::showVolume (double v)
 {
-    if (! volume.isEnabled()) return;                       // fixed volume (DoP, RME DSD Direct): nothing to mute
-    const double v = volume.getValue();
-    if (v > 0.0) volumeBeforeMute = v;
-    volume.setValue (v > 0.0 ? 0.0 : (volumeBeforeMute > 0.0 ? volumeBeforeMute : 1.0), juce::sendNotificationSync);
+    volume.setValue (v, juce::dontSendNotification);
+    volumeButton.setIcon (v <= 0.0 ? style::Icon::VolumeMute : style::Icon::Volume);
 }
 
 void PlayerBar::syncTransportButtons()
@@ -315,40 +296,14 @@ void PlayerBar::mouseUp (const juce::MouseEvent& e)
         onOpenNowPlaying();
 }
 
-void PlayerBar::markLoopA()
+void PlayerBar::refreshLoop()
 {
     auto& e = ctx.engine();
-    if (e.getCurrentIndex() < 0) return;
-    if (e.isLoopActive()) e.clearLoop();
-    pendingLoopA = e.getPositionSeconds();
-    loopButton.stage = 1;
+    const double a = ctx.getPendingLoopA();
+    loopButton.stage = e.isLoopActive() ? 2 : a >= 0.0 ? 1 : 0;
+    if (loopButton.stage == 2) seek.setLoop (e.getLoopA(), e.getLoopB());
+    else seek.setLoop (a, -1.0);
     loopButton.repaint();
-    seek.setLoop (pendingLoopA, -1.0);
-    ctx.showMessage ("Boucle : début A à "_t + style::formatTime (pendingLoopA) + " (O pour la fin B)"_t);
-}
-
-void PlayerBar::markLoopB()
-{
-    auto& e = ctx.engine();
-    if (e.getCurrentIndex() < 0) return;
-    const double a = pendingLoopA >= 0.0 ? pendingLoopA : (e.isLoopActive() ? e.getLoopA() : 0.0);
-    const double b = e.getPositionSeconds();
-    if (b - a < 0.1) { ctx.showMessage ("Boucle : la fin B doit être après le début A"_t); return; }
-    e.setLoop (a, b);
-    pendingLoopA = -1.0;
-    loopButton.stage = 2;
-    loopButton.repaint();
-    seek.setLoop (a, b);
-    ctx.showMessage ("Boucle A-B : "_t + style::formatTime (a) + " → "_t + style::formatTime (b) + " (L pour arrêter)"_t);
-}
-
-void PlayerBar::clearLoop()
-{
-    ctx.engine().clearLoop();
-    pendingLoopA = -1.0;
-    loopButton.stage = 0;
-    loopButton.repaint();
-    seek.setLoop (-1.0, -1.0);
 }
 
 void PlayerBar::syncLoop()
@@ -363,7 +318,7 @@ void PlayerBar::syncLoop()
 
 void PlayerBar::trackChanged()
 {
-    if (loopButton.stage == 1) { pendingLoopA = -1.0; loopButton.stage = 0; seek.setLoop (-1.0, -1.0); }
+    if (ctx.getPendingLoopA() >= 0.0) ctx.clearLoop();       // an A without B belonged to the previous track
     syncLoop();
     if (const auto* t = ctx.currentTrack())
     {

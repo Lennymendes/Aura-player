@@ -219,8 +219,21 @@ public:
     void openShop() { juce::URL (shopUrl()).launchInDefaultBrowser(); }
     void openDiscord() { if (discordUrl().isNotEmpty()) juce::URL (discordUrl()).launchInDefaultBrowser(); }
     /** Volume of the player bar, 0..1 (1 = 100 % = bit-perfect). */
+    /** Volume asked by a remote / Stream Deck (0..1): ignored while the volume is locked (DoP, RME DSD Direct). */
     virtual void setUserVolume (double v) = 0;
     virtual double getUserVolume() = 0;
+    /** The volume slider moved (0..1, 1 = bit-perfect): engine gain + saved; the player bar shows it. */
+    virtual void applyUserVolume (double v) = 0;
+    /** DoP on the wire or the RME « DSD Direct » profile: the software volume is held at 100 %. */
+    virtual bool isVolumeLocked() = 0;
+    /** Mute / unmute (back to the previous level). False when the volume is locked. */
+    virtual bool toggleMute() = 0;
+    /** A-B loop (player bar, keys I / O / L, Aura Remote, Stream Deck): A set, then B; pending A < 0 = none. */
+    virtual void markLoopA() = 0;
+    virtual void markLoopB() = 0;
+    virtual void clearLoop() = 0;
+    virtual double getPendingLoopA() = 0;
+    virtual void setPendingLoopA (double seconds) = 0;    // the A marker dragged on the seek bar
     /** Aura Remote on / off (QR code in the settings and the top bar). */
     virtual bool setRemoteEnabled (bool on) = 0;
     /** Interface language ("fr" / "en"): rebuilds the visible texts. */

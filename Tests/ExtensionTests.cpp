@@ -2161,7 +2161,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         app.navigate ({ nx::PageId::NowPlaying });
         shoot ("18_boucle_ab");
         t.check (app.engine().isLoopActive(), "boucle A-B posée depuis l'interface"_t);
-        main->player.clearLoop();
+        app.clearLoop();
     }
 
     //==========================================================================================
