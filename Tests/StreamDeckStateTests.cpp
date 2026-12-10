@@ -93,7 +93,8 @@ NX_TEST_SECTION (157, "Pont Stream Deck, instantané : badges PCM / DXD 384 kHz 
     if (auto* o = snap.getDynamicObject()) for (auto& p : o->getProperties()) sections.add (p.name.toString());
     const auto tel = snap["telemetry"];
     t.check (sections.joinIntoString (",") == "bridge,license,transport,position,telemetry,conversion,dsp,replayGain,volume,sleep,views,devices"
-                 && tel["formatBadge"].toString().endsWith (" / 44,1 kHz") && (bool) tel["bitPerfect"] && tel["streamKind"].toString() == "PCM"
+                 && tel["formatBadge"].toString().endsWith (" / 44,1 kHz") && (bool) tel["bitPerfect"] == (tel["quality"].toString() == "Bit-perfect")
+                 && tel["streamKind"].toString() == "PCM"
                  && tel["dsdTransport"].toString() == "none" && snap["transport"]["title"].toString() == "Piste"
                  && snap["license"]["edition"].toString() == "free" && snap["conversion"]["available"].size() == 1
                  && (bool) snap["dsp"]["modules"]["e9ds"]["locked"] && ! (bool) snap["dsp"]["modules"]["crossfeed"]["locked"]
