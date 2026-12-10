@@ -33,8 +33,10 @@ NX_TEST_SECTION (152, "Profil : nom, 8 avatars intégrés, photo importée (256 
     for (int i = 0; i < pf::numBuiltins; ++i)
     {
         juce::Image img (juce::Image::ARGB, 64, 64, true);
-        juce::Graphics g (img);
-        pf::drawBuiltin (g, i, { 0.0f, 0.0f, 64.0f, 64.0f }, juce::Colour (0xff7c5cff), juce::Colour (0xff00d4ff));
+        {
+            juce::Graphics g (img);                   // its own scope: Direct2D (Windows) fills the image when it ends
+            pf::drawBuiltin (g, i, { 0.0f, 0.0f, 64.0f, 64.0f }, juce::Colour (0xff7c5cff), juce::Colour (0xff00d4ff));
+        }
         juce::MemoryOutputStream png;
         juce::PNGImageFormat().writeImageToStream (img, png);
         prints.addIfNotAlreadyThere (juce::MD5 (png.getMemoryBlock()).toHexString());
@@ -45,10 +47,12 @@ NX_TEST_SECTION (152, "Profil : nom, 8 avatars intégrés, photo importée (256 
     auto photo = t.tempDir.getChildFile ("profile152-photo.jpg");
     {
         juce::Image img (juce::Image::RGB, 600, 300, true);
-        juce::Graphics g (img);
-        g.fillAll (juce::Colours::orange);
-        g.setColour (juce::Colours::navy);
-        g.fillEllipse (200.0f, 50.0f, 200.0f, 200.0f);
+        {
+            juce::Graphics g (img);
+            g.fillAll (juce::Colours::orange);
+            g.setColour (juce::Colours::navy);
+            g.fillEllipse (200.0f, 50.0f, 200.0f, 200.0f);
+        }
         juce::FileOutputStream out (photo);
         juce::JPEGImageFormat().writeImageToStream (img, out);
     }
