@@ -10,7 +10,7 @@ Plugins/
 
 Emplacements : `Plugins/` à côté de l'application (plug-ins livrés), puis le dossier utilisateur
 (`~/Library/Application Support/Aura/Plugins`, `%APPDATA%\Aura\Plugins`, `~/.config/Aura/Plugins`).
-Activation : barre latérale › **Extensions** (interrupteur sur chaque carte) ou Réglages › Plug-ins.
+Activation : barre latérale › **Extensions** (interrupteur sur chaque carte).
 
 `Catalog/` (à côté de l'application) contient des plug-ins en plus, non installés : la page **Plugins utilisateur ›
 Catalogue** les affiche avec un aperçu et les copie dans le dossier utilisateur en un clic. Pour proposer le vôtre,

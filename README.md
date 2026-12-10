@@ -265,7 +265,7 @@ Volume : à 100 % le flux reste bit-perfect ; en dessous, volume numérique 64 b
 morceau pour le lire, clic droit pour la file d'attente, l'album, l'artiste, les crédits.
 
 **Premier démarrage** : un assistant en 4 étapes (langue et thème, disposition, matériel détecté avec son profil
-optimal en un clic, dossier musical et NAS / Jellyfin). Il se relance depuis Réglages › Interface.
+optimal en un clic, dossier musical et NAS / Jellyfin). Il se relance depuis Réglages › Profil & Apparence.
 
 **Bibliothèque** (barre latérale › Local) : pastilles Albums · Artistes · Pistes · Genres · Ajouts récents, puis les
 filtres de qualité DXD (≥ 352,8 kHz) · DSD · Hi-Res (> 48 kHz ou > 16 bits) · CD (16 bits, 44,1 / 48 kHz), avec le
@@ -276,7 +276,7 @@ playlist). **Artistes** : photos en médaillons, page avec bannière, biographie
 (Wikipédia sous CC BY-SA 4.0, et TheAudioDB uniquement avec votre clé API personnelle ; source affichée, seul le nom de
 l'artiste est envoyé, réponses gardées 30 jours, désactivable).
 **NAS / Jellyfin** : badge « NAS » (ou « JELLYFIN ») à côté du format ; clic droit › Retirer de la bibliothèque (un
-album, une sélection, tous les albums d'un serveur) ; Réglages › Bibliothèque & NAS › « Retirer les indisponibles » ou
+album, une sélection, tous les albums d'un serveur) ; Réglages › Bibliothèque & Réseau › « Retirer les indisponibles » ou
 « Purger le NAS ». Les fichiers restent sur le serveur.
 
 **Réglages** (roue crantée) : fenêtre par-dessus l'interface. L'onglet Audio & Système commence par le tableau de
@@ -287,8 +287,9 @@ liaison (intégré, USB, réseau) et le cadenas d'accès exclusif.
 **Barre de lecture** : à droite, la miniature du DAC et son profil (menu : les profils Anubis / RME, ou bit-perfect /
 DSD -> DXD / suréchantillonnage pour un autre DAC) ; le badge de qualité ouvre le Signal Path (diodes colorées :
 Source → Décodage → Moteur Aura 64 bits / Memory Play → Sortie exclusive → DAC + profil) ; le bouton Outils Studio
-(mono L+R, solo Mid ou Side, inversion de phase Ø, Smart Crossfeed, « Analyser / Convertir dans AuraEngine X ») ; le
-bouton Vue immersive.
+(mono L+R, solo Mid ou Side, inversion de phase Ø, Smart Crossfeed, « Analyser / Convertir dans AuraEngine X »), les
+paroles, la file d'attente et la Vue immersive (un trait d'accent sous le bouton actif) ; le menu « ••• » regroupe la
+minuterie de veille, Studio View et le mini-lecteur (un point sur « ••• » quand la minuterie ou le mini-lecteur est actif).
 
 **Memory Play** (actif par défaut) : chaque fichier local est copié en RAM dès le début de la lecture (en arrière-plan,
 la musique démarre tout de suite) ; plus d'accès disque pendant l'écoute. Limite par fichier réglable (1,5 Go par
@@ -297,7 +298,7 @@ défaut). **Veille** : macOS et Windows restent éveillés pendant la lecture (l
 **Outils Studio** : contrôles d'écoute en 64 bits. Ils font sortir du bit-perfect (le Signal Path l'indique) ; tant
 qu'un outil est actif, le DSD est converti en DXD pour qu'il s'applique. Rien n'est mémorisé d'une session à l'autre.
 **AuraEngine X** : clic droit › « Analyser / Convertir dans AuraEngine X » ouvre les fichiers locaux dans
-l'application (emplacement détecté ou choisi dans Réglages › Outils Studio).
+l'application (emplacement détecté ou choisi dans Réglages › Lecture & Volume › Outils Studio).
 
 **Vue immersive** (F) : fond animé aux couleurs de la pochette, pochette HD, paroles synchronisées, forme d'onde
 cliquable (calculée en arrière-plan), infos DSD / DXD, VU-mètres et spectre en option. Le menu ⊞ choisit la
@@ -307,13 +308,13 @@ Pochettes animées (Réglages › Immersive & Paroles, désactivées par défaut
 dossier de l'album (WebP décodé image par image, GIF seulement sous 64 Mo décompressés), sinon un lent mouvement de la
 pochette ; toujours fixes en mode Streamer.
 
-**Aura Remote** (icône téléphone en haut à droite, ou Réglages › Aura Remote) : activez, puis scannez le QR code avec un
+**Aura Remote** (icône téléphone en haut à droite, ou Réglages › Bibliothèque & Réseau › Aura Remote) : activez, puis scannez le QR code avec un
 téléphone du même réseau Wi-Fi. La page web pilote lecture, position, volume (verrouillé à 100 % avec la sécurité RME),
 boucle A-B, profils Anubis / RME, et lance un album ou un morceau de la bibliothèque. Le lien contient un jeton
 aléatoire ; « Nouveau code » révoque les appareils déjà connectés. Le serveur ne tourne qu'à la demande (HTTP en
 clair sur le réseau local : à n'activer que sur un réseau de confiance).
 
-**Profils matériel** (Réglages › Audio & Système › Profil matériel, détection automatique par le nom du périphérique) :
+**Profils matériel** (Réglages › Audio & Sortie DAC › Profil matériel, détection automatique par le nom du périphérique) :
 
 | Interface | Profil | Ce qu'il fait |
 |---|---|---|
@@ -337,7 +338,7 @@ volume, écran de verrouillage) reçoivent le titre, l'artiste, l'album, la dur�
 
 **Hors-ligne** : sur un morceau d'un NAS / Jellyfin, l'icône ↓ (ou clic droit › Télécharger pour l'écoute hors-ligne,
 ou « Télécharger » sur un album / un dossier du NAS) copie le fichier original en arrière-plan dans le dossier choisi
-dans Réglages › Téléchargements (par défaut `Musique/Aura`, rangé Artiste / Album). La progression s'affiche dans
+dans Réglages › Bibliothèque & Réseau › Téléchargements (par défaut `Musique/Aura`, rangé Artiste / Album). La progression s'affiche dans
 la liste et en bas de la barre latérale ; le morceau rejoint ensuite la bibliothèque avec la mention « Hors-ligne ».
 
 **Paroles** : fichier `.lrc` / `.txt` à côté du morceau, puis tags (SYLT synchronisé, USLT, LYRICS, ©lyr). Aucune
@@ -356,7 +357,7 @@ molette, valeur saisie), poignées sur la courbe (glisser = fréquence / gain, m
 courbe du casque actif, presets utilisateur dans `settings.json`. L'en-tête montre le témoin Bit-Perfect et le profil
 actif, contourné ou réactivé d'un clic.
 **Thèmes de la communauté** : un thème tient dans un seul fichier `.json` (format dans `docs/THEMES.md`, exemples dans
-`CommunityThemes/`) ; Importer / Exporter dans Réglages › Interface ; Aura Remote suit le thème actif.
+`CommunityThemes/`) ; Importer / Exporter dans Réglages › Profil & Apparence ; Aura Remote suit le thème actif.
 **Liens officiels** : boutique et Discord dans `Source/Core/Links.h` (ou `purchaseUrl` / `discordUrl` dans
 `settings.json`) ; les boutons Discord restent masqués tant que l'invitation n'est pas renseignée.
 **Thèmes livrés** : NX Emerald, Aura Neon, Glass Rose, Pure Light (clair, givré), Solar Amber, Cobalt Minimal,
@@ -450,4 +451,4 @@ Le kit de plug-ins DSP (`Source/Ext/nxplayer_dsp.h`) et les plug-ins d'exemple r
 - **ALAC** (Apple, Apache 2.0), **SQLite** (domaine public), **QuickJS** (MIT, via JUCE), **QR Code generator**
   (Project Nayuki, MIT), **Monocypher**, **libwebp**, **stb_image**, et les bibliothèques intégrées à JUCE.
 
-Détails : `THIRD_PARTY_NOTICES.md` ; textes complets : `Licences.txt` (aussi affiché dans Réglages › À propos).
+Détails : `THIRD_PARTY_NOTICES.md` ; textes complets : `Licences.txt` (aussi affiché dans Réglages › Intégrations & Licence › À propos).

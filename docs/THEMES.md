@@ -20,7 +20,7 @@ utilisateur, qui l'emporte à identifiant égal :
 
 **Rechargement à chaud** : le thème actif est surveillé (toutes les 0,5 s). Enregistrez `theme.css` ou
 `manifest.json` et l'interface se met à jour sans redémarrer.
-**Partager** : Réglages › Thèmes › « Exporter le thème actif… » produit une archive ; « Importer un thème… »
+**Partager** : Réglages › Profil & Apparence › « Exporter le thème actif… » produit une archive ; « Importer un thème… »
 accepte un dossier ou une archive.
 
 ## manifest.json
@@ -102,7 +102,7 @@ afficher, masquer et disposer. Deux façons, cumulables (`immersive.json` l'empo
 ```
 
 Ordre de priorité : valeurs par défaut, puis le thème, puis les réglages de l'utilisateur (menu ⊞ de la vue immersive
-ou Réglages › Interface), puis les plug-ins (`nx.ui.setLayout({ immersive: {...} })`). Le menu de la vue propose
+ou Réglages › Profil & Apparence), puis les plug-ins (`nx.ui.setLayout({ immersive: {...} })`). Le menu de la vue propose
 « Exporter la disposition (immersive.json) » : déposez le fichier dans le dossier d'un thème pour la partager.
 
 ## Shader d'arrière-plan (builds OpenGL : macOS, Windows, Linux avec OpenGL)
@@ -122,7 +122,7 @@ journal et l'arrière-plan de repli est utilisé.
 
 ## Thème en un seul fichier (.json) — partage communautaire
 
-Réglages › Interface : **Importer un thème (.json)** copie le fichier dans vos thèmes
+Réglages › Profil & Apparence : **Importer un thème (.json)** copie le fichier dans vos thèmes
 (dossier utilisateur) et l'applique ; **Exporter le thème actuel** écrit le thème actif, couleur d'accent comprise.
 
 ```json
