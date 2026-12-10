@@ -121,7 +121,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 143 | Feuilles CUE : UTF-8 / Windows-1252, INDEX 00 / 01, bibliothèque sans doublon, lecture gapless bit-perfect, recherche, CUE embarqués |
 | 144 | Playlists M3U / M3U8 / PLS : import (relatif, absolu, Latin-1, UTF-8, introuvables), export aller-retour |
 | 145 | ReplayGain : BS.1770-4 à toutes les fréquences, tags multi-formats, RG2 / R128, anti-écrêtage, Auto, SQLite, bit-perfect |
-| 146 | Répéter la piste avec Memory Play partagé (CUE et fichier), 200 pistes de 0,05 s sans coupure |
+| 146 | Répéter la piste avec Memory Play partagé (CUE et fichier), 200 pistes de 0,05 s, boucle A-B de 51 ms |
 | 147 | Paroles Enhanced LRC : mots horodatés, refrains, [offset:], progression dans le mot |
 | 148 | Paroles en ligne LRCLIB : serveur local, repli recherche, 404 / hors ligne / délai, cache, aucune écriture audio |
 | 149 | Linux : MPRIS2 (org.mpris.MediaPlayer2.aura), pochette, volume verrouillé, anti-veille, sans bus de session |

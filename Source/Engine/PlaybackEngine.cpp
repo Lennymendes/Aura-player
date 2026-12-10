@@ -635,6 +635,12 @@ void PlaybackEngine::run()
             continue;
         }
 
+        if (loopDecoder != nullptr && events.readable() >= kMaxPendingStarts)
+        {
+            // a very short A-B loop writes a clock mark at each turn: no more than the track starts ahead (see below)
+            wait (2);
+            continue;
+        }
         if (loopDecoder != nullptr && loopDecoder->isAtWrap())
         {
             // The next byte written is the start of the loop again: mark it exactly.

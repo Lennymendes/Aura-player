@@ -78,7 +78,7 @@ namespace
     }
 }
 
-NX_TEST_SECTION (146, "Répéter la piste avec Memory Play partagé (CUE et fichier), 200 pistes de 0,05 s sans coupure")
+NX_TEST_SECTION (146, "Répéter la piste avec Memory Play partagé (CUE et fichier), 200 pistes de 0,05 s, boucle A-B de 51 ms")
 {
     const auto dir = t.tempDir.getChildFile ("repeat146");
     dir.createDirectory();
@@ -112,6 +112,40 @@ NX_TEST_SECTION (146, "Répéter la piste avec Memory Play partagé (CUE et fich
         t.check (r.seconds < 25.0 && repeated (r.out, want, 25) && r.underruns == 0 && loads == 1 && ramReleased(),
                  "fichier de 0,125 s répété 25 fois : sans blocage, bit à bit, une seule copie en RAM, libérée ("_t
                      + juce::String (r.seconds, 2) + " s)");
+    }
+
+    // 4. an A-B loop of 51 ms (50 ms is the shortest allowed) (a mark at each turn) while the message thread is busy: the marks stay bounded, the
+    //    clock stays inside the loop, and the track still ends once the loop is cleared
+    {
+        const auto pcm = nxtest::randomPcm (48000, 2, 16, 1464);
+        auto f = dir.getChildFile ("loop.wav");
+        nxtest::writeWav (f, &pcm, nullptr, 2, 48000, 16, 16, false);
+        auto c = std::make_unique<nx::CaptureBackend>();
+        auto* cap = c.get();
+        nx::PlaybackEngine engine (std::move (c));
+        auto st = engine.getSettings();
+        st.transitionFades = false;
+        engine.setSettings (st);
+        engine.setQueue ({ itemFor (f.getFullPathName()) }, 0, true);
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        int blocks = 0;
+        double maxPos = 0.0, minPos = 1e9;
+        bool looped = false, cleared = false, stopped = false;
+        while (juce::Time::getMillisecondCounterHiRes() - t0 < 20000.0)
+        {
+            engine.serviceMessageThread();
+            if (engine.getState() == nx::PlaybackEngine::State::Stopped && blocks > 0) { stopped = true; break; }
+            if (! cap->isRunning()) { juce::Thread::sleep (1); continue; }
+            for (int w = 0; w < 2000 && engine.isDecoderBusy() && engine.getBufferedBytes() < (1u << 15); ++w) juce::Thread::sleep (1);
+            cap->pump (256);
+            ++blocks;
+            if (blocks == 20) { engine.setLoop (0.40, 0.451); juce::Thread::sleep (400); }   // the decoder alone for 0,4 s
+            if (blocks > 200 && blocks < 1200) { looped = looped || engine.isLoopActive(); const double p = engine.getPositionSeconds(); maxPos = juce::jmax (maxPos, p); minPos = juce::jmin (minPos, p); }
+            if (blocks == 1200) { engine.clearLoop(); cleared = true; }
+        }
+        t.check (looped && cleared && stopped && maxPos < 0.47 && minPos > 0.38,
+                 "boucle A-B de 51 ms : horloge dans la boucle ("_t + juce::String (minPos, 3) + " … " + juce::String (maxPos, 3)
+                     + " s), fin normale une fois la boucle retirée");
     }
 
     // 3. 200 tracks of 0,05 s in a row: gapless, the DAC opened once, nothing lost
