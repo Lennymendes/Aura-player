@@ -15,4 +15,5 @@ for (const [id, [icon, label]] of Object.entries (actions))
     writeFileSync (new URL (`actions/${id}-key.svg`, dir), renderKey ({ value: label, icon, tone: "accent" }));
 }
 writeFileSync (new URL ("category.svg", dir), iconSvg ("wave", colours.text, 28));
+// imgs/plugin.png / plugin@2x.png (Elgato wants PNG for the plugin icon): rsvg-convert of this key at 256 / 512 px
 writeFileSync (new URL ("plugin.svg", dir), renderKey ({ value: "Aura", icon: "wave", tone: "accent" }));

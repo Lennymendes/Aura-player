@@ -17,7 +17,9 @@ test ("manifest: SDK v2, Node 24, Stream Deck 7.1+, macOS and Windows, NextDSP",
     assert.equal (manifest.CodePath, "bin/plugin.js");
     assert.match (manifest.Version, /^\d+\.\d+\.\d+\.\d+$/);
     assert.deepEqual (manifest.OS.map ((o: { Platform: string }) => o.Platform).sort(), ["mac", "windows"]);
-    assert.ok (image (manifest.Icon) && image (manifest.CategoryIcon));
+    assert.ok (existsSync (new URL (`${manifest.Icon}.png`, root)), "plugin icon: PNG (streamdeck validate)");
+    assert.ok (image (manifest.CategoryIcon));
+    assert.equal (manifest.URL, undefined, "no URL: streamdeck validate wants it reachable");
 });
 
 test ("manifest: the 12 actions, keys and Stream Deck+ dials, every file present", () =>

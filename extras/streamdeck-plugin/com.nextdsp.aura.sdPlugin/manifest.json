@@ -8,7 +8,6 @@
     "Icon": "imgs/plugin",
     "CategoryIcon": "imgs/category",
     "Category": "Aura Player",
-    "URL": "https://nextdsp.com",
     "CodePath": "bin/plugin.js",
     "SDKVersion": 2,
     "Software": {
