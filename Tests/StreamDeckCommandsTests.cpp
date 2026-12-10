@@ -109,7 +109,9 @@ NX_TEST_SECTION (158, "Pont Stream Deck, commandes : premium_required sans fenê
                  && run ("toggleReplayGainDsd") == "ok" && (bool) app.settings().get ("rgDsd", false) && run ("toggleReplayGainDsd") == "ok";
     juce::String viewsDiag;
     const auto styleBefore = nx::ImmersiveConfig::resolve (app).layout;
-    const bool noWindow = run ("toggleLyrics") == "unavailable" && run ("toggleImmersive") == "unavailable";
+    // the bench's controller has a main component without a window: the views open there (a real Aura: in its window)
+    const bool noWindow = run ("toggleLyrics") == "ok" && app.isLyricsVisible() && run ("toggleLyrics") == "ok" && ! app.isLyricsVisible()
+                       && run ("toggleImmersive") == "ok" && app.isImmersiveOpen() && run ("toggleImmersive") == "ok" && ! app.isImmersiveOpen();
     const bool offset = run ("adjustLyricsOffset", { { "ms", "100" } }) == "ok" && app.getLyricsOffsetMs() == 100;
     const bool offsetZero = run ("resetLyricsOffset") == "ok" && app.getLyricsOffsetMs() == 0;
     const bool animated = run ("toggleAnimatedCovers") == "ok" && (bool) app.settings().get ("immersive").getProperty ("animatedCovers", false);
@@ -119,7 +121,7 @@ NX_TEST_SECTION (158, "Pont Stream Deck, commandes : premium_required sans fenê
               << nx::ImmersiveConfig::resolve (app).layout << " offset " << app.getLyricsOffsetMs();
     const bool views = noWindow && offset && offsetZero && animated && style;
     t.check (fav && seek && sleep && rg && views,
-             "favori, saut, minuterie (30 min, +5, fin du morceau, cycle 15 / 30, arrêt), ReplayGain, décalage des paroles, styles libres ; sans fenêtre : unavailable"_t
+             "favori, saut, minuterie (30 min, +5, fin du morceau, cycle 15 / 30, arrêt), ReplayGain, décalage des paroles, styles libres, paroles et vue immersive"_t
                  + " " + juce::String ((int) fav) + juce::String ((int) seek) + juce::String ((int) sleep) + juce::String ((int) rg) + juce::String ((int) views)
                  + " · " + viewsDiag);
 
