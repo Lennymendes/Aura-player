@@ -31,7 +31,7 @@ NX_TEST_SECTION (148, "Paroles en ligne LRCLIB : serveur local, repli recherche,
                 return { 200, json (lyricsObj ("Zeyn", 215, "[00:01.00]<00:01.00>Les <00:01.40>phares\n[00:03.00]Fin")) };
             if (title == "Interlude") return { 200, json (lyricsObj ("Zeyn", 90, nullptr, true)) };
             if (title == "Broken") return { 500, "{}" };
-            if (title == "Slow") return { 200, "{}", 6000 };
+            if (title == "Slow") return { 200, "{}", 10000 };   // far past the client's timeout (WinINet takes ~4 s for 1 s)
             return { 404, "{\"code\":404}" };
         }
         if (path == "/api/search")
@@ -103,7 +103,7 @@ NX_TEST_SECTION (148, "Paroles en ligne LRCLIB : serveur local, repli recherche,
         const auto t1 = juce::Time::getMillisecondCounterHiRes();
         const auto offline = nx::lrclib::fetch ({ "Night Drive", "Zeyn", "Other", 215 }, lib, "http://127.0.0.1:9/api", 1000);
         const double offS = (juce::Time::getMillisecondCounterHiRes() - t1) / 1000.0;
-        t.check (slow.status == Status::Offline && slowS < 4.5 && offline.status == Status::Offline && offS < 5.0
+        t.check (slow.status == Status::Offline && slowS < 7.0 && offline.status == Status::Offline && offS < 5.0
                      && ! nx::lrclib::cached ({ "Slow", "Zeyn", "", 100 }, lib).has_value(),
                  "serveur muet : délai dépassé ("_t + juce::String (slowS, 1) + " s), hors ligne (" + juce::String (offS, 1)
                      + " s), rien mis en cache");
