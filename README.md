@@ -383,6 +383,36 @@ Spectrogramme, Crêtes-mètre numérique, Horloge & session d'écoute, DSP Tonal
 
 Thèmes : `docs/THEMES.md`. Plug-ins : `docs/PLUGINS.md`.
 
+### Elgato Stream Deck (touches et molettes Stream Deck+)
+
+1. Aura › Réglages › Bibliothèque & Réseau › Stream Deck : activer « Pont local Stream Deck (127.0.0.1) » (Free et
+   Premium). Le pont n'écoute que sur cet ordinateur ; le port et un jeton renouvelé à chaque lancement sont écrits dans
+   `streamdeck.json` du dossier Aura (lisible par vous seul), supprimé quand le pont s'arrête.
+2. Installer `AuraPlayer.streamDeckPlugin` (artefact « AuraPlayer-StreamDeck » de la CI) par un double-clic : Stream
+   Deck 7.1 ou plus récent, macOS 13+ ou Windows 10+.
+3. Glisser les actions de la catégorie « Aura Player » : le plugin se connecte seul et se reconnecte quand Aura démarre
+   ou redémarre. Hors ligne, les touches affichent « Aura fermé / ou pont désactivé ».
+
+| Action | Touche | Molette Stream Deck+ |
+|---|---|---|
+| Télémétrie audio | DXD 384 kHz, DSD256 DoP, 24 / 96 kHz ; Bit-Perfect / DSP actif ; DAC ; préampli | format sur le bandeau |
+| Module AURA DSP | OPRA, EQ 20 bandes, FIR, E9DS, Smart Comfort, Stage Air, Crossfeed, Auto-Headroom, polarité, profils par DAC | — |
+| Écoute | Stéréo / Mono / Mid / Side (cycle ou direct) | parcourir, clic = Stéréo |
+| Préréglage AURA DSP | un préréglage, Bit-Perfect ou le suivant, « * » si modifié | parcourir, clic = appliquer |
+| Conversion | Natif, DXD, XZ Automatic, PCM -> DSD64 / 128 / 256 | parcourir, clic = appliquer |
+| Sortie DAC & moteur | un DAC, mode exclusif, Memory Play, profil Anubis / RME / FiiO | parcourir les DAC, clic = choisir |
+| ReplayGain | Off / Album / Piste / Auto et gain appliqué | — |
+| Minuterie de veille | 15 / 30 / 45 / 60 min, compte à rebours, appui long = arrêt | ± 5 min, clic = activer / arrêter |
+| Volume | Volume + / − / Muet (0,5 ou 1 dB) ; « FIXE » en DoP / DSD Direct | dB fins, clic = muet |
+| Transport & favori | lecture / pause (pochette en option), précédent, suivant, stop, aléatoire, répétition, favori | ± 5 s, clic = lecture / pause |
+| Boucle A-B & paroles | A, A ↔ B, arrêt ; paroles ; décalage ± 100 ms | décalage ± 100 ms, clic = zéro |
+| Vues & visuels | Vue immersive, style, Studio View, lecteur flottant, pochettes animées, mode Streamer | 5 styles, clic = Vue immersive |
+
+En Aura Free, les fonctions Premium portent un badge PRO et ne changent rien (aucune fenêtre ne s'ouvre dans Aura).
+Le volume n'est jamais modifié quand il est verrouillé ; à 0 dB il revient exactement au volume fixe bit-perfect.
+Plugin : `extras/streamdeck-plugin` (SDK Elgato v2, Node 24 ; `npm install`, `npm test`, `npm run build`, `npm run pack`).
+API du pont : `/api/streamdeck/events` (SSE), `/state`, `/cmd`, `/cover` (voir `Source/Remote/StreamDeckBridge.h`).
+
 ## Limites connues
 
 - **Matériel** : développé et testé sous Linux sans carte son. Les sorties WASAPI exclusif et ASIO sont compilées
