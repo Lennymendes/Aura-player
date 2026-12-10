@@ -229,6 +229,7 @@ public:
     virtual void setLayoutOption (const juce::String& key, const juce::var& value) = 0;
     /** The profile (name / avatar) changed: the sidebar shows it. */
     virtual void profileChanged() = 0;
+    virtual bool isMiniPlayerOpen() = 0;
     virtual bool isSleepBlocked() = 0;
     /** Streamer / Gaming mode: interface refresh reduced to a minimum (saved in the settings). */
     virtual bool isStreamerMode() = 0;

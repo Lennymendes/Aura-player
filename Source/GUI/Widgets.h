@@ -23,6 +23,8 @@ public:
     bool one = false;             // small "1" on the icon (repeat one)
     bool pro = false;             // "PRO" pill: a Premium feature in Aura Free
     bool primary = false;         // big round play button
+    bool indicator = false;       // a short accent bar under the icon while active (the main buttons of the player bar)
+    bool dot = false;             // a small accent dot at the top right (a tool of the "•••" menu is on)
     float glyph = 0.62f;          // icon size relative to the button (the player bar enlarges it on wide screens)
     void paintButton (juce::Graphics& g, bool hi, bool down) override;
 private:

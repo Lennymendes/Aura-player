@@ -578,9 +578,9 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             auto& pl = main->getPlayer();
             heights[i] = pl.getHeight();
             const auto bar = pl.getLocalBounds();
-            for (auto* c : std::initializer_list<juce::Component*> { &pl.lyricsButton, &pl.queueButton, &pl.studioButton, &pl.studioViewButton, &pl.immersiveButton, &pl.deviceChip, &pl.favButton, &pl.shuffleButton, &pl.repeatButton })
+            for (auto* c : std::initializer_list<juce::Component*> { &pl.lyricsButton, &pl.queueButton, &pl.studioButton, &pl.moreButton, &pl.immersiveButton, &pl.deviceChip, &pl.favButton, &pl.shuffleButton, &pl.repeatButton })
                 if (! bar.contains (c->getBounds())) { fits = false; why << widths[i] << ":" << c->getBounds().toString() << " "; }
-            if (pl.studioViewButton.getRight() > pl.studioButton.getX() || pl.getVolumeBounds().getRight() > pl.studioViewButton.getX()
+            if (pl.immersiveButton.getRight() > pl.moreButton.getX() || pl.getVolumeBounds().getRight() > pl.studioButton.getX()
                 || pl.getVolumeBounds().getWidth() < 60) { fits = false; why << "studioview@" << widths[i] << ":" << pl.getVolumeBounds().getWidth() << " "; }
             if (pl.studioButton.getX() < pl.queueButton.getRight() - 1 - 0 && pl.lyricsButton.getRight() > pl.queueButton.getX() + 1) { fits = false; why << "overlap@" << widths[i] << " "; }
             if (pl.lyricsButton.getX() < pl.deviceChip.getX() && pl.lyricsButton.getBounds().intersects (pl.deviceChip.getBounds())) { fits = false; why << "chip@" << widths[i] << " "; }
@@ -608,7 +608,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                         const bool edge = floating ? pl.getX() > 0 && pl.getRight() < main->getWidth() : pl.getX() == 0 && pl.getRight() == main->getWidth();
                         // left to right: artwork, title, heart | buttons right to left: studio view, AURA DSP, lyrics, queue, immersive
                         juce::Array<juce::Rectangle<int>> row { pl.getArtwork().getBounds(), pl.getTextBounds(), pl.favButton.getBounds() };
-                        for (auto* c : std::initializer_list<juce::Component*> { &pl.sleepButton, &pl.studioViewButton, &pl.studioButton, &pl.lyricsButton, &pl.queueButton, &pl.immersiveButton })
+                        for (auto* c : std::initializer_list<juce::Component*> { &pl.studioButton, &pl.lyricsButton, &pl.queueButton, &pl.immersiveButton, &pl.moreButton })
                             row.add (c->getBounds());
                         bool ok = edge && pl.getVolumeBounds().getWidth() >= 60 && pl.getTextBounds().getWidth() >= 100 && pl.getArtwork().getWidth() > 30;
                         for (int a = 0; a < row.size(); ++a)
@@ -617,7 +617,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                             for (int b = a + 1; b < row.size(); ++b)
                                 if (row[a].getIntersection (row[b]).getWidth() > 0 && ! (a == 1 && b == 2)) ok = false;   // the heart sits at the title's right edge
                         }
-                        ok = ok && ! pl.getVolumeBounds().intersects (pl.studioViewButton.getBounds()) && ! pl.deviceChip.getBounds().intersects (pl.lyricsButton.getBounds());
+                        ok = ok && ! pl.getVolumeBounds().intersects (pl.studioButton.getBounds()) && ! pl.deviceChip.getBounds().intersects (pl.lyricsButton.getBounds());
                         if (! ok) { allFit = false; bad << tag; }
                     }
                 }
@@ -2503,14 +2503,17 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 settle (250);
                 fromAlbum = opensFullSize (main->getListing().getHeroArt());
             }
-            // Studio View from its own button of the player bar (VU meter icon, not the AURA DSP sliders)
-            auto& svButton = main->getPlayer().studioViewButton;
-            const bool svHit = realClick (svButton) == &svButton;
+            // Studio View from "•••" of the player bar (a real click opens the menu, its item opens Studio View)
+            auto& svButton = main->getPlayer().moreButton;
+            const bool svHit = realClick (svButton) == &svButton && juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
+            juce::PopupMenu::dismissAllActiveMenus();
+            settle (60);
+            main->getPlayer().runMoreItem (nx::PlayerBar::moreStudioView);
             const bool svOpen = main->getStudioView().isVisible();
             main->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
             settle (60);
-            t.check (svHit && svOpen && ! main->getStudioView().isVisible() && svButton.getTooltip().startsWith ("Studio View"),
-                     "barre de lecture : bouton Studio View (vrai clic) ouvre Studio View, Échap la ferme ["_t
+            t.check (svHit && svOpen && ! main->getStudioView().isVisible() && ! main->getPlayer().studioViewButton.isVisible(),
+                     "barre de lecture : « ••• » (vrai clic) ouvre son menu, Studio View s'y ouvre, Échap la ferme ["_t
                          + juce::String ((int) svHit) + juce::String ((int) svOpen) + "]");
             t.check (fromNowPlaying && fromBar && fromAlbum,
                      "pochette : un vrai clic l'ouvre en grand (En cours / barre de lecture / album), Échap la ferme ["_t
@@ -2645,14 +2648,15 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
             {
                 auto& sleep = app.sleepTimer();
                 sleep.cancel();
+                auto& more = main->getPlayer().moreButton;
                 auto& moon = main->getPlayer().sleepButton;
-                const bool moonHit = realClick (moon) == &moon;
+                const bool moonHit = realClick (more) == &more;
                 const bool menuShown = juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
                 juce::PopupMenu::dismissAllActiveMenus();
                 settle (100);
                 sleep.startMinutes (30);
                 main->getPlayer().syncTransportButtons();
-                const bool moonLit = moon.active && moon.getTooltip().contains ("Arrêt dans"_t);
+                const bool moonLit = moon.active && more.dot && more.getTooltip().contains ("Arrêt dans"_t);
                 juce::String diag = "{" + juce::String ((int) sleep.isActive()) + juce::String ((int) moon.active) + " " + moon.getTooltip() + " | ";
                 sw.open ("lecture");
                 settle (150);

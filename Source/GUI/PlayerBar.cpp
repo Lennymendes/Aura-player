@@ -16,6 +16,7 @@ PlayerBar::PlayerBar (AppContext& c)
       studioViewButton (style::Icon::Meter, "Studio View : DR, True Peak, Hi-Res, spectre en direct"_t, c),
       immersiveButton (style::Icon::Fullscreen, "Vue immersive (F)"_t, c),
       sleepButton (style::Icon::Moon, "Minuterie de veille"_t, c),
+      moreButton (style::Icon::More, "Plus d'outils : minuterie de veille, Studio View, lecteur flottant"_t, c),
       deviceChip (c),
       ctx (c), artwork (c, 128),
       favButton (style::Icon::Heart, "Ajouter aux favoris / retirer"_t, c),
@@ -32,9 +33,14 @@ PlayerBar::PlayerBar (AppContext& c)
     artwork.cornerRadius = 8.0f;
     artwork.shadow = false;
     playButton.primary = true;
-    for (auto* b : { &favButton, &shuffleButton, &prevButton, &playButton, &nextButton, &repeatButton, &lyricsButton, &queueButton, &miniButton, &volumeButton,
-                     &studioButton, &studioViewButton, &immersiveButton, &sleepButton, &waveButton })
+    for (auto* b : { &favButton, &shuffleButton, &prevButton, &playButton, &nextButton, &repeatButton, &lyricsButton, &queueButton, &volumeButton,
+                     &studioButton, &immersiveButton, &moreButton, &waveButton })
         addAndMakeVisible (b);
+    for (auto* b : { &lyricsButton, &queueButton, &studioButton, &immersiveButton }) b->indicator = true;
+    addChildComponent (sleepButton);          // in "•••" now (kept for its state and its menu anchor)
+    addChildComponent (studioViewButton);
+    addChildComponent (miniButton);
+    moreButton.onClick = [this] { showMoreMenu(); };
     sleepButton.onClick = [this] { ctx.showSleepTimerMenu (&sleepButton); };
     waveButton.onClick = [this] { setWaveformShown (! waveButton.active); };
     favButton.onClick = [this] { ctx.toggleCurrentFavourite(); syncTransportButtons(); };
@@ -146,6 +152,11 @@ void PlayerBar::syncTransportButtons()
     const auto& sleep = ctx.sleepTimer();
     if (sleepButton.active != sleep.isActive()) { sleepButton.active = sleep.isActive(); sleepButton.repaint(); }
     sleepButton.setTooltip (sleep.isActive() ? "Minuterie de veille : "_t + sleep.statusText() : juce::String ("Minuterie de veille"_t));
+    // "•••": a discreet dot while one of its tools is on (sleep timer running, floating player open)
+    const bool toolOn = sleep.isActive() || ctx.isMiniPlayerOpen();
+    if (moreButton.dot != toolOn) { moreButton.dot = toolOn; moreButton.repaint(); }
+    moreButton.setTooltip (sleep.isActive() ? "Plus d'outils · minuterie de veille : "_t + sleep.statusText()
+                                            : juce::String ("Plus d'outils : minuterie de veille, Studio View, lecteur flottant"_t));
     const auto* t = ctx.currentTrack();
     const bool fav = t != nullptr && t->favourite;
     favButton.setVisible (t != nullptr);
@@ -261,14 +272,18 @@ void PlayerBar::resized()
     top.removeFromLeft (6);
     pluginSlot.setVisible (! pluginSlot.isEmpty() && top.getWidth() > 40);
     pluginSlot.setBounds (top.reduced (0, 2));
-    const int ib = right.getHeight();
-    miniButton.setBounds (right.removeFromRight (ib));
-    immersiveButton.setBounds (right.removeFromRight (ib));
-    queueButton.setBounds (right.removeFromRight (ib));
-    lyricsButton.setBounds (right.removeFromRight (ib));
-    studioButton.setBounds (right.removeFromRight (ib));
-    studioViewButton.setBounds (right.removeFromRight (ib));
-    sleepButton.setBounds (right.removeFromRight (ib));
+    const int ib = right.getHeight(), gap = sc (6);
+    // right to left: •••, then the 4 main buttons, well spaced; the tools of "•••" stay hidden (their anchor: •••)
+    moreButton.setBounds (right.removeFromRight (ib));
+    right.removeFromRight (gap);
+    for (auto* b : { &immersiveButton, &queueButton, &lyricsButton, &studioButton })
+    {
+        b->setBounds (right.removeFromRight (ib));
+        right.removeFromRight (gap);
+    }
+    sleepButton.setBounds (moreButton.getBounds());
+    studioViewButton.setBounds (moreButton.getBounds());
+    miniButton.setBounds (moreButton.getBounds());
     volumeButton.setBounds (right.removeFromLeft (ib));
     volume.setBounds (right.reduced (4, 0));
     volumeLock.setBounds (volumeButton.getBounds().getUnion (volume.getBounds()));
@@ -283,7 +298,7 @@ void PlayerBar::setUiScale (float s)
     deviceChip.uiScale = s;
     volumeLock.setFont (style::font (12.0f * s, true));
     const float glyph = 0.62f * (1.0f + (s - 1.0f) * 0.6f);       // icons grow a little more than the bar itself
-    for (auto* b : { &lyricsButton, &queueButton, &studioButton, &studioViewButton, &immersiveButton, &sleepButton, &miniButton, &volumeButton, &shuffleButton, &repeatButton, &prevButton, &nextButton })
+    for (auto* b : { &lyricsButton, &queueButton, &studioButton, &studioViewButton, &immersiveButton, &sleepButton, &miniButton, &moreButton, &volumeButton, &shuffleButton, &repeatButton, &prevButton, &nextButton })
         b->glyph = glyph;
     resized();
     repaint();
@@ -502,6 +517,25 @@ void DeviceChip::paint (juce::Graphics& g)
     g.setColour (t.textCol());
     g.setFont (style::font (11.5f * uiScale, true));
     g.drawText (text, r, juce::Justification::centredLeft, true);
+}
+
+void PlayerBar::showMoreMenu()
+{
+    const auto& sleep = ctx.sleepTimer();
+    juce::PopupMenu m;
+    m.addItem (moreSleep, sleep.isActive() ? "Minuterie de veille : "_t + sleep.statusText() : juce::String ("Minuterie de veille…"_t), true, sleep.isActive());
+    m.addItem (moreStudioView, "Studio View : DR, True Peak, Hi-Res, spectre"_t + (ctx.isPremium() ? juce::String() : juce::String ("  ·  PRO")));
+    m.addItem (moreMiniPlayer, "Lecteur flottant (mini-lecteur)"_t, true, ctx.isMiniPlayerOpen());
+    juce::Component::SafePointer<PlayerBar> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&moreButton), [safe] (int id) { if (safe != nullptr && id > 0) safe->runMoreItem (id); });
+}
+
+void PlayerBar::runMoreItem (int item)
+{
+    if (item == moreSleep) ctx.showSleepTimerMenu (&moreButton);
+    else if (item == moreStudioView) ctx.showStudioView();
+    else if (item == moreMiniPlayer) ctx.toggleMiniPlayer();
+    syncTransportButtons();
 }
 
 } // namespace nx

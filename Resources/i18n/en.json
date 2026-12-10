@@ -1743,5 +1743,10 @@
  "votre nom d'affichage": "your display name",
  "Votre profil": "Your profile",
  "Un nom et un avatar pour Aura, gardés sur cet ordinateur. Vous pouvez passer cette étape.": "A name and an avatar for Aura, kept on this computer. You can skip this step.",
- "Paroles : quand un morceau n'a pas de paroles locales, Aura les cherche sur lrclib.net (titre, artiste, album, durée). Désactivable dans Réglages › Immersive & Paroles.": "Lyrics: when a track has no local lyrics, Aura looks them up on lrclib.net (title, artist, album, duration). You can turn this off in Settings › Immersive & Lyrics."
+ "Paroles : quand un morceau n'a pas de paroles locales, Aura les cherche sur lrclib.net (titre, artiste, album, durée). Désactivable dans Réglages › Immersive & Paroles.": "Lyrics: when a track has no local lyrics, Aura looks them up on lrclib.net (title, artist, album, duration). You can turn this off in Settings › Immersive & Lyrics.",
+ "Plus d'outils : minuterie de veille, Studio View, lecteur flottant": "More tools: sleep timer, Studio View, floating player",
+ "Plus d'outils · minuterie de veille : ": "More tools · sleep timer: ",
+ "Minuterie de veille…": "Sleep timer…",
+ "Studio View : DR, True Peak, Hi-Res, spectre": "Studio View: DR, True Peak, Hi-Res, spectrum",
+ "Lecteur flottant (mini-lecteur)": "Floating player (mini player)"
 }

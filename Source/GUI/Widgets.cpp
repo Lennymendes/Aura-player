@@ -31,6 +31,16 @@ void IconButton::paintButton (juce::Graphics& g, bool hi, bool down)
     style::drawIcon (g, icon, r.withSizeKeepingCentre (s, s),
                      ! isEnabled() ? t.textCol().withAlpha (0.28f) : active ? t.accent() : (hi ? t.textCol() : t.textCol().withAlpha (0.82f)));
     if (pro) style::drawProBadge (g, { r.getRight(), r.getY() }, t.accent(), t.bg());
+    if (indicator && active)
+    {
+        g.setColour (t.accent());
+        g.fillRoundedRectangle (juce::Rectangle<float> (s * 0.55f, 2.5f).withCentre ({ r.getCentreX(), r.getCentreY() + s * 0.5f + 4.0f }), 1.25f);
+    }
+    if (dot)
+    {
+        g.setColour (t.accent());
+        g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ r.getCentreX() + s * 0.45f, r.getCentreY() - s * 0.38f }));
+    }
     if (one)
     {
         g.setColour (t.accent());

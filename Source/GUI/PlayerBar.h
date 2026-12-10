@@ -66,7 +66,12 @@ public:
     float getUiScale() const noexcept { return uiScale; }
     ArtworkView& getArtwork() noexcept { return artwork; }
 
-    IconButton lyricsButton, queueButton, studioButton, studioViewButton, immersiveButton, sleepButton;
+    // the 4 main buttons (with their active indicator) and "•••": sleep timer, Studio View, floating player
+    IconButton lyricsButton, queueButton, studioButton, studioViewButton, immersiveButton, sleepButton, moreButton;
+    enum MoreItem { moreSleep = 1, moreStudioView = 2, moreMiniPlayer = 3 };
+    void showMoreMenu();
+    /** What a click on an item of "•••" does (tests reach it without the popup). */
+    void runMoreItem (int item);
     DeviceChip deviceChip;
     IconButton favButton;                     // heart of the track being played (follows the library: syncTransportButtons)
     IconButton shuffleButton, repeatButton;   // follow the engine's shuffle / repeat state (syncTransportButtons)

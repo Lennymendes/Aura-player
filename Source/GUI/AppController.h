@@ -113,6 +113,7 @@ public:
     void applyEngineSettings() override;
     void applyReplayGain() override;
     void profileChanged() override;
+    bool isMiniPlayerOpen() override;
     juce::StringArray getBackendNames() override;
     juce::String getCurrentBackendName() override;
     void selectBackend (const juce::String& name) override;

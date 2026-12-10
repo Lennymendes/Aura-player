@@ -973,6 +973,8 @@ void AppController::navigate (const PageRequest& r)
     if (auto* m = getMainComponent()) m->navigate (r);
 }
 
+bool AppController::isMiniPlayerOpen() { return miniWindow != nullptr && miniWindow->isVisible(); }
+
 void AppController::toggleMiniPlayer()
 {
     if (mainWindow == nullptr) return;
