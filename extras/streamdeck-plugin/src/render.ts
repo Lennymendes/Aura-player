@@ -28,7 +28,7 @@ export const colours = {
     off: "#4A525E"
 } as const;
 
-const toneColour = (t: Tone | undefined): string =>
+export const toneColour = (t: Tone | undefined): string =>
     t === "perfect" ? colours.perfect : t === "dsp" ? colours.dsp : t === "warn" ? colours.warn : t === "off" ? colours.off : colours.accent;
 
 export function escapeXml (s: string): string
