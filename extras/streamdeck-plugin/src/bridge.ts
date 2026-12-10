@@ -28,6 +28,8 @@ export class AuraBridge extends EventEmitter
 {
     state: AuraState = {};
     status: BridgeStatus = "connecting";
+    /** When the "position" section last arrived (ms): the plugin moves the position on from there while playing. */
+    positionAt = 0;
     private pairing: Pairing | null = null;
     private abort: AbortController | null = null;
     private timer: NodeJS.Timeout | null = null;
@@ -211,6 +213,7 @@ export class AuraBridge extends EventEmitter
         let payload: AuraState;
         try { payload = JSON.parse (data.join ("\n")) as AuraState; }
         catch { return; }
+        if ("position" in payload) this.positionAt = Date.now();
         if (event === "state")
         {
             this.state = payload;

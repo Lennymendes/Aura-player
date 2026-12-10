@@ -1,5 +1,150 @@
 <!doctype html>
+<!-- Aura — Copyright (c) 2026 NextDSP. Property inspector of every Aura action: the lists (presets, DACs, modules,
+     conversion modes, profiles, styles) and the connection state come from the plugin (sendToPropertyInspector): this page
+     never reads streamdeck.json nor calls Aura itself. -->
 <html lang="fr">
-<head><meta charset="utf-8"><title>Aura Player</title></head>
-<body><p>Aura Player — NextDSP</p></body>
+<head>
+<meta charset="utf-8">
+<title>Aura Player</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 10px 12px; background: #2d2d2d; color: #d8d8d8; font: 12px/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .row { display: flex; align-items: center; margin: 0 0 8px; }
+  .row > label { flex: 0 0 96px; color: #969696; }
+  .row > select, .row > input[type=text], .row > input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 0; border-radius: 3px; padding: 5px 6px; font: inherit; }
+  .status { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; background: #232323; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #6b7280; flex: 0 0 9px; }
+  .status.online .dot { background: #2fd27a; }
+  .status.warn .dot { background: #ffb020; }
+  .status small { display: block; color: #969696; }
+  .pro { color: #ffb020; font-weight: 700; }
+  details { margin-top: 14px; color: #969696; }
+  summary { cursor: pointer; margin-bottom: 8px; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 0; border-radius: 3px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  .hint { color: #969696; margin: 4px 0 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="status" id="status"><span class="dot"></span><div><b id="statusText">Connexion à Aura…</b><small id="statusSub"></small></div></div>
+<div id="fields"></div>
+<details id="manual">
+  <summary>Configuration manuelle (port et jeton)</summary>
+  <div class="hint">Inutile d'habitude : le plugin lit streamdeck.json dans le dossier Aura. Jeton : Aura › Réglages › Bibliothèque &amp; Réseau › Stream Deck › « Copier le jeton ». Laisser vide pour le mode automatique.</div>
+  <div class="row"><label for="port">Port</label><input id="port" type="number" min="1" max="65535" placeholder="8790"></div>
+  <div class="row"><label for="token">Jeton</label><input id="token" type="text" placeholder="automatique"></div>
+  <div class="row"><label></label><button id="save">Enregistrer et reconnecter</button></div>
+</details>
+<script>
+"use strict";
+// What each action lets you choose. "lists" names come from the plugin's payload (Aura's own lists).
+const FORMS = {
+  "telemetry":   [["show", "Affichage", [["format", "Format (DXD, DSD, PCM)"], ["dac", "Nom du DAC"], ["preamp", "Préampli / True Peak"]]]],
+  "dsp-module":  [["module", "Module", "modules"]],
+  "monitor":     [["mode", "Mode", [["cycle", "Cycle Stéréo › Mono › Mid › Side"], ["stereo", "Stéréo"], ["mono", "Mono (L+R)"], ["mid", "Solo Mid"], ["side", "Solo Side"]]]],
+  "dsp-preset":  [["preset", "Préréglage", "presets", [["", "Suivant (cycle)"]]]],
+  "conversion":  [["mode", "Mode", "conversions", [["cycle", "Cycle"]]]],
+  "output":      [["target", "Touche", [["dac", "Sortie DAC"], ["exclusive", "Mode exclusif"], ["memoryPlay", "Memory Play"], ["hardwareProfile", "Profil matériel (suivant)"]]],
+                  ["device", "DAC", "devices", [["", "Suivant (cycle)"]], { when: ["target", "dac"] }]],
+  "replaygain":  [["mode", "Mode", [["cycle", "Cycle Off › Album › Piste › Auto"], ["off", "Off"], ["album", "Album"], ["track", "Piste"], ["auto", "Auto"]]]],
+  "sleep":       [],
+  "volume":      [["role", "Touche", [["up", "Volume +"], ["down", "Volume −"], ["mute", "Muet"]]], ["step", "Pas", [["1", "1 dB"], ["0.5", "0,5 dB"]]]],
+  "transport":   [["role", "Touche", [["playPause", "Lecture / pause"], ["previous", "Précédent"], ["next", "Suivant"], ["stop", "Stop"], ["shuffle", "Aléatoire"], ["repeat", "Répéter"], ["favorite", "Favori ♥"]]],
+                  ["cover", "Pochette", "checkbox", null, { when: ["role", "playPause"] }]],
+  "loop-lyrics": [["role", "Touche", [["loop", "Boucle A-B (A › A-B › arrêt)"], ["lyrics", "Paroles"], ["offsetUp", "Décalage +100 ms"], ["offsetDown", "Décalage −100 ms"], ["offsetReset", "Décalage à zéro"]]]],
+  "views":       [["role", "Touche", [["immersive", "Vue immersive"], ["cycleStyle", "Style immersif suivant"], ["studioView", "Studio View"], ["miniPlayer", "Lecteur flottant"], ["animatedCovers", "Pochettes animées"], ["streamerMode", "Mode Streamer"]]]]
+};
+const HINTS = {
+  "sleep": "Appui court : 15 › 30 › 45 › 60 min › arrêt. Appui long : arrêt. Molette : ± 5 min, clic : activer / arrêter.",
+  "telemetry": "Un appui passe d'un affichage à l'autre.",
+  "dsp-preset": "Molette : parcourir les préréglages, clic : appliquer. « * » : préréglage modifié."
+};
+
+let ws = null, uuid = "", actionId = "", kind = "", settings = {}, aura = null;
+
+function send (event, payload) { if (ws && ws.readyState === 1) ws.send (JSON.stringify ({ event, context: uuid, action: actionId, payload })); }
+function save () { send ("setSettings", settings); }
+
+function options (field) {
+  const [key, , source, extra] = field;
+  let items = Array.isArray (source) ? source.map (([value, label]) => ({ value, label })) : [];
+  if (typeof source === "string" && source !== "checkbox") items = (extra || []).map (([value, label]) => ({ value, label })).concat (aura && aura[source] ? aura[source] : []);
+  return items;
+}
+
+function render () {
+  const box = document.getElementById ("fields");
+  box.textContent = "";
+  for (const field of FORMS[kind] || []) {
+    const [key, label, source, , opts] = field;
+    if (opts && opts.when && String (settings[opts.when[0]] ?? FORMS[kind].find ((f) => f[0] === opts.when[0])[2][0][0]) !== opts.when[1]) continue;
+    const row = document.createElement ("div"); row.className = "row";
+    const l = document.createElement ("label"); l.textContent = label; l.htmlFor = "f-" + key; row.appendChild (l);
+    if (source === "checkbox") {
+      const c = document.createElement ("input"); c.type = "checkbox"; c.id = "f-" + key; c.checked = settings[key] === true;
+      c.onchange = () => { settings[key] = c.checked; save(); };
+      row.appendChild (c);
+    } else {
+      const sel = document.createElement ("select"); sel.id = "f-" + key;
+      const items = options (field);
+      const current = settings[key] === undefined ? (items[0] ? items[0].value : "") : String (settings[key]);
+      if (current !== "" && ! items.some ((i) => i.value === current)) items.push ({ value: current, label: current + " (absent)" });
+      for (const i of items) {
+        const o = document.createElement ("option"); o.value = i.value; o.textContent = i.label + (i.pro ? "  · PRO" : ""); o.selected = i.value === current;
+        sel.appendChild (o);
+      }
+      sel.onchange = () => { settings[key] = sel.value; save(); render(); };
+      row.appendChild (sel);
+    }
+    box.appendChild (row);
+  }
+  if (HINTS[kind]) { const h = document.createElement ("div"); h.className = "hint"; h.textContent = HINTS[kind]; box.appendChild (h); }
+}
+
+function showStatus () {
+  const box = document.getElementById ("status"), text = document.getElementById ("statusText"), sub = document.getElementById ("statusSub");
+  const s = aura ? aura.status : "connecting";
+  box.className = "status " + (s === "online" ? "online" : s === "connecting" ? "" : "warn");
+  text.textContent = s === "online" ? "Connecté à " + (aura.app || "Aura") : s === "offline" ? "Aura fermé ou pont désactivé"
+                   : s === "unauthorized" ? "Jeton refusé" : s === "unreachable" ? "Aura ne répond pas" : "Connexion à Aura…";
+  sub.textContent = s === "online" ? (aura.edition === "premium" ? "Aura Premium" : "Aura Free : les fonctions PRO demandent Aura Premium")
+                  : s === "offline" ? "Lancez Aura et activez Réglages › Bibliothèque & Réseau › « Pont local Stream Deck (127.0.0.1) »."
+                  : s === "unauthorized" ? "Le jeton a changé : relancez la connexion ou corrigez la configuration manuelle." : "Nouvel essai automatique…";
+}
+
+document.getElementById ("save").onclick = () => {
+  const port = Number (document.getElementById ("port").value) || 0;
+  const token = document.getElementById ("token").value.trim();
+  send ("setGlobalSettings", { port, token });
+  send ("sendToPlugin", { type: "refresh" });
+};
+
+// Stream Deck calls this once the page is loaded.
+window.connectElgatoStreamDeckSocket = (port, inUuid, registerEvent, info, actionInfo) => {
+  uuid = inUuid;
+  const a = JSON.parse (actionInfo);
+  actionId = a.action;
+  kind = actionId.replace ("com.nextdsp.aura.", "");
+  settings = (a.payload && a.payload.settings) || {};
+  ws = new WebSocket ("ws://127.0.0.1:" + port);
+  ws.onopen = () => {
+    ws.send (JSON.stringify ({ event: registerEvent, uuid }));
+    ws.send (JSON.stringify ({ event: "getGlobalSettings", context: uuid }));
+    send ("sendToPlugin", { type: "hello" });
+    render(); showStatus();
+  };
+  ws.onmessage = (m) => {
+    const msg = JSON.parse (m.data);
+    if (msg.event === "sendToPropertyInspector" && msg.payload && msg.payload.type === "aura") { aura = msg.payload; showStatus(); render(); }
+    else if (msg.event === "didReceiveSettings") { settings = msg.payload.settings || {}; render(); }
+    else if (msg.event === "didReceiveGlobalSettings") {
+      const g = msg.payload.settings || {};
+      document.getElementById ("port").value = g.port || "";
+      document.getElementById ("token").value = g.token || "";
+      if (g.port || g.token) document.getElementById ("manual").open = true;
+    }
+  };
+};
+</script>
+</body>
 </html>

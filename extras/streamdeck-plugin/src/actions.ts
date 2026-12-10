@@ -1,12 +1,12 @@
 // Aura — Copyright (c) 2026 NextDSP. The Stream Deck actions: thin glue between the SDK (keys, Stream Deck+ dials) and
 // views.ts (what to show, what to send). Every visible key / dial is redrawn when Aura's state or the connection changes,
 // only when its picture actually changes.
-import { action, SingletonAction, type DialAction, type DialDownEvent, type DialRotateEvent, type DidReceiveSettingsEvent,
-                     type KeyAction, type KeyDownEvent, type KeyUpEvent, type TouchTapEvent, type WillAppearEvent,
-                     type WillDisappearEvent } from "@elgato/streamdeck";
+import streamDeck, { action, SingletonAction, type DialAction, type DialDownEvent, type DialRotateEvent, type DidReceiveSettingsEvent,
+                     type KeyAction, type KeyDownEvent, type KeyUpEvent, type PropertyInspectorDidAppearEvent,
+                     type SendToPluginEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import type { JsonObject } from "@elgato/utils";      // the SDK's own JSON types (a dependency of @elgato/streamdeck)
 import { bridge } from "./connection.ts";
-import { colours, dataUrl, iconSvg, renderKey, renderOffline, toneColour, type KeyView } from "./render.ts";
+import { colours, dataUrl, iconSvg, renderCover, renderKey, renderOffline, toneColour, type KeyView } from "./render.ts";
 import * as v from "./views.ts";
 
 type Instance = {
@@ -46,7 +46,7 @@ async function draw (inst: Instance): Promise<void>
         await inst.action.setFeedback (feedback);
         return;
     }
-    const svg = online ? renderKey (inst.owner.key (state, inst.settings)) : renderOffline (bridge.status, inst.owner.title);
+    const svg = online ? inst.owner.keySvg (state, inst.settings) : renderOffline (bridge.status, inst.owner.title);
     if (svg === inst.drawn) return;
     inst.drawn = svg;
     await inst.action.setImage (dataUrl (svg));
@@ -72,6 +72,9 @@ export abstract class AuraAction extends SingletonAction<JsonObject>
 {
     abstract readonly title: string;
     abstract key (state: typeof bridge.state, settings: JsonObject): KeyView;
+    /** Redrawn every second while visible (a countdown, a moving position). */
+    readonly ticks: boolean = false;
+    keySvg (state: typeof bridge.state, settings: JsonObject): string { return renderKey (this.key (state, settings)); }
     abstract press (settings: JsonObject, inst: Instance): v.Command | null;
     /** The dial's display; by default the key's text. */
     dial (state: typeof bridge.state, settings: JsonObject, _inst: Instance): v.DialView
@@ -143,6 +146,35 @@ export abstract class AuraAction extends SingletonAction<JsonObject>
         const inst = instances.get (ev.action.id);
         if (inst !== undefined) await run (inst, this.push (inst));
     }
+
+    // Property inspector: the lists come from here (it cannot read streamdeck.json itself)
+    override async onPropertyInspectorDidAppear (ev: PropertyInspectorDidAppearEvent<JsonObject>): Promise<void>
+    {
+        inspectorFor = ev.action.id;
+        await sendInspector();
+    }
+
+    override async onSendToPlugin (ev: SendToPluginEvent<JsonObject, JsonObject>): Promise<void>
+    {
+        if (ev.payload.type === "refresh") bridge.reconnect();
+        inspectorFor = ev.action.id;
+        await sendInspector();
+    }
+}
+
+/** The action whose inspector is open (the lists follow Aura while it stays open). */
+let inspectorFor: string | null = null;
+
+export async function sendInspector (): Promise<void>
+{
+    if (inspectorFor === null || ! instances.has (inspectorFor)) return;
+    await streamDeck.ui.sendToPropertyInspector (v.inspectorPayload (bridge.state, bridge.status) as unknown as JsonObject);
+}
+
+/** Once a second: the countdowns and positions move on their own between two updates from Aura. */
+export function tick (): void
+{
+    for (const inst of instances.values()) if (inst.owner.ticks) void draw (inst);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -235,6 +267,98 @@ export class OutputAction extends AuraAction
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// 7 - 12
+
+@action ({ UUID: "com.nextdsp.aura.replaygain" })
+export class ReplayGainAction extends AuraAction
+{
+    readonly title = "ReplayGain";
+    key (s: typeof bridge.state, settings: JsonObject) { return v.replayGainKey (s, settings); }
+    press (settings: JsonObject) { return v.replayGainCommand (settings); }
+}
+
+@action ({ UUID: "com.nextdsp.aura.sleep" })
+export class SleepAction extends AuraAction
+{
+    readonly title = "Veille";
+    override readonly ticks = true;
+    key (s: typeof bridge.state) { return v.sleepKey (s); }
+    press () { return null; }                                  // acts on release: short = cycle, long = off
+    override release (_inst: Instance, heldMs: number) { return v.sleepRelease (heldMs); }
+    override dial (s: typeof bridge.state) { return v.sleepDial (s); }
+    override rotate (_inst: Instance, ticks: number) { return v.sleepRotate (ticks); }
+    override push () { return v.sleepPush (bridge.state); }
+}
+
+@action ({ UUID: "com.nextdsp.aura.volume" })
+export class VolumeAction extends AuraAction
+{
+    readonly title = "Volume";
+    key (s: typeof bridge.state, settings: JsonObject) { return v.volumeKey (s, settings); }
+    press (settings: JsonObject) { return v.volumeCommand (settings); }
+    override dial (s: typeof bridge.state) { return v.volumeDial (s); }
+    override rotate (inst: Instance, ticks: number) { return v.volumeRotate (inst.settings, ticks); }
+    override push (): v.Command { return { c: "toggleMute" }; }
+}
+
+/** The covers already fetched (by Aura's coverHash): a few, for the play / pause keys. */
+const covers = new Map<string, string>();
+async function fetchCover (hash: string): Promise<void>
+{
+    if (covers.has (hash)) return;
+    covers.set (hash, "");                               // fetching: not twice
+    const jpeg = await bridge.cover (144);
+    if (jpeg === null) return;
+    covers.set (hash, jpeg.toString ("base64"));
+    if (covers.size > 8) covers.delete (covers.keys().next().value!);
+    redrawAll();
+}
+
+@action ({ UUID: "com.nextdsp.aura.transport" })
+export class TransportAction extends AuraAction
+{
+    readonly title = "Lecture";
+    override readonly ticks = true;
+    key (s: typeof bridge.state, settings: JsonObject) { return v.transportKey (s, settings); }
+    override keySvg (s: typeof bridge.state, settings: JsonObject): string
+    {
+        const k = this.key (s, settings);
+        const hash = String ((s.transport ?? {}).coverHash ?? "");
+        if ((settings.role ?? "playPause") !== "playPause" || settings.cover !== true || hash === "") return renderKey (k);
+        const jpeg = covers.get (hash);
+        if (jpeg === undefined) void fetchCover (hash);
+        return jpeg ? renderCover (jpeg, k.icon ?? "play", k.value) : renderKey (k);
+    }
+    press (settings: JsonObject) { return v.transportCommand (settings); }
+    override dial (s: typeof bridge.state) { return v.transportDial (s, v.livePosition (s, bridge.positionAt, Date.now())); }
+    override rotate (_inst: Instance, ticks: number) { return v.seekRotate (ticks); }
+    override push (): v.Command { return { c: "playPause" }; }
+}
+
+@action ({ UUID: "com.nextdsp.aura.loop-lyrics" })
+export class LoopLyricsAction extends AuraAction
+{
+    readonly title = "A-B";
+    key (s: typeof bridge.state, settings: JsonObject) { return v.loopLyricsKey (s, settings); }
+    press (settings: JsonObject) { return v.loopLyricsCommand (settings); }
+    override dial (s: typeof bridge.state) { return v.lyricsOffsetDial (s); }
+    override rotate (_inst: Instance, ticks: number) { return v.lyricsOffsetRotate (ticks); }
+    override push (): v.Command { return { c: "resetLyricsOffset" }; }
+}
+
+@action ({ UUID: "com.nextdsp.aura.views" })
+export class ViewsAction extends AuraAction
+{
+    readonly title = "Vues";
+    key (s: typeof bridge.state, settings: JsonObject) { return v.viewsKey (s, settings); }
+    press (settings: JsonObject) { return v.viewsCommand (settings); }
+    override dial (s: typeof bridge.state) { return v.viewsDial (s); }
+    override rotate (_inst: Instance, ticks: number) { return v.stylesRotate (ticks); }
+    override push (): v.Command { return { c: "toggleImmersive" }; }
+}
+
 export const actions: AuraAction[] = [
-    new TelemetryAction(), new DspModuleAction(), new MonitorAction(), new DspPresetAction(), new ConversionAction(), new OutputAction()
+    new TelemetryAction(), new DspModuleAction(), new MonitorAction(), new DspPresetAction(), new ConversionAction(), new OutputAction(),
+    new ReplayGainAction(), new SleepAction(), new VolumeAction(), new TransportAction(), new LoopLyricsAction(), new ViewsAction()
 ];

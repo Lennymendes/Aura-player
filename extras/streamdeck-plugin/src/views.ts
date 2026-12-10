@@ -269,6 +269,285 @@ export function outputBrowse (s: AuraState, selected: string | undefined, ticks:
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// 7. ReplayGain
+
+export function replayGainKey (s: AuraState, settings: Settings): KeyView
+{
+    const rg = sec (s, "replayGain");
+    const cur = str (rg.mode, "off");
+    const target = str (settings.mode, "cycle");
+    const gain = rg.appliedGainDb === null || rg.appliedGainDb === undefined ? "aucun gain" : formatDb (num (rg.appliedGainDb));
+    if (target !== "cycle")
+        return { label: "ReplayGain", value: replayGainLabels[target] ?? target, sub: cur === target ? gain : "", icon: "gain", active: cur === target,
+                 tone: target === "off" ? "perfect" : "dsp" };
+    return { label: "ReplayGain", value: replayGainLabels[cur] ?? cur, sub: cur === "off" ? "bit-perfect" : gain, icon: "gain",
+             tone: cur === "off" ? "perfect" : "dsp", active: cur !== "off" };
+}
+
+export function replayGainCommand (settings: Settings): Command
+{
+    const target = str (settings.mode, "cycle");
+    return target === "cycle" ? { c: "cycleReplayGainMode" } : { c: "setReplayGainMode", params: { mode: target } };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 8. Minuterie de veille
+
+export const longPressMs = 600;
+
+function sleepText (s: AuraState): { value: string; sub: string; active: boolean; seconds: number }
+{
+    const sl = sec (s, "sleep");
+    const mode = str (sl.mode, "off");
+    const seconds = num (sl.remainingSeconds, 0);
+    if (mode === "minutes" || mode === "clock") return { value: formatTime (seconds), sub: "avant l'arrêt", active: true, seconds };
+    if (mode === "endOfTrack") return { value: "Fin morceau", sub: "arrêt prévu", active: true, seconds: 0 };
+    if (mode === "endOfAlbum") return { value: "Fin album", sub: "arrêt prévu", active: true, seconds: 0 };
+    return { value: "Off", sub: "15 · 30 · 45 · 60", active: false, seconds: 0 };
+}
+
+export function sleepKey (s: AuraState): KeyView
+{
+    const t = sleepText (s);
+    return { label: "Veille", value: t.value, sub: t.sub, icon: "moon", active: t.active, tone: t.active ? "warn" : "off",
+             progress: t.seconds > 0 ? Math.min (1, t.seconds / 3600) : undefined };
+}
+
+/** A short press cycles 15 / 30 / 45 / 60 / off; a long one (>= 600 ms) stops the timer. */
+export function sleepRelease (heldMs: number): Command
+{
+    return heldMs >= longPressMs ? { c: "setSleepTimer", params: { value: "off" } } : { c: "cycleSleepTimer" };
+}
+
+export function sleepDial (s: AuraState): DialView
+{
+    const t = sleepText (s);
+    return { title: "Minuterie", value: t.value, icon: "moon", indicator: t.seconds > 0 ? Math.min (100, (100 * t.seconds) / 3600) : 0, tone: t.active ? "warn" : "off" };
+}
+
+export function sleepRotate (ticks: number): Command { return { c: "adjustSleepTimer", params: { minutes: 5 * ticks } }; }
+
+export function sleepPush (s: AuraState): Command
+{
+    return sleepText (s).active ? { c: "setSleepTimer", params: { value: "off" } } : { c: "setSleepTimer", params: { value: "30" } };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 9. Volume
+
+function volumeText (s: AuraState): { value: string; sub: string; locked: boolean; level: number }
+{
+    const vol = sec (s, "volume");
+    const level = num (vol.volume, 100);
+    if (bool (vol.volumeLocked))
+        return { value: "FIXE", sub: str (vol.lockReason) === "dop" ? "DSD DoP" : "DSD Direct", locked: true, level: 100 };
+    if (bool (vol.muted)) return { value: "Muet", sub: "", locked: false, level: 0 };
+    if (bool (vol.bitPerfect)) return { value: "0 dB", sub: "Bit-Perfect", locked: false, level: 100 };
+    return { value: formatDb (num (vol.volumeDb)), sub: `${Math.round (level)} %`, locked: false, level };
+}
+
+export function volumeKey (s: AuraState, settings: Settings): KeyView
+{
+    const t = volumeText (s);
+    const role = str (settings.role, "up");
+    const label = role === "mute" ? "Muet" : role === "down" ? "Volume −" : "Volume +";
+    if (t.locked) return { label, value: t.value, sub: t.sub, icon: "lock", tone: "warn" };
+    return { label, value: t.value, sub: t.sub, icon: role === "mute" || t.value === "Muet" ? "mute" : "volume",
+             tone: t.sub === "Bit-Perfect" ? "perfect" : "accent", active: role === "mute" && t.value === "Muet", progress: t.level / 100 };
+}
+
+export function volumeStep (settings: Settings): number { return num (Number (settings.step), 1) === 0.5 ? 0.5 : 1; }
+
+export function volumeCommand (settings: Settings): Command
+{
+    const role = str (settings.role, "up");
+    if (role === "mute") return { c: "toggleMute" };
+    return { c: "adjustVolume", params: { db: (role === "down" ? -1 : 1) * volumeStep (settings) } };
+}
+
+export function volumeDial (s: AuraState): DialView
+{
+    const t = volumeText (s);
+    return { title: t.locked ? "Volume verrouillé" : "Volume", value: t.locked ? `${t.value} · ${t.sub}` : t.value, icon: t.locked ? "lock" : t.value === "Muet" ? "mute" : "volume",
+             indicator: t.level, tone: t.locked ? "warn" : t.sub === "Bit-Perfect" ? "perfect" : "accent" };
+}
+
+export function volumeRotate (settings: Settings, ticks: number): Command
+{
+    return { c: "adjustVolume", params: { db: ticks * volumeStep (settings) } };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 10. Transport & favori
+
+export const transportRoles = ["playPause", "previous", "next", "stop", "shuffle", "repeat", "favorite"] as const;
+
+export function transportKey (s: AuraState, settings: Settings): KeyView
+{
+    const t = sec (s, "transport");
+    const role = str (settings.role, "playPause");
+    const playing = str (t.state) === "playing";
+    switch (role)
+    {
+        case "previous": return { value: "Précédent", icon: "previous" };
+        case "next":     return { value: "Suivant", icon: "next" };
+        case "stop":     return { value: "Stop", icon: "stop", tone: str (t.state) === "stopped" ? "off" : "accent" };
+        case "shuffle":  return { value: bool (t.shuffle) ? "Aléatoire" : "Dans l'ordre", icon: "shuffle", active: bool (t.shuffle), tone: bool (t.shuffle) ? "accent" : "off" };
+        case "repeat":
+        {
+            const r = str (t.repeat, "off");
+            return { value: r === "one" ? "Répéter 1" : r === "all" ? "Répéter tout" : "Sans répétition", icon: "repeat", active: r !== "off", tone: r === "off" ? "off" : "accent" };
+        }
+        case "favorite":
+            return { value: bool (t.isFavorite) ? "Favori" : "Ajouter", icon: bool (t.isFavorite) ? "heartFilled" : "heart", active: bool (t.isFavorite),
+                     tone: bool (t.canFavorite) ? "accent" : "off", sub: str (t.title) };
+        default:
+            return { value: playing ? "Pause" : "Lecture", sub: str (t.title), icon: playing ? "pause" : "play", active: playing };
+    }
+}
+
+export function transportCommand (settings: Settings): Command
+{
+    const role = str (settings.role, "playPause");
+    const c: Record<string, string> = { playPause: "playPause", previous: "previous", next: "next", stop: "stop", shuffle: "toggleShuffle",
+                                        repeat: "cycleRepeat", favorite: "toggleFavorite" };
+    return { c: c[role] ?? "playPause" };
+}
+
+/** The position now: the last one sent (once a second) + the time since, while playing. */
+export function livePosition (s: AuraState, receivedAt: number, now: number): number
+{
+    const p = sec (s, "position");
+    const pos = num (p.position) + (bool (p.playing) ? Math.max (0, now - receivedAt) / 1000 : 0);
+    const dur = num (p.duration);
+    return dur > 0 ? Math.min (pos, dur) : pos;
+}
+
+export function transportDial (s: AuraState, position: number): DialView
+{
+    const t = sec (s, "transport");
+    const dur = num (sec (s, "position").duration);
+    return { title: str (t.title) || "Aura", value: dur > 0 ? `${formatTime (position)} / ${formatTime (dur)}` : formatTime (position),
+             icon: str (t.state) === "playing" ? "play" : "pause", indicator: dur > 0 ? (100 * position) / dur : 0 };
+}
+
+export function seekRotate (ticks: number): Command { return { c: "seek", params: { d: 5 * ticks } }; }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 11. Boucle A-B & paroles
+
+export function loopLyricsKey (s: AuraState, settings: Settings): KeyView
+{
+    const role = str (settings.role, "loop");
+    const views = sec (s, "views");
+    const offset = num (views.lyricsOffsetMs);
+    const offsetText = `${offset > 0 ? "+" : ""}${offset} ms`;
+    if (role === "lyrics")
+        return { label: "Paroles", value: bool (views.lyricsVisible) ? "Affichées" : "Masquées", icon: "lyrics", active: bool (views.lyricsVisible),
+                 tone: bool (views.window) ? "accent" : "off", sub: bool (views.window) ? "" : "fenêtre fermée" };
+    if (role === "offsetUp" || role === "offsetDown" || role === "offsetReset")
+        return { label: role === "offsetReset" ? "Décalage · zéro" : role === "offsetUp" ? "Paroles +100 ms" : "Paroles −100 ms", value: offsetText,
+                 icon: "lyrics", active: offset !== 0 };
+    const t = sec (s, "transport");
+    const loop = str (t.abLoop, "off");
+    if (loop === "active") return { label: "Boucle", value: "A ↔ B", sub: `${formatTime (num (t.loopA))} → ${formatTime (num (t.loopB))}`, icon: "loop", active: true, tone: "warn" };
+    if (loop === "a_set") return { label: "Boucle", value: "A —", sub: `${formatTime (num (t.loopA))} → B ?`, icon: "loop", active: true, tone: "accent" };
+    return { label: "Boucle", value: "Off", sub: "A puis B", icon: "loop", tone: "off" };
+}
+
+export function loopLyricsCommand (settings: Settings): Command
+{
+    switch (str (settings.role, "loop"))
+    {
+        case "lyrics": return { c: "toggleLyrics" };
+        case "offsetUp": return { c: "adjustLyricsOffset", params: { ms: 100 } };
+        case "offsetDown": return { c: "adjustLyricsOffset", params: { ms: -100 } };
+        case "offsetReset": return { c: "resetLyricsOffset" };
+        default: return { c: "stepABLoop" };
+    }
+}
+
+export function lyricsOffsetDial (s: AuraState): DialView
+{
+    const offset = num (sec (s, "views").lyricsOffsetMs);
+    return { title: "Décalage des paroles", value: `${offset > 0 ? "+" : ""}${offset} ms`, icon: "lyrics", indicator: 50 + Math.max (-50, Math.min (50, offset / 100)),
+             tone: offset === 0 ? "accent" : "warn" };
+}
+
+export function lyricsOffsetRotate (ticks: number): Command { return { c: "adjustLyricsOffset", params: { ms: 100 * ticks } }; }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 12. Vues & visuels
+
+export function viewsKey (s: AuraState, settings: Settings): KeyView
+{
+    const views = sec (s, "views");
+    const role = str (settings.role, "immersive");
+    const noWindow = ! bool (views.window);
+    const style = str (views.immersiveStyle, "split");
+    const onOff = (on: boolean) => (on ? "Activé" : "Coupé");
+    switch (role)
+    {
+        case "studioView":
+            return { label: "Studio View", value: onOff (bool (views.studioViewVisible)), icon: "view", active: bool (views.studioViewVisible), pro: ! premium (s),
+                     tone: noWindow ? "off" : "accent" };
+        case "miniPlayer":
+            return { label: "Lecteur flottant", value: onOff (bool (views.miniPlayerVisible)), icon: "view", active: bool (views.miniPlayerVisible), tone: noWindow ? "off" : "accent" };
+        case "animatedCovers":
+            return { label: "Pochettes animées", value: onOff (bool (views.animatedCovers)), icon: "view", active: bool (views.animatedCovers), tone: "accent" };
+        case "streamerMode":
+            return { label: "Mode Streamer", value: onOff (bool (views.streamerMode)), icon: "view", active: bool (views.streamerMode), tone: "warn" };
+        case "cycleStyle":
+            return { label: "Style immersif", value: styleLabels[style] ?? style, icon: "view", active: bool (views.immersiveActive) };
+        default:
+            return { label: "Vue immersive", value: onOff (bool (views.immersiveActive)), sub: styleLabels[style] ?? style, icon: "view",
+                     active: bool (views.immersiveActive), tone: noWindow ? "off" : "accent" };
+    }
+}
+
+export function viewsCommand (settings: Settings): Command
+{
+    const c: Record<string, string> = { immersive: "toggleImmersive", studioView: "toggleStudioView", miniPlayer: "toggleMiniPlayer",
+                                        animatedCovers: "toggleAnimatedCovers", streamerMode: "toggleStreamerMode", cycleStyle: "cycleImmersiveStyle" };
+    return { c: c[str (settings.role, "immersive")] ?? "toggleImmersive" };
+}
+
+export function viewsDial (s: AuraState): DialView
+{
+    const views = sec (s, "views");
+    const styles = list (views.immersiveStyles);
+    const style = str (views.immersiveStyle, "split");
+    return { title: bool (views.immersiveActive) ? "Vue immersive · activée" : "Vue immersive", value: styleLabels[style] ?? style, icon: "view",
+             indicator: styles.length > 1 ? (100 * Math.max (0, styles.indexOf (style))) / (styles.length - 1) : 0,
+             pro: premiumStyles.has (style) && ! premium (s) };
+}
+
+export function stylesRotate (ticks: number): Command { return { c: "cycleImmersiveStyle", params: { dir: ticks < 0 ? -1 : 1 } }; }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Property inspector: the lists Aura knows (sent by the plugin, the inspector cannot read streamdeck.json)
+
+export function inspectorPayload (s: AuraState, status: BridgeStatus)
+{
+    const d = sec (s, "devices");
+    const c = sec (s, "conversion");
+    const modules = (sec (s, "dsp").modules ?? {}) as AuraState;
+    return {
+        type: "aura",
+        status,
+        edition: str (sec (s, "license").edition, "free"),
+        app: str (sec (s, "bridge").app),
+        presets: presets (s).map ((p) => ({ value: p.id, label: p.name, pro: p.pro && ! premium (s) })),
+        devices: list (d.list).map ((x) => ({ value: x, label: x })),
+        activeDevice: str (d.active),
+        hardwareProfiles: list (d.hardwareProfiles).map ((x, i) => ({ value: String (i), label: x })),
+        modules: Object.keys (moduleLabels).map ((id) => ({ value: id, label: moduleLabels[id], pro: bool (sec (modules, id).pro) && ! premium (s) })),
+        conversions: list (c.modes).map ((m) => ({ value: m, label: conversionLabels[m] ?? m, pro: ! list (c.available).includes (m) })),
+        styles: list (sec (s, "views").immersiveStyles).map ((x) => ({ value: x, label: styleLabels[x] ?? x, pro: premiumStyles.has (x) && ! premium (s) }))
+    };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Offline / result helpers
 
 export function offlineDial (status: BridgeStatus): DialView

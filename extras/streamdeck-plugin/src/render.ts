@@ -114,6 +114,18 @@ export function renderKey (v: KeyView): string
     return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">${parts.join ("")}</svg>`;
 }
 
+/** The cover (JPEG from Aura, base64) as the key, with the play / pause sign and a line of text over a dark fade. */
+export function renderCover (jpegBase64: string, icon: IconName, text: string): string
+{
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">`
+         + `<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.85"/></linearGradient>`
+         + `<clipPath id="c"><rect width="144" height="144" rx="18"/></clipPath></defs>`
+         + `<g clip-path="url(#c)"><image width="144" height="144" preserveAspectRatio="xMidYMid slice" href="data:image/jpeg;base64,${jpegBase64}" xlink:href="data:image/jpeg;base64,${jpegBase64}"/>`
+         + `<rect width="144" height="144" fill="url(#f)"/></g>`
+         + `<g transform="translate(12 100) scale(1.1)" color="${colours.text}" style="color:${colours.text}">${icons[icon]}</g>`
+         + `<text x="44" y="122" ${font} font-size="15" font-weight="700" fill="${colours.text}">${escapeXml ([...text].slice (0, 11).join (""))}</text></svg>`;
+}
+
 /** The key shown while Aura cannot be reached: why, and what to do. */
 export function renderOffline (status: string, label?: string): string
 {
