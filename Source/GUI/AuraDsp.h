@@ -122,6 +122,7 @@ public:
     juce::TextButton addPeqButton;
     juce::ComboBox userPresets;
     juce::ToggleButton headroom, truePeak, crossfeed, hpEq, peq, phase, stageAir, e9ds, smart, fir;
+    bool proBlocked (juce::ToggleButton&);      // Aura Free: a Premium stage switched on -> back off + invitation
     /** The optional stages (headphone EQ, parametric EQ, polarity) stay behind "+ Ajouter un étage" until they are used. */
     enum class Stage { HeadphoneEq, ParametricEq, Polarity, Air, Fir };
     bool isStageShown (Stage s) const;
@@ -170,6 +171,7 @@ public:
 
     int rowH = 50;                                      // 40 to 50: every row fits the window
 
+    void paintOverChildren (juce::Graphics&) override;
 private:
     void timerCallback() override;
     void syncControls();

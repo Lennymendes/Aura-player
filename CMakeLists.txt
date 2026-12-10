@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 project(NXPlayer VERSION 1.0.0 LANGUAGES C CXX)
 
+# Where Aura reads the latest version (a small version.json); settings.json "updateUrl" still overrides it per user.
+set(NX_UPDATE_URL "https://raw.githubusercontent.com/Lennymendes/nx-audio-releases/main/version.json" CACHE STRING "version.json of the update channel")
+
 # Aura — lecteur audiophile bit-perfect (PCM / DXD / DSD) de NextDSP. Logiciel propriétaire, tous droits réservés (voir LICENSE).
 
 set(CMAKE_CXX_STANDARD 20)
@@ -127,7 +130,7 @@ endif()
 juce_add_gui_app(NXPlayer
     PRODUCT_NAME "Aura"
     COMPANY_NAME "NextDSP"
-    BUNDLE_ID "com.nxaudio.nxplayer"
+    BUNDLE_ID "com.nextdsp.aura"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/AppIcon_1024.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Resources/AppIcon_256.png"
     MICROPHONE_PERMISSION_ENABLED FALSE
@@ -232,7 +235,8 @@ target_compile_definitions(NXPlayer PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_SILENCE_XCODE_15_LINKER_WARNING=1
-    NX_VERSION="${PROJECT_VERSION}")
+    NX_VERSION="${PROJECT_VERSION}"
+    NX_UPDATE_URL="${NX_UPDATE_URL}")
 
 if(UNIX AND NOT APPLE)
     # Dev headers absent from minimal Linux boxes are optional for JUCE (loaded at run time).

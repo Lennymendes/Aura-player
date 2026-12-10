@@ -1700,5 +1700,14 @@
  "Piste virtuelle (feuille CUE, image SACD) : pas de fichier .lrc possible, les paroles restent dans le cache d'Aura": "Virtual track (cue sheet, SACD image): no .lrc file possible, the lyrics stay in Aura's cache",
  "Morceau distant (NAS, réseau, streaming) : pas de fichier .lrc possible, les paroles restent dans le cache d'Aura": "Remote track (NAS, network, streaming): no .lrc file possible, the lyrics stay in Aura's cache",
  "Un fichier .lrc existe déjà à côté du morceau": "An .lrc file already exists next to the track",
- "seul org.freedesktop.ScreenSaver répond : l'écran reste aussi allumé": "only org.freedesktop.ScreenSaver answers: the screen stays on too"
+ "seul org.freedesktop.ScreenSaver répond : l'écran reste aussi allumé": "only org.freedesktop.ScreenSaver answers: the screen stays on too",
+ "AURA DSP avancé — Aura Premium": "Advanced AURA DSP — Aura Premium",
+ "NAS UPnP / DLNA et Jellyfin — Aura Premium": "UPnP / DLNA NAS and Jellyfin — Aura Premium",
+ "Studio View — Aura Premium": "Studio View — Aura Premium",
+ "Styles immersifs avancés — Aura Premium": "Advanced immersive styles — Aura Premium",
+ "Suréchantillonnage DXD — Aura Premium": "DXD upsampling — Aura Premium",
+ "Modulateur PCM -> DSD — Aura Premium": "PCM -> DSD modulator — Aura Premium",
+ "Convolution FIR, E9DS et Smart Ear Comfort, Stage Air, préréglages nommés et profils par DAC font partie d'Aura Premium. L'édition Free garde OPRA, les profils Aura, l'EQ paramétrique, Smart Crossfeed, ReplayGain, Auto-Headroom et le préréglage Bit-Perfect.": "FIR convolution, E9DS and Smart Ear Comfort, Stage Air, named presets and profiles per DAC are part of Aura Premium. The Free edition keeps OPRA, Aura profiles, the parametric EQ, Smart Crossfeed, ReplayGain, Auto-Headroom and the Bit-Perfect preset.",
+ "Préréglage réservé à Aura Premium": "Preset reserved for Aura Premium",
+ "préréglages réservés à Aura Premium": "presets reserved for Aura Premium"
 }

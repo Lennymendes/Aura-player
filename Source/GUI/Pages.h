@@ -166,6 +166,7 @@ private:
     void section (const juce::String& title);
     void row (const juce::String& label, juce::Component* control, int height = 36, const juce::String& help = {});
     void fullRow (juce::Component* control, int height);   // a component across the whole width (banners)
+    juce::String proMark() const;                            // "  ·  PRO" after a Premium setting's label in Aura Free
     juce::OwnedArray<juce::Component> owned;
     struct Row { juce::String label, help; juce::Component* control = nullptr; int height = 36; bool isSection = false, full = false; juce::Component* info = nullptr; };
     /** "+" after the label of the last row: opens explainer (id). */

@@ -150,6 +150,8 @@ juce::var DspPresets::stateOf (const juce::String& id) const
 juce::String DspPresets::load (const juce::String& id)
 {
     if (! exists (id)) return "Préréglage introuvable"_t;
+    // Aura Free: the built-in Bit-Perfect (everything off in one click); the other presets are Premium
+    if (id != bitPerfectId && ! ctx.isPremium()) { ctx.showUpsell (UpsellReason::DspPremium); return "Préréglage réservé à Aura Premium"_t; }
     const auto message = id == bitPerfectId ? ctx.applyBitPerfect() : ctx.applyDspState (stateOf (id));
     setActive (id);
     return message;
@@ -197,6 +199,7 @@ juce::String DspPresets::uniqueName (const juce::String& wanted, const juce::Str
 
 bool DspPresets::save()
 {
+    if (! ctx.isPremium()) { ctx.showUpsell (UpsellReason::DspPremium); return false; }
     const auto id = activeId();
     juce::Array<juce::var> l;
     bool found = false;
@@ -219,6 +222,7 @@ bool DspPresets::save()
 juce::String DspPresets::saveAs (const juce::String& name)
 {
     if (name.trim().isEmpty()) return {};
+    if (! ctx.isPremium()) { ctx.showUpsell (UpsellReason::DspPremium); return {}; }
     const auto id = "user." + juce::Uuid().toDashedString();
     auto* o = new juce::DynamicObject();
     o->setProperty ("id", id);
@@ -254,6 +258,7 @@ bool DspPresets::rename (const juce::String& id, const juce::String& name)
 juce::String DspPresets::duplicate (const juce::String& id)
 {
     if (! exists (id)) return {};
+    if (! ctx.isPremium()) { ctx.showUpsell (UpsellReason::DspPremium); return {}; }
     // a copy keeps the preset's own chain, not what is playing now
     const auto state = juce::JSON::parse (juce::JSON::toString (stateOf (id), true));
     auto* o = new juce::DynamicObject();
@@ -366,7 +371,7 @@ void DspPresets::setAutoByDevice (bool on) { ctx.settings().set ("dspAutoByDevic
 
 juce::String DspPresets::deviceChanged (const juce::String& device, const juce::String& stableId)
 {
-    if (! autoByDevice()) return {};
+    if (! autoByDevice() || ! ctx.isPremium()) return {};       // profiles per DAC: Premium (the links stay kept)
     const auto id = linkedPreset (device, stableId);
     if (id.isEmpty()) return {};                                   // not linked: the chain playing stays
     if (! exists (id)) return "Le préréglage lié à cette sortie n'existe plus : la chaîne actuelle est conservée."_t;
@@ -393,6 +398,7 @@ bool DspPresets::exportTo (const juce::String& id, const juce::File& file) const
 juce::String DspPresets::importFrom (const juce::File& file, juce::String& error)
 {
     // a file from anywhere: size bounded, format checked, then only the known keys, every value bounded
+    if (! ctx.isPremium()) { error = "préréglages réservés à Aura Premium"_t; ctx.showUpsell (UpsellReason::DspPremium); return {}; }
     if (! file.existsAsFile() || file.getSize() > 1024 * 1024) { error = "fichier absent ou trop gros"_t; return {}; }
     const auto v = juce::JSON::parse (file.loadFileAsString());
     if (v.getProperty ("format", {}).toString() != "aura-dsp-preset" || (int) v.getProperty ("version", 0) != 1 || ! v.getProperty ("state", {}).isObject())

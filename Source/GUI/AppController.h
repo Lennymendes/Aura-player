@@ -328,7 +328,8 @@ private:
     void showUpdateAvailable (const UpdateInfo& info, bool userAsked);
     void applyEdition();
     /** Aura Free: the Studio Master tracks are left out of a list (the start index follows). */
-    std::vector<TrackInfo> withoutStudioMasters (const std::vector<TrackInfo>& tracks, int& startIndex);
+    std::vector<TrackInfo> withoutStudioMasters (const std::vector<TrackInfo>& tracks, int& startIndex);   // + NAS tracks (Free)
+    void applyPremiumDsp();
 
     std::vector<TrackInfo> queueTracks;            // parallel to the engine queue
     TrackInfo externalTrack;                        // Spotify / YouTube hand-off

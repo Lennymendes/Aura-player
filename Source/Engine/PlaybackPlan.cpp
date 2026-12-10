@@ -205,7 +205,7 @@ static PlaybackPlan planFollowingSource (const StreamFormat& src, const DeviceCa
 
     // PCM
     double wanted = src.sampleRate;
-    if (s.upsampleToDxd)
+    if (s.upsampleToDxd && ! s.freeEdition)          // DXD: Premium
     {
         const double dxd = isFamily441 (src.sampleRate) ? 352800.0 : 384000.0;
         for (double r = dxd; r > src.sampleRate; r *= 0.5)

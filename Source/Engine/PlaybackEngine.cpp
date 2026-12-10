@@ -291,7 +291,7 @@ void PlaybackEngine::setSettings (const EngineSettings& s, bool replanCurrent)
     fadesOn = s.transitionFades;
     tpCeiling = s.truePeakCeilingDb;
     tpAuto = s.autoTruePeak;
-    smartOn = s.smartComfort;
+    smartOn = s.smartComfort && ! s.freeEdition;     // Smart Ear Comfort: Premium
     rgAntiClip = s.replayGainAntiClip;
     if (replanCurrent && state.load() != State::Stopped && currentIndex.load() >= 0)
         requestFlushStart (currentIndex.load(), getPositionSeconds());

@@ -6,6 +6,10 @@
 // The download itself is left to the browser (the installer for the right OS).
 #pragma once
 
+#ifndef NX_UPDATE_URL   // CMake sets it (cache variable NX_UPDATE_URL)
+ #define NX_UPDATE_URL "https://raw.githubusercontent.com/Lennymendes/nx-audio-releases/main/version.json"
+#endif
+
 #include <juce_events/juce_events.h>
 #include <atomic>
 #include <functional>
@@ -25,7 +29,7 @@ struct UpdateInfo
 class UpdateChecker
 {
 public:
-    static constexpr const char* defaultUrl = "https://raw.githubusercontent.com/Lennymendes/nx-audio-releases/main/version.json";
+    static constexpr const char* defaultUrl = NX_UPDATE_URL;      // CMake NX_UPDATE_URL (settings.json "updateUrl" overrides it)
 
     enum class State { Idle, Checking, UpToDate, Available, Failed };
     struct Status

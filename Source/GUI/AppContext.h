@@ -34,7 +34,9 @@ class LicenseManager;
 class UpdateChecker;
 
 /** Why the "Premium" window is shown (Aura Free). */
-enum class UpsellReason { StudioMaster, ExclusiveMode, DeviceProfiles, Remote, MetadataEditor };
+enum class UpsellReason { StudioMaster, ExclusiveMode, DeviceProfiles, Remote, MetadataEditor,
+                          DspPremium,        // FIR, E9DS / Smart Ear Comfort, Stage Air, named presets, profiles per DAC
+                          Nas, StudioView, ImmersiveStyle, DxdUpsampling, PcmToDsd };
 
 enum class PageId { Home, Search, RecentlyAdded, Albums, AlbumDetail, Artists, ArtistDetail, Songs, Playlists, PlaylistDetail,
                     Source, NowPlaying, Settings, Marketplace, UserPlugins,

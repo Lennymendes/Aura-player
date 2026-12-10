@@ -8,8 +8,8 @@
 namespace nx::links
 {
 
-/** Aura Premium shop. shortcut: still the GitHub page until the shop URL is known — set it here (or "purchaseUrl"). */
-constexpr const char* shop = "https://github.com/Lennymendes/NX-Player#nx-player-premium";
+/** Aura Premium shop (NextDSP); "purchaseUrl" in settings.json overrides it. */
+constexpr const char* shop = "https://nextdsp.com";
 /** "Rejoindre la communauté NextDSP" invitation. Empty: every Discord button stays hidden. */
 constexpr const char* discord = "";
 

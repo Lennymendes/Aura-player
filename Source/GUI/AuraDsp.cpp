@@ -366,7 +366,7 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
         ctx.setHeadphoneBypass (s.eqBypass.load());     // preamp worked out again (and saved)
         repaint();
     };
-    smart.onClick = [this] { ctx.setSmartComfort (smart.getToggleState()); repaint(); };
+    smart.onClick = [this] { if (! proBlocked (smart)) ctx.setSmartComfort (smart.getToggleState()); repaint(); };
     smart.setTooltip ("Smart Ear Comfort : E9DS dosé automatiquement sur les masters brillants et compressés, rien sur les autres"_t);
     truePeak.onClick = [this] { ctx.setAutoTruePeak (truePeak.getToggleState(), ctx.engine().getSettings().truePeakCeilingDb); repaint(); };
     tpCeiling.setTooltip ("Plafond de sécurité : -1,0 dBTP (recommandé) ou -0,5 dBTP"_t);
@@ -409,12 +409,13 @@ AuraDspPanel::AuraDspPanel (AppContext& c)
         ctx.setParametricEq (ctx.studioTools().parametricBands(), peq.getToggleState(), true);
         setView (View::Parametric);
     };
-    e9ds.onClick = [this] { e9Changed (true); setView (View::E9ds); };
-    stageAir.onClick = [this] { airChanged (true); setView (View::Air); };
+    e9ds.onClick = [this] { if (! proBlocked (e9ds)) e9Changed (true); setView (View::E9ds); };
+    stageAir.onClick = [this] { if (! proBlocked (stageAir)) airChanged (true); setView (View::Air); };
     stageAir.setTooltip ("Stage Air : ouvre la scène sur le canal Side seulement (le centre ne bouge pas)"_t);
     fir.setTooltip ("Convolution FIR : correction de pièce (REW, Acourate, Audiolense), filtres à phase linéaire, binaural"_t);
     fir.onClick = [this]
     {
+        if (proBlocked (fir)) { setView (View::Fir); return; }
         const int sel = selectedFir();
         if (fir.getToggleState() && sel < 0)
         {
@@ -758,6 +759,24 @@ void AuraDspPanel::syncControls()
         userPresets.clear (juce::dontSendNotification);
         for (int i = 0; i < names.size(); ++i) userPresets.addItem (names[i], i + 1);
     }
+}
+
+bool AuraDspPanel::proBlocked (juce::ToggleButton& b)
+{
+    // Aura Free: a Premium stage is not switched on; the invitation shows, the switch goes back
+    if (! b.getToggleState() || ctx.isPremium()) return false;
+    b.setToggleState (false, juce::dontSendNotification);
+    ctx.showUpsell (UpsellReason::DspPremium);
+    return true;
+}
+
+void AuraDspPanel::paintOverChildren (juce::Graphics& g)
+{
+    if (ctx.isPremium()) return;
+    const auto& t = ctx.theme();
+    for (auto* b : { &smart, &e9ds, &stageAir, &fir })
+        if (b->isShowing() && b->getWidth() > 0)
+            style::drawProBadge (g, { (float) b->getRight() + 4.0f, (float) b->getY() - 6.0f }, t.accent(), t.bg());
 }
 
 void AuraDspPanel::e9Changed (bool persist)
@@ -1270,11 +1289,12 @@ void AuraDspPanel::showAddStageMenu()
     juce::PopupMenu m;
     struct Item { Stage st; juce::String name; bool inUse; };
     const auto& s = ctx.studioTools();
+    const juce::String pro = ctx.isPremium() ? juce::String() : juce::String ("  ·  PRO");
     const Item items[] = { { Stage::HeadphoneEq, "Égaliseur casque (profils mesurés)"_t, s.eqPreset.load() >= 0 },
                            { Stage::ParametricEq, "Égaliseur paramétrique (7 bandes)"_t, s.peqActive() },
                            { Stage::Polarity, "Polarité (inversion Ø)"_t, s.invertPhase.load() },
-                           { Stage::Air, "Stage Air (ouverture de scène, Side seul)"_t, ctx.stageAir().enabled.load() },
-                           { Stage::Fir, "Convolution FIR (correction de pièce, filtres .wav)"_t, ctx.convolution().isEnabled() } };
+                           { Stage::Air, "Stage Air (ouverture de scène, Side seul)"_t + pro, ctx.stageAir().enabled.load() },
+                           { Stage::Fir, "Convolution FIR (correction de pièce, filtres .wav)"_t + pro, ctx.convolution().isEnabled() } };
     for (auto& it : items)
     {
         const bool shown = isStageShown (it.st);

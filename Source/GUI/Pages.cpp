@@ -1583,6 +1583,8 @@ namespace
     };
 }
 
+juce::String SettingsPage::proMark() const { return ctx.isPremium() ? juce::String() : juce::String ("  ·  PRO"); }
+
 void SettingsPage::fullRow (juce::Component* control, int height)
 {
     Row r;
@@ -1827,7 +1829,7 @@ void SettingsPage::buildAudio()
     {
         // AURA DSP presets linked to outputs (from the AURA DSP panel's menu); an output with none keeps the chain
         auto& presets = ctx.dspPresets();
-        row ("Profils AURA DSP par sortie"_t, makeToggle (presets.autoByDevice(), [this] (bool v) { ctx.dspPresets().setAutoByDevice (v); }), 36,
+        row ("Profils AURA DSP par sortie"_t + proMark(), makeToggle (presets.autoByDevice(), [this] (bool v) { ctx.dspPresets().setAutoByDevice (v); }), 36,
              "En choisissant une sortie liée (ou en rebranchant son DAC), son préréglage AURA DSP est chargé. Lier : menu Presets AURA DSP › Lier à la sortie actuelle."_t);
         for (auto& l : presets.links())
             row (l.device + "  →  " + (presets.exists (l.presetId) ? presets.nameOf (l.presetId) : juce::String ("préréglage supprimé"_t)),
@@ -1949,7 +1951,11 @@ void SettingsPage::buildAudio()
     row ("Empêcher la mise en veille pendant la lecture"_t, makeToggle ((bool) ctx.settings().get ("preventSleep", true), [this] (bool v) { ctx.settings().set ("preventSleep", v); }), 36,
          SleepBlocker::isSupported() ? "L'ordinateur reste éveillé tant que la musique joue (l'écran peut s'éteindre)."_t
                                      : "Non disponible sur ce système."_t);
-    row ("Suréchantillonnage sinc vers DXD (352,8 / 384 kHz)"_t, makeToggle (s.upsampleToDxd, [this] (bool v) { auto st = ctx.engine().getSettings(); st.upsampleToDxd = v; ctx.engine().setSettings (st); ctx.applyEngineSettings(); }), 36,
+    row ("Suréchantillonnage sinc vers DXD (352,8 / 384 kHz)"_t + proMark(), makeToggle (s.upsampleToDxd, [this] (bool v)
+    {
+        if (v && ! ctx.isPremium()) { ctx.showUpsell (UpsellReason::DxdUpsampling); refresh(); return; }
+        auto st = ctx.engine().getSettings(); st.upsampleToDxd = v; ctx.engine().setSettings (st); ctx.applyEngineSettings();
+    }), 36,
          "Filtre polyphase 64 bits, 160 dB. Rapport entier (×2, ×4, ×8) dans la même famille de fréquences. Désactive le bit-perfect."_t);
     row ("Volume numérique : 100 % = bit-perfect"_t, nullptr, 28);
 
@@ -2023,9 +2029,10 @@ void SettingsPage::buildAudio()
         ctx.engine().setSettings (st);
         ctx.applyEngineSettings();
     };
-    row ("Convertir le PCM en DSD"_t, makeCombo (dsdTargets, dsdTargets[targetIdx], [setEngine, dsdTargets] (const juce::String& v)
+    row ("Convertir le PCM en DSD"_t + proMark(), makeCombo (dsdTargets, dsdTargets[targetIdx], [this, setEngine, dsdTargets] (const juce::String& v)
     {
         const int i = dsdTargets.indexOf (v);
+        if (i > 0 && ! ctx.isPremium()) { ctx.showUpsell (UpsellReason::PcmToDsd); refresh(); return; }
         setEngine ([i] (EngineSettings& st) { st.pcmToDsd = i == 1 ? EngineSettings::xzAutomatic : i == 2 ? 64 : i == 3 ? 128 : i == 4 ? 256 : 0; });
     }), 36, "Modulateur sigma-delta 1 bit en 64 bits flottants (DoP ou DSD natif). XZ Automatic : 44,1 kHz -> DSD64, 48 / 88,2 / 176,4 kHz -> DSD128, "
             "96 kHz et plus -> DSD256. Si le DAC n'accepte pas la fréquence choisie, la suivante plus basse ; "

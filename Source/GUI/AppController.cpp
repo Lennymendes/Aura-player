@@ -201,6 +201,7 @@ AppController::AppController (Options options)
         convolutionState->onChange = [this, weak] { juce::MessageManager::callAsync ([this, weak] { if (! weak.expired()) applyFirCurve(); }); };
         const auto cv = appSettings.get ("convolution");
         convolutionState->set ((bool) cv.getProperty ("enabled", false), cv.getProperty ("filter", {}).toString(), (double) cv.getProperty ("trimDb", 0.0));
+        applyPremiumDsp();                                // Aura Free: the Premium stages stay off, their settings kept
     }
     // the chain is always built (its processors follow their states); then DSD / bit-perfect planned for what is on
     rebuildDspChain();
@@ -324,6 +325,7 @@ void AppController::applyEdition()
     auto st = eng->getSettings();
     st.freeEdition = ! isPremium();
     eng->setSettings (st);
+    applyPremiumDsp();
     if (! isPremium() && remoteServer != nullptr && remoteServer->isRunning()) remoteServer->stop();
     if (auto* m = getMainComponent()) { m->sidebar.repaint(); m->refreshCurrentPage(); m->stateChanged(); }
 }
@@ -354,6 +356,12 @@ juce::String AppController::upsellTitle (UpsellReason why)
         case UpsellReason::DeviceProfiles: return "Profils matériels dédiés — Aura Premium"_t;
         case UpsellReason::Remote:         return "Aura Remote — Aura Premium"_t;
         case UpsellReason::MetadataEditor: return "Éditeur de métadonnées — Aura Premium"_t;
+        case UpsellReason::DspPremium:     return "AURA DSP avancé — Aura Premium"_t;
+        case UpsellReason::Nas:            return "NAS UPnP / DLNA et Jellyfin — Aura Premium"_t;
+        case UpsellReason::StudioView:     return "Studio View — Aura Premium"_t;
+        case UpsellReason::ImmersiveStyle: return "Styles immersifs avancés — Aura Premium"_t;
+        case UpsellReason::DxdUpsampling:  return "Suréchantillonnage DXD — Aura Premium"_t;
+        case UpsellReason::PcmToDsd:       return "Modulateur PCM -> DSD — Aura Premium"_t;
     }
     return {};
 }
@@ -362,6 +370,9 @@ juce::String AppController::upsellMessage (UpsellReason why)
 {
     if (why == UpsellReason::StudioMaster)
         return "Passez à Aura Premium pour débloquer la lecture haute résolution au-delà de 192 kHz."_t;
+    if (why == UpsellReason::DspPremium)
+        return "Convolution FIR, E9DS et Smart Ear Comfort, Stage Air, préréglages nommés et profils par DAC font partie d'Aura Premium. "
+               "L'édition Free garde OPRA, les profils Aura, l'EQ paramétrique, Smart Crossfeed, ReplayGain, Auto-Headroom et le préréglage Bit-Perfect."_t;
     return "Cette fonction fait partie d'Aura Premium. L'édition Free lit tout le PCM jusqu'à 24 bits / 192 kHz."_t;
 }
 
@@ -434,6 +445,22 @@ void AppController::showUpdateAvailable (const UpdateInfo& info, bool userAsked)
     }), true);
 }
 
+void AppController::applyPremiumDsp()
+{
+    // Aura Free: FIR, E9DS and Stage Air run switched off; their saved settings stay as they are (Premium again: back on)
+    if (convolutionState == nullptr) return;          // the chain is not restored yet (launch): done right after it
+    const bool p = isPremium();
+    const auto e9 = appSettings.get ("e9ds");
+    e9dsState->set (p && (bool) e9.getProperty ("enabled", false), (double) e9.getProperty ("focus", 6500.0),
+                    (double) e9.getProperty ("amount", 6.0), (int) e9.getProperty ("mode", 0));
+    const auto air = appSettings.get ("stageAir");
+    stageAirState->set (p && (bool) air.getProperty ("enabled", false), (int) air.getProperty ("preset", 1), (double) air.getProperty ("intensity", 1.0));
+    const auto cv = appSettings.get ("convolution");
+    convolutionState->set (p && (bool) cv.getProperty ("enabled", false), cv.getProperty ("filter", {}).toString(), (double) cv.getProperty ("trimDb", 0.0));
+    updateFirInPreamp();
+    updateDspNeedsPcm();
+}
+
 std::vector<TrackInfo> AppController::withoutStudioMasters (const std::vector<TrackInfo>& tracks, int& startIndex)
 {
     if (isPremium()) return tracks;
@@ -442,7 +469,7 @@ std::vector<TrackInfo> AppController::withoutStudioMasters (const std::vector<Tr
     for (int i = 0; i < (int) tracks.size(); ++i)
     {
         const auto& t = tracks[(size_t) i];
-        if (LicenseManager::isStudioMaster (t.isDsd, t.sampleRate, t.uri)) continue;
+        if (LicenseManager::isStudioMaster (t.isDsd, t.sampleRate, t.uri) || t.source == "upnp") continue;   // NAS: Premium
         if (i <= startIndex) newStart = (int) out.size();
         out.push_back (t);
     }
@@ -788,6 +815,7 @@ void AppController::playTracks (const std::vector<TrackInfo>& requested, int sta
         // Aura Free: a Studio Master track asked for -> the Premium window; others in the list are skipped
         const auto& wanted = requested[(size_t) startIndex];
         if (LicenseManager::isStudioMaster (wanted.isDsd, wanted.sampleRate, wanted.uri)) { showUpsell (UpsellReason::StudioMaster); return; }
+        if (wanted.source == "upnp") { showUpsell (UpsellReason::Nas); return; }
     }
     const auto tracks = withoutStudioMasters (requested, startIndex);
     if (tracks.empty()) return;
@@ -888,7 +916,9 @@ void AppController::enqueue (const std::vector<TrackInfo>& requested)
 {
     int ignored = 0;
     const auto tracks = withoutStudioMasters (requested, ignored);
-    if (tracks.size() < requested.size()) showUpsell (UpsellReason::StudioMaster);
+    if (tracks.size() < requested.size())
+        showUpsell (std::any_of (requested.begin(), requested.end(), [] (const TrackInfo& t) { return t.source == "upnp"; }) ? UpsellReason::Nas
+                                                                                                                             : UpsellReason::StudioMaster);
     if (tracks.empty()) return;
     std::vector<PlayableItem> items;
     for (auto& t : tracks)
@@ -934,6 +964,7 @@ void AppController::setRepeat (PlaybackEngine::Repeat mode)
 
 void AppController::navigate (const PageRequest& r)
 {
+    if (r.page == PageId::Source && r.a == "upnp" && ! isPremium()) { showUpsell (UpsellReason::Nas); return; }   // NAS: Premium
     if (auto* m = getMainComponent()) m->navigate (r);
 }
 
@@ -1295,6 +1326,7 @@ void AppController::setConvolution (bool enabled, const juce::String& filterId, 
 
 void AppController::setConvolutionState (bool enabled, const juce::String& filterId, double trimDb)
 {
+    if (! isPremium()) { if (enabled) showUpsell (UpsellReason::DspPremium); return; }   // Free: the saved filter stays as it is
     trimDb = std::round (juce::jlimit (-12.0, 6.0, trimDb) * 10.0) / 10.0;      // 0,1 dB steps, saved as such
     const bool was = convolutionState->isEnabled() && convolutionState->filterId().isNotEmpty();
     if (was != (enabled && filterId.isNotEmpty()) || (enabled && filterId != convolutionState->filterId())) holdPreampForFir();
@@ -1383,6 +1415,7 @@ void AppController::setAutoTruePeak (bool on, double ceilingDb)
 
 void AppController::setSmartComfort (bool on)
 {
+    if (on && ! isPremium()) { showUpsell (UpsellReason::DspPremium); return; }
     auto s = eng->getSettings();
     s.smartComfort = on;
     eng->setSettings (s, false);                          // live: each chain picks the dose up at its next block
@@ -1497,6 +1530,7 @@ void AppController::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void AppController::setE9ds (bool enabled, double focusHz, double amountDb, int mode)
 {
+    if (! isPremium()) { if (enabled) showUpsell (UpsellReason::DspPremium); return; }
     e9dsState->set (enabled, focusHz, amountDb, mode);
     appSettings.set ("e9ds", e9dsVar());
     updateDspNeedsPcm();          // the processors read the atomics: no rebuild, so switching off fades out
@@ -1504,6 +1538,7 @@ void AppController::setE9ds (bool enabled, double focusHz, double amountDb, int 
 
 void AppController::setStageAir (bool enabled, int preset, double intensity)
 {
+    if (! isPremium()) { if (enabled) showUpsell (UpsellReason::DspPremium); return; }
     const bool toggled = enabled != stageAirState->enabled.load();
     stageAirState->set (enabled, preset, intensity);
     appSettings.set ("stageAir", stageAirVar());
@@ -1812,7 +1847,11 @@ void AppController::showArtwork (const juce::String& key, const juce::String& ti
     if (auto* m = getMainComponent()) m->showArtwork (key, title, subtitle);
 }
 
-void AppController::showStudioView() { if (auto* m = getMainComponent()) m->showStudioView(); }
+void AppController::showStudioView()
+{
+    if (! isPremium()) { showUpsell (UpsellReason::StudioView); return; }
+    if (auto* m = getMainComponent()) m->showStudioView();
+}
 
 //==============================================================================
 PresenceInfo AppController::currentPresence()

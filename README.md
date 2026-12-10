@@ -44,6 +44,21 @@ Windows (ASIO, WASAPI exclusif) · Linux (ALSA). Logiciel **propriétaire** (voi
 
 Captures (rendues par le banc d'essai) : `docs/screenshots/`.
 
+
+## Éditions Free et Premium (v1.0.0, nextdsp.com)
+
+| Aura Free | Aura Premium (en plus) |
+|---|---|
+| PCM jusqu'à 24 bits / 192 kHz : FLAC, ALAC, WAV, AIFF, WavPack PCM, Opus, MP3, Ogg | DSD natif / DoP (DSF, DFF, DST, WavPack DSD), images SACD .iso, DXD 352,8 / 384 kHz |
+| CUE, M3U / PLS, bibliothèque locale (partages SMB / NFS montés compris) | NAS UPnP / DLNA et Jellyfin, Aura Remote |
+| Paroles (Enhanced LRC, LRCLIB), Discord Rich Presence, Vue Immersive (Classique, Minimaliste, Sonoma) | Studio View, styles immersifs Solarium et Spectrum Deck, éditeur de métadonnées |
+| AURA DSP : OPRA, profils Aura, EQ paramétrique, Smart Crossfeed, ReplayGain, Auto-Headroom, préréglage Bit-Perfect | Convolution FIR 64 bits, E9DS et Smart Ear Comfort, Stage Air, préréglages nommés et profils par DAC, modulateur PCM → DSD, suréchantillonnage DXD |
+| Mode partagé | Mode exclusif (Hog Mode / WASAPI exclusif / ASIO), profils matériels (Anubis, ADI-2, KA17) |
+
+Une clé retirée ne fait rien perdre : les étages Premium sont contournés, leurs réglages restent enregistrés et
+reviennent tels quels avec la clé. Boutique : `https://nextdsp.com` (`purchaseUrl` dans settings.json pour une autre
+adresse) ; canal de mises à jour : option CMake `NX_UPDATE_URL`, ou `updateUrl` dans settings.json.
+
 ## Compiler
 
 ```bash
@@ -71,7 +86,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-69 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+70 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -125,6 +140,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 147 | Paroles Enhanced LRC : mots horodatés, refrains, [offset:], progression dans le mot |
 | 148 | Paroles en ligne LRCLIB : serveur local, repli recherche, 404 / hors ligne / délai, cache, aucune écriture audio |
 | 149 | Linux : MPRIS2 (org.mpris.MediaPlayer2.aura), pochette, volume verrouillé, anti-veille, sans bus de session |
+| 150 | Éditions Free / Premium v1.0.0 : étages Premium contournés sans perte, Bit-Perfect libre, invitations, clé de test |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |
@@ -213,7 +229,7 @@ Testé avec un faux serveur qui se comporte comme les vrais (pages plafonnées, 
 Serveurs visés : MinimServer, Asset UPnP, Synology Media Server, QNAP, JRiver, Jellyfin, foobar2000. Sous macOS,
 le système demande l'autorisation « Réseau local » la première fois que vous ouvrez la page NAS (aucun scan au
 démarrage) : acceptez-la, sinon aucun serveur n'apparaît. L'app est signée ad hoc avec un identifiant fixe
-(`com.nxaudio.nxplayer`) pour que macOS retienne la réponse ; une nouvelle version téléchargée peut la redemander une fois.
+(`com.nextdsp.aura`) pour que macOS retienne la réponse ; une nouvelle version téléchargée peut la redemander une fois.
 
 Les connecteurs de streaming restent dans le code (`Source/Providers/StreamingProviders.*`, tests 205 et 207) ;
 avec `-DNX_ENABLE_STREAMING=ON` ils reviennent dans la barre latérale. Aura n'extrait aucun identifiant des
