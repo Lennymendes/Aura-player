@@ -21,6 +21,11 @@ Windows (ASIO, WASAPI exclusif) · Linux (ALSA). Logiciel **propriétaire** (voi
 - **Feuilles CUE** : `.cue` externes (image WAV, FLAC, AIFF, WavPack, ou plusieurs fichiers) et embarquées (texte
   CUESHEET des tags, bloc natif FLAC), UTF-8 / Windows-1252 ; l'image n'apparaît pas en double ; pistes gapless sans
   rouvrir le DAC, une seule copie Memory Play pour toute l'image.
+- **Paroles Enhanced LRC** : mots horodatés <mm:ss.xx> mis en valeur au fil du chant (Now Playing et Vue Immersive),
+  refrains à plusieurs horodatages, [offset:], décalage rapide par morceau (±100 / ±500 ms) gardé dans la bibliothèque.
+- **Paroles en ligne (LRCLIB)** : seulement sans paroles locales, sur bouton (ou automatiquement si activé dans Réglages
+  › Paroles), correspondance exacte par la durée puis recherche filtrée, cache dans la bibliothèque (absences revérifiées
+  après 7 jours), « Enregistrer en .lrc » sur action manuelle ; fichiers audio jamais modifiés.
 - **ReplayGain** : Album / Piste / Auto, tags ReplayGain 1 / 2 et R128 (Opus), sinon mesure BS.1770-4 d'Aura (filtre K
   calculé pour la fréquence réelle, 44,1 à 384 kHz) gardée dans la bibliothèque, fichiers jamais modifiés ; un seul étage
   de gain avec l'Auto-Headroom, anti-écrêtage ; désactivé : bit-perfect strict.
@@ -63,7 +68,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-67 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+68 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -115,6 +120,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 145 | ReplayGain : BS.1770-4 à toutes les fréquences, tags multi-formats, RG2 / R128, anti-écrêtage, Auto, SQLite, bit-perfect |
 | 146 | Répéter la piste avec Memory Play partagé (CUE et fichier), 200 pistes de 0,05 s sans coupure |
 | 147 | Paroles Enhanced LRC : mots horodatés, refrains, [offset:], progression dans le mot |
+| 148 | Paroles en ligne LRCLIB : serveur local, repli recherche, 404 / hors ligne / délai, cache, aucune écriture audio |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

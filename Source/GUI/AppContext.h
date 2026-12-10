@@ -203,6 +203,12 @@ public:
     /** Moves the current track's lyrics by `ms` (+ = earlier), 0 = back to none; kept per track in the library. */
     virtual void nudgeLyricsOffset (int ms) = 0;
     virtual int getLyricsOffsetMs() = 0;
+    /** LRCLIB for the current track (background thread); the lyrics views follow. */
+    virtual void searchLyricsOnline() = 0;
+    /** The lyrics shown came from LRCLIB (or its cache). */
+    virtual bool showsOnlineLyrics() = 0;
+    /** Writes the online lyrics as an .lrc next to the audio file (an explicit action only); false with the reason. */
+    virtual bool saveOnlineLyricsBeside (juce::String& error) = 0;
     /** Reads the current track's lyrics again (after the editor saved them). */
     virtual void reloadLyrics() = 0;
     /** Official links (shop, Discord community); an empty Discord address hides its buttons. */

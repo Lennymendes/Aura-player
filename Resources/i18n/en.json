@@ -1685,5 +1685,19 @@
  "Plus tard de 100 ms": "100 ms later",
  "Plus tard de 500 ms": "500 ms later",
  "Aucun décalage": "No offset",
- "Décalage des paroles": "Lyrics offset"
+ "Décalage des paroles": "Lyrics offset",
+ "Morceau instrumental (LRCLIB)": "Instrumental track (LRCLIB)",
+ "Pas de paroles en ligne pour ce morceau": "No online lyrics for this track",
+ "Recherche des paroles en ligne…": "Searching lyrics online…",
+ "LRCLIB injoignable (hors ligne ?) : réessayez plus tard": "LRCLIB unreachable (offline?): try again later",
+ "Pas de paroles en ligne à enregistrer": "No online lyrics to save",
+ "Rechercher des paroles en ligne": "Search lyrics online",
+ "LRCLIB (lrclib.net) : titre, artiste, album et durée sont envoyés ; rien n'est écrit dans vos fichiers": "LRCLIB (lrclib.net): title, artist, album and duration are sent; nothing is written to your files",
+ "Enregistrer en .lrc à côté du fichier": "Save as .lrc next to the file",
+ "Enregistrer en .lrc : ": "Save as .lrc: ",
+ "Rechercher automatiquement en ligne (LRCLIB)": "Search online automatically (LRCLIB)",
+ "Désactivé : seulement quand vous cliquez « Rechercher des paroles en ligne ». Activé : pour chaque morceau sans paroles locales, Aura envoie à lrclib.net le titre, l'artiste, l'album et la durée (et votre adresse IP). Les résultats sont gardés dans la bibliothèque ; vos fichiers ne sont jamais modifiés.": "Off: only when you click \"Search lyrics online\". On: for every track without local lyrics, Aura sends lrclib.net the title, artist, album and duration (and your IP address). Results are kept in the library; your files are never modified.",
+ "Piste virtuelle (feuille CUE, image SACD) : pas de fichier .lrc possible, les paroles restent dans le cache d'Aura": "Virtual track (cue sheet, SACD image): no .lrc file possible, the lyrics stay in Aura's cache",
+ "Morceau distant (NAS, réseau, streaming) : pas de fichier .lrc possible, les paroles restent dans le cache d'Aura": "Remote track (NAS, network, streaming): no .lrc file possible, the lyrics stay in Aura's cache",
+ "Un fichier .lrc existe déjà à côté du morceau": "An .lrc file already exists next to the track"
 }

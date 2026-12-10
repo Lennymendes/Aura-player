@@ -29,12 +29,13 @@ public:
     explicit LyricsView (AppContext& c);
     void setLyrics (const Lyrics& l);
     void paint (juce::Graphics&) override;
-    void resized() override { layoutLines(); }
+    void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool hasLyrics() const { return ! lyrics.isEmpty(); }
     juce::String statusText;   // "Recherche des paroles…", "Pas de paroles"
     double fixedTime = -1.0;   // >= 0: draw at that time instead of the playback position (previews, tests)
+    juce::TextButton searchButton;   // "Rechercher des paroles en ligne" (LRCLIB), shown when there are no lyrics
 private:
     void timerCallback() override;
     void layoutLines();

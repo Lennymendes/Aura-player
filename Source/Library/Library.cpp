@@ -140,6 +140,8 @@ bool Library::createSchema (juce::String& error)
                      "lyrics_offset_ms INTEGER DEFAULT 0" })
         db.exec ((juce::String ("ALTER TABLE tracks ADD COLUMN ") + c).toRawUTF8());
     // Tag & Cover Doctor: versions hidden from the library (the files stay; a rescan skips them)
+    // lyrics found online (LRCLIB): status 1 found, 2 instrumental, 3 not found (asked again after 7 days)
+    db.exec ("CREATE TABLE IF NOT EXISTS lyrics_cache (key TEXT PRIMARY KEY, status INTEGER, synced TEXT, plain TEXT, fetched INTEGER)");
     db.exec ("CREATE TABLE IF NOT EXISTS hidden_tracks (source TEXT NOT NULL, external_id TEXT NOT NULL, hidden INTEGER, PRIMARY KEY (source, external_id))");
     loadOfflineIndex();
 
@@ -200,6 +202,23 @@ Library::Loudness Library::getLoudness (const juce::String& source, const juce::
     }
     r.albumLufs = sum.integrated();
     return r;
+}
+
+std::optional<Library::LyricsCacheEntry> Library::getLyricsCache (const juce::String& key)
+{
+    std::lock_guard<std::recursive_mutex> l (db.getMutex());
+    SqliteStatement q (db, "SELECT status, synced, plain, fetched FROM lyrics_cache WHERE key = ?1");
+    q.bind (1, key);
+    if (! q.step()) return std::nullopt;
+    return LyricsCacheEntry { q.getInt (0), q.getText (1), q.getText (2), q.getInt64 (3) };
+}
+
+void Library::putLyricsCache (const juce::String& key, const LyricsCacheEntry& e)
+{
+    std::lock_guard<std::recursive_mutex> l (db.getMutex());
+    SqliteStatement u (db, "INSERT OR REPLACE INTO lyrics_cache (key, status, synced, plain, fetched) VALUES (?1, ?2, ?3, ?4, ?5)");
+    u.bind (1, key).bind (2, e.status).bind (3, e.synced).bind (4, e.plain).bind (5, e.fetchedMs);
+    u.step();
 }
 
 int Library::getLyricsOffsetMs (const juce::String& source, const juce::String& externalId)

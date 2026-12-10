@@ -96,7 +96,20 @@ void SignalPathView::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-LyricsView::LyricsView (AppContext& c) : ctx (c) { startTimerHz (60); }
+LyricsView::LyricsView (AppContext& c) : ctx (c)
+{
+    searchButton.setButtonText ("Rechercher des paroles en ligne"_t);
+    searchButton.setTooltip ("LRCLIB (lrclib.net) : titre, artiste, album et durée sont envoyés ; rien n'est écrit dans vos fichiers"_t);
+    searchButton.onClick = [this] { ctx.searchLyricsOnline(); };
+    addChildComponent (searchButton);
+    startTimerHz (60);
+}
+
+void LyricsView::resized()
+{
+    layoutLines();
+    searchButton.setBounds (20, juce::jmin (getHeight() - 44, getHeight() / 2 + 30), juce::jmin (getWidth() - 40, 300), 34);
+}
 
 void LyricsView::setLyrics (const Lyrics& l)
 {
@@ -104,6 +117,7 @@ void LyricsView::setLyrics (const Lyrics& l)
     const bool same = l.synced == lyrics.synced && l.lines.size() == lyrics.lines.size() && l.plain == lyrics.plain
                       && (l.lines.empty() || l.lines.back().text == lyrics.lines.back().text);
     lyrics = l;
+    searchButton.setVisible (l.isEmpty() && ctx.currentTrack() != nullptr && statusText != "Recherche des paroles en ligne…"_t);
     if (! same)
     {
         current = -1;
@@ -198,8 +212,10 @@ void LyricsView::paint (juce::Graphics& g)
     {
         g.setColour (t.textDim());
         g.setFont (style::font (18.0f, true));
+        auto area = getLocalBounds().reduced (20);
+        if (searchButton.isVisible()) area = area.withBottom (searchButton.getY() - 8);
         g.drawFittedText (statusText.isNotEmpty() ? statusText : "Pas de paroles pour ce morceau"_t,
-                          getLocalBounds().reduced (20), juce::Justification::centredLeft, 3);
+                          area, searchButton.isVisible() ? juce::Justification::bottomLeft : juce::Justification::centredLeft, 3);
         return;
     }
     const auto active = t.colour ("--nx-lyrics-active", t.textCol());
@@ -375,12 +391,29 @@ void NowPlayingPage::showLyricsMenu()
     shift.addItem (13, "Plus tard de 500 ms"_t);
     shift.addSeparator();
     shift.addItem (14, "Aucun décalage"_t, offset != 0);
+    m.addSeparator();
+    m.addItem (3, "Rechercher des paroles en ligne"_t);
+    if (ctx.showsOnlineLyrics())
+    {
+        const auto* tr = ctx.currentTrack();
+        const auto why = tr != nullptr ? lyricsFileBlockedReason (*tr) : juce::String();
+        m.addItem (4, why.isEmpty() ? "Enregistrer en .lrc à côté du fichier"_t : "Enregistrer en .lrc : "_t + why, why.isEmpty());
+    }
+    m.addSeparator();
     m.addSubMenu ("Décalage des paroles"_t + (offset != 0 ? " (" + juce::String (offset > 0 ? "+" : "") + juce::String (offset) + " ms)" : juce::String()), shift);
     juce::Component::SafePointer<NowPlayingPage> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&lyricsMenuButton), [safe] (int id)
     {
         if (safe == nullptr || id <= 0) return;
         if (id <= 2) { safe->ctx.showLyricsEditor (id == 2); return; }
+        if (id == 3) { safe->ctx.searchLyricsOnline(); return; }
+        if (id == 4)
+        {
+            juce::String error;
+            if (! safe->ctx.saveOnlineLyricsBeside (error))
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Paroles"_t, error);
+            return;
+        }
         const int steps[] = { 500, 100, -100, -500, 0 };
         if (id >= 10 && id <= 14) safe->ctx.nudgeLyricsOffset (steps[id - 10]);
     });

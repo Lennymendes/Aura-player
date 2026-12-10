@@ -1976,6 +1976,14 @@ void SettingsPage::buildAudio()
         explain ("fades");
     }
 
+    // Lyrics: local first, LRCLIB only when asked (a click), or for every track without lyrics if this is on
+    section ("Paroles"_t);
+    row ("Rechercher automatiquement en ligne (LRCLIB)"_t,
+         makeToggle ((bool) ctx.settings().get ("lyricsOnlineAuto", false), [this] (bool v) { ctx.settings().set ("lyricsOnlineAuto", v); }), 36,
+         "Désactivé : seulement quand vous cliquez « Rechercher des paroles en ligne ». Activé : pour chaque morceau sans paroles "
+         "locales, Aura envoie à lrclib.net le titre, l'artiste, l'album et la durée (et votre adresse IP). Les résultats sont gardés "
+         "dans la bibliothèque ; vos fichiers ne sont jamais modifiés."_t);
+
     // ReplayGain: a playback setting (not part of the AURA DSP presets)
     section ("ReplayGain");
     {

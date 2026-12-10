@@ -122,6 +122,10 @@ public:
     bool hasLoudness (const juce::String& path);
     /** The listener's lyrics correction for a track (ms, + = lyrics earlier); kept here, never written to the files. */
     int getLyricsOffsetMs (const juce::String& source, const juce::String& externalId);
+    /** Lyrics found online, by query key (see lrclib::cacheKey). status: 1 found, 2 instrumental, 3 not found. */
+    struct LyricsCacheEntry { int status = 0; juce::String synced, plain; juce::int64 fetchedMs = 0; };
+    std::optional<LyricsCacheEntry> getLyricsCache (const juce::String& key);
+    void putLyricsCache (const juce::String& key, const LyricsCacheEntry& entry);
     void setLyricsOffsetMs (const juce::String& source, const juce::String& externalId, int ms);
     void setLoudness (const juce::String& path, double lufs, const loudness::Histogram& blocks);
     /** Tag & Cover Doctor: a version hidden from the library (the file stays where it is; rescans skip it). */

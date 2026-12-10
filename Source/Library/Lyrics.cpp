@@ -2,6 +2,8 @@
 #include "Lyrics.h"
 #include "Library.h"
 #include "TagReader.h"
+#include "../Audio/CueSheet.h"
+#include "../Audio/SacdIso.h"
 #include <algorithm>
 
 namespace nx
@@ -225,6 +227,18 @@ juce::File lyricsFileFor (const TrackInfo& track)
     if (track.source != "local" || ! juce::File::isAbsolutePath (track.externalId)) return {};
     const juce::File audio (track.externalId);
     return audio.existsAsFile() ? audio.withFileExtension ("lrc") : juce::File();
+}
+
+juce::String lyricsFileBlockedReason (const TrackInfo& track)
+{
+    const auto& id = track.externalId;
+    if (cue::isVirtualUri (id) || sacd::isVirtualUri (id))
+        return "Piste virtuelle (feuille CUE, image SACD) : pas de fichier .lrc possible, les paroles restent dans le cache d'Aura"_t;
+    if (track.source != "local" || ! juce::File::isAbsolutePath (id) || ! juce::File (id).existsAsFile())
+        return "Morceau distant (NAS, réseau, streaming) : pas de fichier .lrc possible, les paroles restent dans le cache d'Aura"_t;
+    if (juce::File (id).withFileExtension ("lrc").exists())
+        return "Un fichier .lrc existe déjà à côté du morceau"_t;
+    return {};
 }
 
 juce::String editableLyrics (const TrackInfo& track)

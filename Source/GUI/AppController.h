@@ -202,6 +202,9 @@ public:
     void showLyricsEditor (bool sync) override;
     void nudgeLyricsOffset (int ms) override;
     int getLyricsOffsetMs() override { return juce::roundToInt (shownLyrics.offset * 1000.0); }
+    void searchLyricsOnline() override;
+    bool showsOnlineLyrics() override { return shownLyrics.source == "LRCLIB"; }
+    bool saveOnlineLyricsBeside (juce::String& error) override;
     void reloadLyrics() override { if (const auto* t = currentTrack()) loadLyrics (*t); }
     juce::String shopUrl() override    { return links::resolve (appSettings.get ("purchaseUrl"), links::shop); }
     juce::String discordUrl() override { return links::resolve (appSettings.get ("discordUrl"), links::discord); }
@@ -312,6 +315,8 @@ private:
     std::unique_ptr<OverlayWindow> overlayWindow;
     juce::String exportedNowPlaying;        // what the OBS files hold ("" = not written yet)
     juce::ThreadPool obsWriter { 1 };        // writes now_playing.txt / .jpg
+    juce::ThreadPool lyricsFetcher { 1 };    // LRCLIB requests (stopped before the library goes)
+    juce::String shownLyricsLrc;             // the online lyrics as LRCLIB gave them (for "Enregistrer en .lrc")
     PlaybackActivity appActivity;           // macOS: no App Nap / timer coalescing while music plays
     std::unique_ptr<MainComponent> headlessMain;   // tests without a window
     std::unique_ptr<LicenseManager> licenseManager;

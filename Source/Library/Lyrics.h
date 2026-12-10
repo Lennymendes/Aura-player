@@ -63,6 +63,9 @@ double lrcLineTime (const juce::String& line);
 juce::File lyricsFileFor (const TrackInfo& track);
 /** The text to edit: that .lrc as it is (tags kept), else the current lyrics turned into LRC. */
 juce::String editableLyrics (const TrackInfo& track);
+/** Why no .lrc can be written next to this track (a cue sheet / SACD image track, a NAS or streaming track, an .lrc
+    already there), empty when it can. Such lyrics stay usable from Aura's cache. */
+juce::String lyricsFileBlockedReason (const TrackInfo& track);
 /** Writes the .lrc next to the audio file; false with the reason. */
 bool saveLyrics (const TrackInfo& track, const juce::String& lrc, juce::String& error);
 

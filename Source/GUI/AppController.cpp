@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "AppController.h"
+#include "../Library/LyricsOnline.h"
 #include "../Core/Diagnostics.h"
 #include "../Core/ImageDecode.h"
 #include "../Audio/SacdIso.h"
@@ -1110,10 +1111,77 @@ void AppController::onTrackChanged()
 
 void AppController::loadLyrics (const TrackInfo& t)
 {
+    // local lyrics first, always; then what LRCLIB gave before (kept in the library); the network only when asked
     shownLyrics = loadLocalLyrics (t);
+    shownLyricsLrc = {};
+    shownLyricsStatus = {};
+    if (shownLyrics.isEmpty())
+    {
+        if (const auto c = lrclib::cached (lrclib::queryFor (t), lib); c.has_value() && c->status == lrclib::Status::Found)
+        {
+            shownLyrics = c->lyrics;
+            shownLyricsLrc = c->lrc;
+        }
+        else if (c.has_value())
+            shownLyricsStatus = c->status == lrclib::Status::Instrumental ? "Morceau instrumental (LRCLIB)"_t : "Pas de paroles en ligne pour ce morceau"_t;
+    }
     shownLyrics.offset = lib.getLyricsOffsetMs (t.source, t.externalId) / 1000.0;
-    shownLyricsStatus = shownLyrics.isEmpty() ? juce::String ("Pas de paroles pour ce morceau"_t) : juce::String();
+    if (shownLyrics.isEmpty() && shownLyricsStatus.isEmpty()) shownLyricsStatus = "Pas de paroles pour ce morceau"_t;
     if (auto* m = getMainComponent()) m->setLyrics (shownLyrics, shownLyricsStatus);
+    if (shownLyrics.isEmpty() && (bool) appSettings.get ("lyricsOnlineAuto", false) && ! lrclib::cached (lrclib::queryFor (t), lib).has_value())
+        searchLyricsOnline();
+}
+
+void AppController::searchLyricsOnline()
+{
+    const auto* t = currentTrack();
+    if (t == nullptr) return;
+    const auto track = *t;
+    shownLyricsStatus = "Recherche des paroles en ligne…"_t;
+    if (shownLyrics.isEmpty())
+        if (auto* m = getMainComponent()) m->setLyrics (shownLyrics, shownLyricsStatus);
+    const auto base = appSettings.get ("lyricsOnlineBase", lrclib::defaultBase).toString();   // tests: a local server
+    std::weak_ptr<int> weak = alive;
+    lyricsFetcher.addJob ([this, weak, track, base]
+    {
+        auto r = lrclib::fetch (lrclib::queryFor (track), lib, base);
+        juce::MessageManager::callAsync ([this, weak, track, r]
+        {
+            if (weak.expired()) return;
+            const auto* now = currentTrack();
+            if (now == nullptr || now->externalId != track.externalId || ! loadLocalLyrics (track).isEmpty()) return;   // moved on
+            shownLyricsStatus = r.status == lrclib::Status::Instrumental ? "Morceau instrumental (LRCLIB)"_t
+                              : r.status == lrclib::Status::NotFound      ? "Pas de paroles en ligne pour ce morceau"_t
+                              : r.status == lrclib::Status::Offline       ? "LRCLIB injoignable (hors ligne ?) : réessayez plus tard"_t
+                                                                          : juce::String();
+            if (r.status == lrclib::Status::Found)
+            {
+                const double offset = shownLyrics.offset;
+                shownLyrics = r.lyrics;
+                shownLyrics.offset = offset;
+                shownLyricsLrc = r.lrc;
+            }
+            if (auto* m = getMainComponent()) m->setLyrics (shownLyrics, shownLyricsStatus);
+        });
+    });
+}
+
+bool AppController::saveOnlineLyricsBeside (juce::String& error)
+{
+    const auto* t = currentTrack();
+    if (t == nullptr || ! showsOnlineLyrics() || shownLyricsLrc.isEmpty()) { error = "Pas de paroles en ligne à enregistrer"_t; return false; }
+    if (error = lyricsFileBlockedReason (*t); error.isNotEmpty()) return false;
+    // the listener's offset goes into the file ([offset:], + = earlier as in LRC), and off the library
+    const int offset = getLyricsOffsetMs();
+    juce::String text;
+    text << "[ar:" << t->displayArtist() << "]\n[ti:" << t->title << "]\n";
+    if (t->album.isNotEmpty()) text << "[al:" << t->album << "]\n";
+    if (offset != 0) text << "[offset:" << (offset > 0 ? "+" : "") << offset << "]\n";
+    text << "[re:LRCLIB]\n" << shownLyricsLrc;
+    if (! saveLyrics (*t, text, error)) return false;
+    lib.setLyricsOffsetMs (t->source, t->externalId, 0);
+    loadLyrics (*t);
+    return true;
 }
 
 void AppController::nudgeLyricsOffset (int ms)
