@@ -245,10 +245,301 @@ juce::var AppController::buildStreamDeckState()
     return rootVar;
 }
 
-juce::String AppController::handleStreamDeckCommand (const juce::String& c, const juce::StringPairArray&)
+juce::String AppController::handleStreamDeckCommand (const juce::String& c, const juce::StringPairArray& p)
 {
-    if (c == "ping") return R"({"status":"ok"})";
-    return R"({"status":"bad_request","error":"command"})";
+    const auto result = runStreamDeckCommand (c, p);
+    streamDeckTick (true);                    // the plugin sees the result at once (and every other client too)
+    auto* o = new juce::DynamicObject();
+    juce::var answer (o);
+    o->setProperty ("status", result.upToFirstOccurrenceOf (":", false, false));
+    if (result.contains (":")) o->setProperty ("error", result.fromFirstOccurrenceOf (":", false, false));
+    return juce::JSON::toString (answer, true);
+}
+
+namespace
+{
+    /** The next item of a list (dir +1 / -1, wrapping); the first one when `current` is not in it. */
+    juce::String cycle (const juce::StringArray& items, const juce::String& current, int dir)
+    {
+        if (items.isEmpty()) return {};
+        const int i = items.indexOf (current);
+        if (i < 0) return items[0];
+        return items[(i + (dir < 0 ? -1 : 1) + items.size()) % items.size()];
+    }
+
+    int direction (const juce::StringPairArray& p) { return p["dir"].getIntValue() < 0 ? -1 : 1; }
+
+    bool truthy (const juce::String& v) { return v == "1" || v.equalsIgnoreCase ("true") || v.equalsIgnoreCase ("on"); }
+}
+
+juce::String AppController::runStreamDeckCommand (const juce::String& c, const juce::StringPairArray& p)
+{
+    using namespace streamdeck;
+    const bool premium = isPremium();
+    const juce::String ok ("ok"), pro ("premium_required"), locked ("locked"), bad ("bad_request");
+    auto* main = getMainComponent();
+    const juce::String unavailable ("unavailable");
+
+    // Transport & bibliothèque
+    if (c == "playPause") { eng->togglePlayPause(); return ok; }
+    if (c == "play")      { eng->play(); return ok; }
+    if (c == "pause")     { eng->pause(); return ok; }
+    if (c == "stop")      { eng->stop(); return ok; }
+    if (c == "next")      { eng->next(); return ok; }
+    if (c == "previous")  { eng->previous(); return ok; }
+    if (c == "seek")
+    {
+        if (eng->getCurrentIndex() < 0) return unavailable + ":track";
+        const double len = eng->getDurationSeconds();
+        double t = p.containsKey ("t") ? p["t"].getDoubleValue() : eng->getPositionSeconds() + p["d"].getDoubleValue();
+        t = juce::jmax (0.0, len > 0.0 ? juce::jmin (t, len - 0.5) : t);
+        eng->seek (t);
+        return ok;
+    }
+    if (c == "toggleShuffle") { setShuffle (! eng->isShuffle()); return ok; }
+    if (c == "cycleRepeat")
+    {
+        const auto r = eng->getRepeat();
+        setRepeat (r == PlaybackEngine::Repeat::Off ? PlaybackEngine::Repeat::All : r == PlaybackEngine::Repeat::All ? PlaybackEngine::Repeat::One : PlaybackEngine::Repeat::Off);
+        return ok;
+    }
+    if (c == "toggleFavorite")
+    {
+        const auto* t = currentTrack();
+        if (t == nullptr || externalPlaying || t->id <= 0) return unavailable + ":track";
+        toggleCurrentFavourite();
+        return ok;
+    }
+    if (c == "stepABLoop")  { if (eng->getCurrentIndex() < 0) return unavailable + ":track"; stepLoop(); return ok; }
+    if (c == "clearABLoop") { clearLoop(); return ok; }
+
+    // Volume: never written while it is locked (DoP, RME DSD Direct); 0 dB is exactly 1.0 (bit-perfect)
+    if (c == "setVolume" || c == "adjustVolume" || c == "toggleMute")
+    {
+        if (isVolumeLocked()) return locked;
+        if (c == "toggleMute") { toggleMute(); return ok; }
+        double v = getUserVolume();
+        if (c == "setVolume") v = p["v"].getDoubleValue() / 100.0;
+        else if (p.containsKey ("db"))
+        {
+            const double cur = v >= 0.999 ? 0.0 : v <= 0.0 ? -60.0 : 60.0 * std::log10 (v);
+            const double db = juce::jmin (0.0, cur + p["db"].getDoubleValue());
+            v = db > -0.05 ? 1.0 : std::pow (10.0, db / 60.0);
+        }
+        else v += p["pct"].getDoubleValue() / 100.0;
+        if (v >= 0.999) v = 1.0;
+        applyUserVolume (juce::jlimit (0.0, 1.0, v));
+        return ok;
+    }
+
+    // AURA DSP
+    if (c == "toggleDspModule" || c == "setDspModule")
+    {
+        const auto m = p["module"];
+        const juce::StringArray premiumModules { "convolution", "e9ds", "smartComfort", "stageAir", "dspAutoByDevice" };
+        const juce::StringArray freeModules { "headphoneEq", "parametricEq", "crossfeed", "autoTruePeak", "invertPhase" };
+        if (! premiumModules.contains (m) && ! freeModules.contains (m)) return bad + ":module";
+        if (premiumModules.contains (m) && ! premium) return pro;
+        const auto state = buildStreamDeckState()["dsp"]["modules"][juce::Identifier (m)];
+        const bool on = c == "setDspModule" ? truthy (p["on"]) : ! (bool) state["on"];
+        auto& st = *studio;
+        if (m == "headphoneEq")
+        {
+            if (! st.hasHeadphone()) return unavailable + ":headphone";
+            setHeadphoneBypass (! on);
+        }
+        else if (m == "parametricEq") setParametricEq (st.parametricBands(), on, true);
+        else if (m == "crossfeed")    setListening (st.monitor.load(), on, st.invertPhase.load());
+        else if (m == "invertPhase")  setListening (st.monitor.load(), st.crossfeed.load(), on);
+        else if (m == "autoTruePeak") setAutoTruePeak (on, eng->getSettings().truePeakCeilingDb);
+        else if (m == "smartComfort") setSmartComfort (on);
+        else if (m == "dspAutoByDevice") chainPresets->setAutoByDevice (on);
+        else if (m == "e9ds") { auto& e = *e9dsState; setE9ds (on, e.focusHz.load(), e.amountDb.load(), e.mode.load()); }
+        else if (m == "stageAir") { auto& a = *stageAirState; setStageAir (on, a.preset.load(), a.intensity.load()); }
+        else if (m == "convolution")
+        {
+            auto id = convolutionState->filterId();
+            if (id.isEmpty()) id = appSettings.get ("convolution").getProperty ("filter", "").toString();
+            if (on && id.isEmpty()) return unavailable + ":filter";
+            setConvolutionState (on, id, convolutionState->trimDb());
+        }
+        return ok;
+    }
+    if (c == "setMonitorMode" || c == "cycleMonitorMode")
+    {
+        const juce::StringArray modes { "stereo", "mono", "mid", "side" };
+        const auto cur = monitorMode (studio->monitor.load());
+        const auto next = c == "setMonitorMode" ? p["mode"] : cycle (modes, cur, direction (p));
+        if (! modes.contains (next)) return bad + ":mode";
+        setListening ((StudioToolsState::Monitor) modes.indexOf (next), studio->crossfeed.load(), studio->invertPhase.load());
+        return ok;
+    }
+    if (c == "activateBitPerfect") { chainPresets->load (DspPresets::bitPerfectId); return ok; }
+    if (c == "applyDspPreset" || c == "cycleDspPreset")
+    {
+        juce::StringArray ids, names;
+        for (auto& item : chainPresets->list()) { ids.add (item.id); names.add (item.name); }
+        juce::String id;
+        if (c == "applyDspPreset")
+        {
+            id = p["id"].isNotEmpty() ? p["id"] : ids[names.indexOf (p["name"])];
+            if (! ids.contains (id)) return bad + ":preset";
+        }
+        else
+        {
+            if (! premium) return pro;                 // named presets: Premium (Bit-Perfect has its own command)
+            id = cycle (ids, chainPresets->activeId(), direction (p));
+        }
+        if (id != DspPresets::bitPerfectId && ! premium) return pro;
+        if (id.isNotEmpty()) chainPresets->load (id);
+        return ok;
+    }
+
+    // Moteur, conversion & DAC
+    if (c == "setConversionMode" || c == "cycleConversionMode")
+    {
+        const auto modes = conversionModes();
+        auto settings = eng->getSettings();
+        const auto mode = c == "setConversionMode" ? p["mode"] : cycle (premium ? modes : juce::StringArray { "native" }, conversionMode (settings), direction (p));
+        if (! modes.contains (mode)) return bad + ":mode";
+        if (mode != "native" && ! premium) return pro;
+        settings.upsampleToDxd = mode == "dxd";
+        settings.pcmToDsd = mode == "xzAutomatic" ? EngineSettings::xzAutomatic : mode.startsWith ("dsd") ? mode.substring (3).getIntValue() : 0;
+        eng->setSettings (settings);
+        applyEngineSettings();
+        return ok;
+    }
+    if (c == "setOutputDevice" || c == "cycleOutputDevice")
+    {
+        const auto names = eng->getDeviceNames();
+        const auto name = c == "setOutputDevice" ? p["name"] : cycle (names, eng->getDeviceName(), direction (p));
+        if (! names.contains (name)) return unavailable + ":device";
+        if (name != eng->getDeviceName()) selectDevice (name);
+        return ok;
+    }
+    if (c == "toggleExclusiveMode")
+    {
+        if (! premium) return pro;
+        auto settings = eng->getSettings();
+        settings.exclusive = ! settings.exclusive;
+        eng->setSettings (settings);
+        applyEngineSettings();
+        return ok;
+    }
+    if (c == "toggleMemoryPlay")
+    {
+        auto settings = eng->getSettings();
+        settings.memoryPlay = ! settings.memoryPlay;
+        eng->setSettings (settings, false);
+        applyEngineSettings();
+        return ok;
+    }
+    if (c == "setHardwareProfile" || c == "cycleHardwareProfile")
+    {
+        if (! premium) return pro;
+        auto settings = eng->getSettings();
+        const auto family = activeFamily (settings, eng->getDeviceName());
+        const int n = familyProfileCount (family);
+        if (family == DeviceFamily::None || n == 0) return unavailable + ":profile";
+        const int i = c == "setHardwareProfile" ? p["i"].getIntValue() : (familyCurrentProfile (settings, family) + direction (p) + n) % n;
+        if (i < 0 || i >= n) return bad + ":profile";
+        familySetProfile (settings, family, i);
+        eng->setSettings (settings);
+        applyEngineSettings();
+        return ok;
+    }
+    if (c == "setDsdHandling")
+    {
+        if (! premium) return pro;
+        const juce::StringArray ids { "auto", "native", "dop", "dxd" };
+        if (! ids.contains (p["mode"])) return bad + ":mode";
+        auto settings = eng->getSettings();
+        settings.dsdMode = (DsdMode) ids.indexOf (p["mode"]);
+        eng->setSettings (settings);
+        applyEngineSettings();
+        return ok;
+    }
+
+    // ReplayGain
+    if (c == "setReplayGainMode" || c == "cycleReplayGainMode")
+    {
+        const juce::StringArray modes { "off", "album", "track", "auto" };
+        const auto cur = modes[juce::jlimit (0, 3, (int) appSettings.get ("rgMode", 0))];
+        const auto mode = c == "setReplayGainMode" ? p["mode"] : cycle (modes, cur, direction (p));
+        if (! modes.contains (mode)) return bad + ":mode";
+        appSettings.set ("rgMode", modes.indexOf (mode));
+        applyReplayGain();
+        return ok;
+    }
+    if (c == "toggleReplayGainDsd")
+    {
+        appSettings.set ("rgDsd", ! (bool) appSettings.get ("rgDsd", false));
+        applyReplayGain();
+        return ok;
+    }
+
+    // Minuterie de veille
+    if (c == "setSleepTimer" || c == "cycleSleepTimer" || c == "adjustSleepTimer")
+    {
+        if (c == "adjustSleepTimer")
+        {
+            const int delta = p["minutes"].getIntValue();
+            const int left = sleep->getMode() == SleepTimer::Mode::Duration ? (int) std::ceil (sleep->secondsLeft() / 60.0) : 0;
+            const int next = juce::jlimit (0, 720, left + delta);
+            if (next <= 0) sleep->cancel();
+            else sleep->startMinutes (next);
+            return ok;
+        }
+        juce::String value = p["value"];
+        if (c == "cycleSleepTimer")
+        {
+            // off -> 15 -> 30 -> 45 -> 60 -> off (a timer set otherwise starts the cycle again at 15)
+            const int left = sleep->getMode() == SleepTimer::Mode::Duration ? (int) std::ceil (sleep->secondsLeft() / 60.0) : -1;
+            value = left < 0 ? "15" : left <= 15 ? "30" : left <= 30 ? "45" : left <= 45 ? "60" : "off";
+        }
+        if (value == "off") sleep->cancel();
+        else if (value == "endOfTrack") { if (eng->getCurrentIndex() < 0) return unavailable + ":track"; sleep->startEndOfTrack(); }
+        else if (value == "endOfAlbum") { if (eng->getCurrentIndex() < 0) return unavailable + ":track"; sleep->startEndOfAlbum(); }
+        else if (value.getIntValue() > 0) sleep->startMinutes (juce::jlimit (1, 720, value.getIntValue()));
+        else return bad + ":value";
+        return ok;
+    }
+
+    // Paroles & vues
+    if (c == "adjustLyricsOffset" || c == "resetLyricsOffset")
+    {
+        if (currentTrack() == nullptr) return unavailable + ":track";
+        nudgeLyricsOffset (c == "resetLyricsOffset" ? 0 : juce::jlimit (-5000, 5000, p["ms"].getIntValue()));
+        return ok;
+    }
+    if (c == "toggleAnimatedCovers" || c == "setImmersiveStyle" || c == "cycleImmersiveStyle")
+    {
+        auto o = appSettings.get ("immersive");
+        if (! o.isObject()) o = juce::var (new juce::DynamicObject());
+        if (c == "toggleAnimatedCovers") o.getDynamicObject()->setProperty ("animatedCovers", ! (bool) o.getProperty ("animatedCovers", false));
+        else
+        {
+            juce::StringArray styles;
+            for (auto& id : ImmersiveConfig::styleIds()) if (premium || ! ImmersiveConfig::isPremiumStyle (id)) styles.add (id);
+            const auto style = c == "setImmersiveStyle" ? p["style"] : cycle (styles, ImmersiveConfig::resolve (*this).layout, direction (p));
+            if (! ImmersiveConfig::styleIds().contains (style)) return bad + ":style";
+            if (! styles.contains (style)) return pro;
+            o.getDynamicObject()->setProperty ("layout", style);
+        }
+        appSettings.set ("immersive", o);
+        return ok;
+    }
+    if (c == "toggleStreamerMode") { setStreamerMode (! isStreamerMode()); return ok; }
+    if (c == "toggleStudioView" && ! premium) return pro;
+    if (main == nullptr && (c == "toggleLyrics" || c == "toggleImmersive" || c == "toggleStudioView" || c == "toggleMiniPlayer"))
+        return unavailable + ":window";
+    if (c == "toggleLyrics")     { toggleLyrics(); return ok; }
+    if (c == "toggleImmersive")  { setImmersive (! isImmersiveOpen()); return ok; }
+    if (c == "toggleStudioView") { toggleStudioView(); return ok; }
+    if (c == "toggleMiniPlayer") { toggleMiniPlayer(); return ok; }
+
+    if (c == "ping") return ok;
+    return bad + ":command";
 }
 
 void AppController::streamDeckTick (bool force)

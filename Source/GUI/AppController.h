@@ -83,6 +83,8 @@ public:
     /** Stream Deck: the full snapshot (JSON object, one property per section) and a command's answer. Message thread. */
     juce::var buildStreamDeckState();
     juce::String handleStreamDeckCommand (const juce::String& command, const juce::StringPairArray& params);
+    /** "ok", "premium_required", "locked", "unavailable:<why>", "bad_request:<why>": never an invitation window. */
+    juce::String runStreamDeckCommand (const juce::String& command, const juce::StringPairArray& params);
     /** 10 Hz while at least one plugin listens: the sections that changed are pushed at once (tests call it). */
     void streamDeckTick (bool force = false);
     int getStreamDeckTickCount() const noexcept { return streamDeckTicks; }   // tests: 0 % CPU without a plugin
