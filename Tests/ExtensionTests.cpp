@@ -2792,11 +2792,12 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 juce::TextButton* customise = nullptr;
                 for (auto* c : sw.getPage().content().getChildren())
                     if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Personnaliser…"_t) customise = b;
-                // Discord alone: its switch, its status line, « Personnaliser… » (no token field, no other service)
-                int editors = 0;
-                for (auto* c : sw.getPage().content().getChildren()) editors += dynamic_cast<juce::TextEditor*> (c) != nullptr ? 1 : 0;
-                // + the page's own labels component: 4 children
-                const bool discordOnly = sw.getPage().content().getNumChildComponents() == 4 && editors == 0 && customise != nullptr;
+                // Discord alone in its section: its switch, its status line, « Personnaliser… » (no token field, no other service)
+                const auto rows = sw.getPage().rowLabels();
+                const int at = rows.indexOf ("# Discord");
+                int discordRows = 0;
+                for (int i = at + 1; at >= 0 && i < rows.size() && ! rows[i].startsWith ("# "); ++i) ++discordRows;
+                const bool discordOnly = discordRows == 3 && customise != nullptr;
                 const bool clicked = customise != nullptr && realClick (*customise) == customise;
                 auto& dc = main->getDiscordCustomizer();
                 const bool opened = dc.isVisible();
@@ -2814,7 +2815,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 main->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
                 settle (100);
                 const bool closed = ! dc.isVisible();
-                // 7 tabs: every label fits its tab, the last tab above the version line, in French and in English, at 1280 x 720
+                // 6 tabs: every label fits its tab, the last tab above the version line, in French and in English, at 1280 x 720
                 const auto blockBounds = main->getBounds();
                 main->setSize (1280, 720);
                 settle (150);
@@ -2831,14 +2832,14 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                         if (w > (float) sw.tabBounds (i).getWidth() - 44.0f) { tabsFit = false; tabsDiag << labels[i] << " "; }
                     }
                     if (sw.tabBounds (labels.size() - 1).getBottom() > sw.panelBounds().getBottom() - 40) { tabsFit = false; tabsDiag << "bas "; }
-                    if (labels.size() != 7) tabsFit = false;
+                    if (labels.size() != 6) tabsFit = false;
                 }
                 app.setLanguage ("fr");
                 app.settings().set ("discord", juce::var (new juce::DynamicObject()));
                 main->setBounds (blockBounds);       // exactly as before: the clicks that follow go through this window
                 settle (300);
                 t.check (offNoThread && noIdNoThread && discordOnly && clicked && opened && savedOk && preview && closed && tabsFit,
-                         "Réglages › Intégrations : Discord seul, désactivé par défaut (aucun fil), sans Client ID rien ne s'ouvre, « Personnaliser » (vrai clic) enregistre et prévisualise, 7 onglets lisibles à 1280 px FR / EN ["_t
+                         "Réglages › Intégrations : Discord seul, désactivé par défaut (aucun fil), sans Client ID rien ne s'ouvre, « Personnaliser » (vrai clic) enregistre et prévisualise, 6 onglets lisibles à 1280 px FR / EN ["_t
                              + juce::String ((int) offNoThread) + juce::String ((int) noIdNoThread) + juce::String ((int) discordOnly) + juce::String ((int) clicked) + juce::String ((int) opened)
                              + juce::String ((int) savedOk) + juce::String ((int) preview) + juce::String ((int) closed) + juce::String ((int) tabsFit) + "] "
                              + lines.joinIntoString (" | ") + " " + tabsDiag + " " + juce::String (sw.getPage().content().getNumChildComponents()) + " contrôles");

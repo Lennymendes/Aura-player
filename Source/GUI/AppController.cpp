@@ -46,7 +46,10 @@ AppController::AppController (Options options)
     resourcesDir = options.resourcesDir != juce::File() ? options.resourcesDir : defaultResourcesDir();
     dataDir.createDirectory();
     appSettings.file = dataDir.getChildFile ("settings.json");
+    const bool newProfile = ! appSettings.file.existsAsFile();
     appSettings.load();
+    // a new profile (v1.0.0): online lyrics on by default (the assistant says what is sent); an existing one keeps its choice
+    if (newProfile) appSettings.set ("lyricsOnlineAuto", true);
     i18n::setLanguage (appSettings.get ("language", "fr").toString());
     applyLayoutSettings();
     perf::setStreamer ((bool) appSettings.get ("streamerMode", false));

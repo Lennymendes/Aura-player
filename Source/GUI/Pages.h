@@ -155,8 +155,14 @@ public:
     explicit SettingsPage (AppContext& c);
     void layoutContent (int width) override;
     void refresh() override;
-    /** audio | bibliotheque | interface | remote | outils | apropos */
-    void setTab (const juce::String& t) { tab = t; refresh(); viewport.setViewPosition (0, 0); }
+    /** profil | audio | lecture | immersive | bibliotheque | apropos (the ids before v1.0.0 are redirected: canonicalTab) */
+    void setTab (const juce::String& t) { tab = canonicalTab (t); refresh(); viewport.setViewPosition (0, 0); }
+    /** interface -> profil, remote -> bibliotheque, outils -> lecture, integrations -> apropos; others unchanged. */
+    static juce::String canonicalTab (const juce::String& id);
+    /** The tab a section goes to (by its French title, as passed to section()). "*" builds every tab (tests). */
+    static juce::String tabOfSection (const juce::String& frenchTitle);
+    /** Tests: the labels of the rows built for the current tab (section titles start with "# "). */
+    juce::StringArray rowLabels() const;
     juce::String getTab() const { return tab; }
     static juce::StringArray tabIds();
     static juce::StringArray tabLabels();
@@ -164,6 +170,7 @@ public:
 
 private:
     void section (const juce::String& title);
+    bool skipping = false;            // the current section belongs to another tab: its rows are not kept
     void row (const juce::String& label, juce::Component* control, int height = 36, const juce::String& help = {});
     void fullRow (juce::Component* control, int height);   // a component across the whole width (banners)
     juce::String proMark() const;                            // "  ·  PRO" after a Premium setting's label in Aura Free

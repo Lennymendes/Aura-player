@@ -15,7 +15,8 @@ SettingsWindow::SettingsWindow (AppContext& c) : ctx (c), page (c), closeButton 
 
 void SettingsWindow::open (const juce::String& tab)
 {
-    page.setTab (SettingsPage::tabIds().contains (tab) ? tab : (page.getTab().isNotEmpty() ? page.getTab() : juce::String ("audio")));
+    const auto wanted = SettingsPage::canonicalTab (tab);
+    page.setTab (SettingsPage::tabIds().contains (wanted) ? wanted : (page.getTab().isNotEmpty() ? page.getTab() : juce::String ("audio")));
     setVisible (true);
     toFront (false);
     resized();
@@ -37,14 +38,14 @@ juce::Rectangle<int> SettingsWindow::panelBounds() const
 juce::Rectangle<int> SettingsWindow::tabBounds (int i) const
 {
     auto p = panelBounds();
-    return { p.getX() + 14, p.getY() + 78 + i * 44, 216, 38 };
+    return { p.getX() + 14, p.getY() + 78 + i * 44, 240, 38 };
 }
 
 void SettingsWindow::resized()
 {
     auto p = panelBounds();
     closeButton.setBounds (p.getRight() - 46, p.getY() + 12, 32, 32);
-    page.setBounds (p.withTrimmedLeft (244).withTrimmedTop (56).withTrimmedRight (6).withTrimmedBottom (6));
+    page.setBounds (p.withTrimmedLeft (268).withTrimmedTop (56).withTrimmedRight (6).withTrimmedBottom (6));
 }
 
 void SettingsWindow::mouseMove (const juce::MouseEvent& e)

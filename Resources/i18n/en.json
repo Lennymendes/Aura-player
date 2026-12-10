@@ -1709,5 +1709,20 @@
  "Modulateur PCM -> DSD — Aura Premium": "PCM -> DSD modulator — Aura Premium",
  "Convolution FIR, E9DS et Smart Ear Comfort, Stage Air, préréglages nommés et profils par DAC font partie d'Aura Premium. L'édition Free garde OPRA, les profils Aura, l'EQ paramétrique, Smart Crossfeed, ReplayGain, Auto-Headroom et le préréglage Bit-Perfect.": "FIR convolution, E9DS and Smart Ear Comfort, Stage Air, named presets and profiles per DAC are part of Aura Premium. The Free edition keeps OPRA, Aura profiles, the parametric EQ, Smart Crossfeed, ReplayGain, Auto-Headroom and the Bit-Perfect preset.",
  "Préréglage réservé à Aura Premium": "Preset reserved for Aura Premium",
- "préréglages réservés à Aura Premium": "presets reserved for Aura Premium"
+ "préréglages réservés à Aura Premium": "presets reserved for Aura Premium",
+ "Profil & Apparence": "Profile & Appearance",
+ "Audio & Sortie DAC": "Audio & DAC Output",
+ "Lecture & Volume": "Playback & Volume",
+ "Immersive & Paroles": "Immersive & Lyrics",
+ "Bibliothèque & Réseau": "Library & Network",
+ "Intégrations & Licence": "Integrations & License",
+ "Memory Play": "Memory Play",
+ "Mode Streamer & OBS": "Streamer mode & OBS",
+ "Mise en veille": "Sleep",
+ "Fréquence de sortie & DXD": "Output rate & DXD",
+ "Volume & transitions": "Volume & transitions",
+ "Baisse seulement les morceaux dont le True Peak dépasse le plafond (réglable dans AURA DSP) ; un morceau qui ne le dépasse pas reste bit-perfect.": "Lowers only the tracks whose True Peak exceeds the ceiling (set in AURA DSP); a track that does not exceed it stays bit-perfect.",
+ "Library Doctor": "Library Doctor",
+ "Doublons, pochettes manquantes ou trop petites, tags incomplets, albums éclatés (rien n'est modifié sans votre clic)": "Duplicates, missing or small covers, incomplete tags, split albums (nothing changes without your click)",
+ "Ouvrir Library Doctor": "Open Library Doctor"
 }

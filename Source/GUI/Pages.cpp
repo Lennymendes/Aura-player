@@ -1117,6 +1117,9 @@ SettingsPage::SettingsPage (AppContext& c) : ScrollPage (c)
 
 void SettingsPage::section (const juce::String& title)
 {
+    skipping = tab != "*" && tabOfSection (title) != tab;
+    jassert (tabOfSection (title).isNotEmpty());          // every section is listed in tabOfSection
+    if (skipping) return;
     Row r;
     r.label = title;
     r.isSection = true;
@@ -1587,6 +1590,7 @@ juce::String SettingsPage::proMark() const { return ctx.isPremium() ? juce::Stri
 
 void SettingsPage::fullRow (juce::Component* control, int height)
 {
+    if (skipping) { delete control; return; }
     Row r;
     r.control = control;
     r.height = height;
@@ -1598,6 +1602,7 @@ void SettingsPage::fullRow (juce::Component* control, int height)
 
 void SettingsPage::row (const juce::String& label, juce::Component* control, int height, const juce::String& help)
 {
+    if (skipping) { delete control; return; }
     Row r;
     r.label = label;
     r.help = help;
@@ -1609,16 +1614,54 @@ void SettingsPage::row (const juce::String& label, juce::Component* control, int
 
 void SettingsPage::explain (const juce::String& id)
 {
+    if (skipping) return;
     auto* b = new InfoButton (ctx, id);
     owned.add (b);
     contentComp.addAndMakeVisible (b);
     layoutRows.back().info = b;
 }
 
-juce::StringArray SettingsPage::tabIds() { return { "audio", "bibliotheque", "interface", "remote", "integrations", "outils", "apropos" }; }
+juce::StringArray SettingsPage::tabIds() { return { "profil", "audio", "lecture", "immersive", "bibliotheque", "apropos" }; }
 juce::StringArray SettingsPage::tabLabels()
 {
-    return { "Audio & Système"_t, "Bibliothèque & NAS"_t, "Interface"_t, "Aura Remote", "Intégrations"_t, "Outils Studio"_t, "À propos"_t };
+    return { "Profil & Apparence"_t, "Audio & Sortie DAC"_t, "Lecture & Volume"_t, "Immersive & Paroles"_t, "Bibliothèque & Réseau"_t,
+             "Intégrations & Licence"_t };
+}
+
+juce::String SettingsPage::canonicalTab (const juce::String& id)
+{
+    if (id == "interface") return "profil";
+    if (id == "remote") return "bibliotheque";
+    if (id == "outils") return "lecture";
+    if (id == "integrations") return "apropos";
+    return id;
+}
+
+juce::String SettingsPage::tabOfSection (const juce::String& title)
+{
+    // every section of the settings, once (a new section must be listed here: the test of section 151 checks it)
+    static const std::pair<const char*, const char*> map[] = {
+        { "", "audio" },                                     // the hardware dashboard above the first section
+        { "Profil", "profil" }, { "Personnalisez Aura", "profil" }, { "Raccourcis clavier", "profil" }, { "Disposition Aura", "profil" }, { "Assistant", "profil" },
+        { "Sortie audio", "audio" }, { "DSD", "audio" }, { "PCM -> DSD", "audio" }, { "Multicanal (SACD 5.1, DSF / DFF, WAV)", "audio" },
+        { "Fréquence de sortie & DXD", "audio" },
+        { "Minuterie de veille", "lecture" }, { "Memory Play", "lecture" }, { "Mise en veille", "lecture" }, { "Volume & transitions", "lecture" },
+        { "ReplayGain", "lecture" }, { "Outils Studio", "lecture" },
+        { "Vue immersive", "immersive" }, { "Paroles", "immersive" },
+        { "Dossiers de musique", "bibliotheque" }, { "Library Doctor", "bibliotheque" }, { "NAS / Jellyfin", "bibliotheque" },
+        { "Téléchargements", "bibliotheque" }, { "Artistes", "bibliotheque" }, { "Aura Remote", "bibliotheque" },
+        { "Communauté", "apropos" }, { "Discord", "apropos" }, { "Mode Streamer & OBS", "apropos" }, { "AuraEngine X", "apropos" },
+        { "Licence & Mises à jour", "apropos" }, { "À propos", "apropos" }, { "Licences & mentions légales", "apropos" }, { "Marques", "apropos" } };
+    for (auto& m : map)
+        if (const auto fr = juce::String::fromUTF8 (m.first); title == fr || title == i18n::translate (fr)) return m.second;   // titles come translated
+    return {};
+}
+
+juce::StringArray SettingsPage::rowLabels() const
+{
+    juce::StringArray out;
+    for (auto& r : layoutRows) out.add (r.isSection ? "# " + r.label : r.label);
+    return out;
 }
 
 namespace
@@ -1792,14 +1835,26 @@ void SettingsPage::refresh()
     for (auto* c : owned) contentComp.removeChildComponent (c);
     owned.clear();
     layoutRows.clear();
-    if (! tabIds().contains (tab)) tab = "audio";
-    if (tab == "audio") buildAudio();
-    else if (tab == "bibliotheque") buildLibrary();
-    else if (tab == "interface") buildInterface();
-    else if (tab == "remote") buildRemote();
-    else if (tab == "integrations") buildIntegrations();
-    else if (tab == "outils") buildTools();
-    else buildAbout();
+    tab = canonicalTab (tab);
+    if (! tabIds().contains (tab) && tab != "*") tab = "audio";
+    // The builders keep their sections; section() keeps only those of this tab (tabOfSection), in this order:
+    using B = void (SettingsPage::*)();
+    std::vector<B> order;
+    if (tab == "profil") order = { &SettingsPage::buildInterface };
+    else if (tab == "audio") order = { &SettingsPage::buildAudio };
+    else if (tab == "lecture") order = { &SettingsPage::buildAudio, &SettingsPage::buildTools };
+    else if (tab == "immersive") order = { &SettingsPage::buildInterface, &SettingsPage::buildAudio };
+    else if (tab == "bibliotheque") order = { &SettingsPage::buildLibrary, &SettingsPage::buildRemote };
+    else if (tab == "apropos") order = { &SettingsPage::buildInterface, &SettingsPage::buildIntegrations, &SettingsPage::buildAudio,
+                                         &SettingsPage::buildTools, &SettingsPage::buildAbout };
+    else order = { &SettingsPage::buildInterface, &SettingsPage::buildAudio, &SettingsPage::buildTools, &SettingsPage::buildLibrary,
+                   &SettingsPage::buildRemote, &SettingsPage::buildIntegrations, &SettingsPage::buildAbout };      // "*": all (tests)
+    for (auto b : order)
+    {
+        skipping = tab != "*" && tabOfSection ({}) != tab;     // rows before a builder's first section: the dashboard
+        (this->*b)();
+    }
+    skipping = false;
     layoutContent (getWidth() - viewport.getScrollBarThickness());
 }
 
@@ -1917,7 +1972,7 @@ void SettingsPage::buildAudio()
     row ("Gain DSD -> PCM"_t, makeCombo (gains, s.dsdToPcmGainDb > 3.0 ? gains[1] : gains[0],
          [this, gains] (const juce::String& v) { auto st = ctx.engine().getSettings(); st.dsdToPcmGainDb = v == gains[1] ? 6.0 : 0.0; ctx.engine().setSettings (st); ctx.applyEngineSettings(); }));
 
-    section ("Moteur & système"_t);
+    section ("Memory Play"_t);
     row ("Memory Play : charger chaque morceau en RAM"_t, makeToggle (s.memoryPlay, [this] (bool v)
     {
         auto st = ctx.engine().getSettings();
@@ -1939,6 +1994,7 @@ void SettingsPage::buildAudio()
             ctx.applyEngineSettings();
         }), 36, "Un fichier plus gros (DSD512, DXD de plusieurs heures) est lu depuis le disque."_t);
     }
+    section ("Mode Streamer & OBS"_t);
     row ("Mode Streamer / Gaming"_t, makeToggle (ctx.isStreamerMode(), [this] (bool v) { ctx.setStreamerMode (v); }), 36,
          "Fond, spectre, paroles et transitions au repos ; 1 image / s quand Aura est en arrière-plan. L'audio n'est pas modifié."_t);
     row ("Overlay « Now Playing » pour OBS"_t, makeToggle (ctx.isNowPlayingOverlayVisible(), [this] (bool v) { ctx.setNowPlayingOverlay (v); }), 36,
@@ -1948,16 +2004,17 @@ void SettingsPage::buildAudio()
         ctx.userDataDirectory().getChildFile ("now_playing.txt").revealToUser();
         if (! ctx.userDataDirectory().getChildFile ("now_playing.txt").existsAsFile()) ctx.userDataDirectory().startAsProcess();
     }), 36, "Sources « Texte (lire depuis un fichier) » et « Image » d'OBS Studio."_t);
+    section ("Mise en veille"_t);
     row ("Empêcher la mise en veille pendant la lecture"_t, makeToggle ((bool) ctx.settings().get ("preventSleep", true), [this] (bool v) { ctx.settings().set ("preventSleep", v); }), 36,
          SleepBlocker::isSupported() ? "L'ordinateur reste éveillé tant que la musique joue (l'écran peut s'éteindre)."_t
                                      : "Non disponible sur ce système."_t);
+    section ("Fréquence de sortie & DXD"_t);
     row ("Suréchantillonnage sinc vers DXD (352,8 / 384 kHz)"_t + proMark(), makeToggle (s.upsampleToDxd, [this] (bool v)
     {
         if (v && ! ctx.isPremium()) { ctx.showUpsell (UpsellReason::DxdUpsampling); refresh(); return; }
         auto st = ctx.engine().getSettings(); st.upsampleToDxd = v; ctx.engine().setSettings (st); ctx.applyEngineSettings();
     }), 36,
          "Filtre polyphase 64 bits, 160 dB. Rapport entier (×2, ×4, ×8) dans la même famille de fréquences. Désactive le bit-perfect."_t);
-    row ("Volume numérique : 100 % = bit-perfect"_t, nullptr, 28);
 
     // Device rate: follow each source (bit-perfect DAC) or stay put (Bluetooth / AirPlay)
     {
@@ -1971,6 +2028,12 @@ void SettingsPage::buildAudio()
         }), 36, "Un DAC filaire suit la fréquence de chaque morceau (bit-perfect). Une sortie Bluetooth ou AirPlay garde la fréquence réglée par le système : "
                 "chaque changement renégocie la liaison (pops, coupures) ; Aura convertit alors en 64 bits."_t);
         explain ("rate");
+        section ("Volume & transitions"_t);
+        row ("Volume numérique : 100 % = bit-perfect"_t, nullptr, 28);
+        row ("Auto-Headroom True Peak"_t, makeToggle (s.autoTruePeak, [this] (bool v)
+        {
+            ctx.setAutoTruePeak (v, ctx.engine().getSettings().truePeakCeilingDb);
+        }), 36, "Baisse seulement les morceaux dont le True Peak dépasse le plafond (réglable dans AURA DSP) ; un morceau qui ne le dépasse pas reste bit-perfect."_t);
         row ("Micro-fondus aux transitions (10 ms)"_t, makeToggle (s.transitionFades, [this] (bool v)
         {
             auto st = ctx.engine().getSettings();
@@ -2109,6 +2172,10 @@ void SettingsPage::buildLibrary()
     }));
     row (juce::String (ctx.library().countTracks ("local")) + " morceaux locaux indexés"_t, makeButton ("Réindexer"_t, [this] { ctx.scanner().requestFullScan(); ctx.showMessage ("Réindexation lancée"_t); }));
 
+    section ("Library Doctor"_t);
+    row ("Doublons, pochettes manquantes ou trop petites, tags incomplets, albums éclatés (rien n'est modifié sans votre clic)"_t,
+         makeButton ("Ouvrir Library Doctor"_t, [this] { ctx.showTagDoctor(); }), 36);
+
     section ("NAS / Jellyfin"_t);
     const int nasAlbums = ctx.library().countAlbumsFromSourcePrefix ("upnp");
     row (juce::String (nasAlbums) + " album(s) du NAS dans la bibliothèque"_t, nullptr, 28);
@@ -2143,7 +2210,7 @@ void SettingsPage::buildLibrary()
                 "puis ajoutés à la bibliothèque, disponibles hors-ligne."_t);
     }
 
-    section ("Artistes & paroles"_t);
+    section ("Artistes"_t);
     row ("Photos et biographies d'artistes en ligne (Wikipédia, TheAudioDB avec votre clé)"_t, makeToggle (ctx.artistInfo().isEnabled(), [this] (bool v)
     {
         ctx.artistInfo().setEnabled (v);
@@ -2165,7 +2232,6 @@ void SettingsPage::buildLibrary()
         row ("Clé API TheAudioDB personnelle (optionnel)"_t, key, 36,
              "Sans clé personnelle, TheAudioDB n'est jamais interrogé (biographies Wikipédia seules)."_t);
     }
-    row ("Paroles : fichiers .lrc / .txt à côté du morceau et tags intégrés (aucune requête en ligne)"_t, nullptr, 26);
 }
 
 void SettingsPage::buildInterface()
