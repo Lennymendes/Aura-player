@@ -65,6 +65,8 @@ public:
     void paint (juce::Graphics&) override;
     float cornerRadius = 10.0f;
     bool shadow = true;
+    juce::Image overrideImage;                 // the frame of an animated cover, drawn instead of the cached artwork
+    juce::AffineTransform motion;              // the slow drift of a still cover (inside its rounded frame)
     /** Set: the artwork is clickable (hand cursor), e.g. to show it full size. */
     void setOnClick (std::function<void()> f)
     {

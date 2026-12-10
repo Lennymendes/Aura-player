@@ -10,6 +10,7 @@
 
 #include "NowPlaying.h"
 #include "Waveform.h"
+#include "AnimatedCover.h"
 
 namespace nx
 {
@@ -26,6 +27,9 @@ struct ImmersiveConfig
     // mesh (moving field of the artwork colours) | gradient (still gradient of the artwork colours) | blur (blurred artwork) |
     // solid (dark dominant colour) | image (the user's picture, <data>/Backgrounds) | black (#000000, OLED)
     juce::String background = "mesh";
+    // cover.webp / cover.gif animated next to the album, and a slow drift of still covers; off by default (CPU), and
+    // always still in Streamer mode
+    bool animatedCovers = false;
     float brightness = 1.0f;           // 0.1..1: maximum brightness of the background only (artwork, lyrics and controls are not dimmed)
     juce::String source;               // where the last values came from (tests / debug): "défaut", "thème", "réglages", "plug-in"
 
@@ -106,6 +110,9 @@ public:
     const std::vector<juce::Colour>& getPalette() const { return palette; }
     juce::Rectangle<int> getArtworkBounds() const { return artwork.getBounds(); }
     bool hasWaveform() const { return waveform.hasPeaks(); }
+    /** The animated cover playing (tests): frames, memory held. */
+    const AnimatedCover& getAnimatedCover() const noexcept { return animated; }
+    bool isArtworkMoving() const noexcept { return ! artwork.motion.isIdentity() || artwork.overrideImage.isValid(); }
     std::function<void()> onClose;
 
 private:
@@ -133,6 +140,9 @@ private:
     juce::String paletteKey;
     juce::Image field, blurredArt, userBackground;
     juce::Time userBackgroundTime;
+    AnimatedCover animated;
+    juce::File animatedFile;
+    void openAnimatedCover();
     double phase = 0.0, lastMouse = 0.0;
     juce::Rectangle<int> infoArea, metersArea, techArea;
 };

@@ -62,8 +62,9 @@ file(GLOB NX_ALAC_SOURCES CONFIGURE_DEPENDS ThirdParty/alac/*.c ThirdParty/alac/
 add_library(nx_alac STATIC ${NX_ALAC_SOURCES})
 
 # QR Code generator (Project Nayuki, MIT) — Aura Remote
-# Cover-art fallback decoders: libwebp (decoder only) and stb_image
-file(GLOB NX_WEBP_SOURCES CONFIGURE_DEPENDS ThirdParty/libwebp/src/dec/*.c ThirdParty/libwebp/src/dsp/*.c ThirdParty/libwebp/src/utils/*.c)
+# Cover-art fallback decoders: libwebp (decoder + demux for animated WebP covers) and stb_image (animated GIF too)
+file(GLOB NX_WEBP_SOURCES CONFIGURE_DEPENDS ThirdParty/libwebp/src/dec/*.c ThirdParty/libwebp/src/dsp/*.c ThirdParty/libwebp/src/utils/*.c
+     ThirdParty/libwebp/src/demux/*.c)
 add_library(nx_imagedec STATIC ${NX_WEBP_SOURCES} ThirdParty/stb/stb_impl.c)
 target_include_directories(nx_imagedec PUBLIC ThirdParty/libwebp/src ThirdParty/libwebp ThirdParty/stb)
 if(MSVC)

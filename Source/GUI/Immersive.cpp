@@ -29,6 +29,7 @@ void ImmersiveConfig::apply (const juce::var& json, const juce::String& origin)
     boolKey ("spectrum", spectrum);
     boolKey ("tech", tech);
     boolKey ("controls", controls);
+    boolKey ("animatedCovers", animatedCovers);
     if (o->hasProperty ("artworkScale")) { artworkScale = juce::jlimit (0.5f, 1.4f, (float) o->getProperty ("artworkScale")); any = true; }
     if (o->hasProperty ("motion")) { motion = juce::jlimit (0.0f, 3.0f, (float) o->getProperty ("motion")); any = true; }
     if (o->hasProperty ("blur")) { blur = juce::jlimit (0.0f, 1.0f, (float) o->getProperty ("blur")); any = true; }
@@ -77,6 +78,7 @@ juce::var ImmersiveConfig::toVar() const
     o->setProperty ("spectrum", spectrum);
     o->setProperty ("tech", tech);
     o->setProperty ("controls", controls);
+    o->setProperty ("animatedCovers", animatedCovers);
     o->setProperty ("artworkScale", artworkScale);
     o->setProperty ("motion", motion);
     o->setProperty ("blur", blur);
@@ -440,6 +442,7 @@ void ImmersiveView::refreshConfig()
 {
     config = ImmersiveConfig::resolve (ctx);
     overlaySlot.refreshPlugins();
+    openAnimatedCover();
     resized();
     repaint();
 }
@@ -449,9 +452,25 @@ void ImmersiveView::trackChanged()
     const auto* t = ctx.currentTrack();
     artwork.setArtwork (t != nullptr ? t->artworkKey : juce::String(), t != nullptr ? (t->album.isNotEmpty() ? t->album : t->title) : juce::String ("NX"));
     waveform.setAnalysis (ctx.currentAnalysis());   // the scan itself is requested by the controller
+    openAnimatedCover();
     updatePalette();
     favouriteChanged();
     repaint();
+}
+
+void ImmersiveView::openAnimatedCover()
+{
+    const auto* t = ctx.currentTrack();
+    juce::File f;
+    if (config.animatedCovers && ! ctx.isStreamerMode() && t != nullptr && t->source == "local" && juce::File::isAbsolutePath (t->uri))
+        f = AnimatedCover::findFor (juce::File (t->uri));
+    if (f == animatedFile) return;                     // the settings change often (sliders): reopen only for another file
+    animatedFile = f;
+    animated.close();
+    artwork.overrideImage = {};
+    artwork.motion = {};
+    if (f.existsAsFile())
+        animated.open (f, juce::jmax (512, juce::jmax (artwork.getWidth(), artwork.getHeight())));   // over budget: the still cover stays
 }
 
 void ImmersiveView::favouriteChanged()
@@ -550,6 +569,11 @@ void ImmersiveView::timerCallback()
     if (const auto* t = ctx.currentTrack()) if (dur <= 0) dur = t->duration;
     waveform.setPosition (e.getPositionSeconds(), dur);
     playButton.setIcon (e.getState() == PlaybackEngine::State::Playing ? style::Icon::Pause : style::Icon::Play);
+    const bool moving = config.animatedCovers && ! ctx.isStreamerMode();
+    if (moving && animated.isOpen()) artwork.overrideImage = animated.frameAt (phase);
+    else artwork.overrideImage = {};
+    artwork.motion = moving && ! animated.isOpen() ? AnimatedCover::drift (artwork.getLocalBounds().toFloat(), phase) : juce::AffineTransform();
+    if (moving) artwork.repaint();
     // controls fade out after 3 s without mouse movement
     const double idle = juce::Time::getMillisecondCounterHiRes() / 1000.0 - lastMouse;
     const float alpha = config.controls ? (idle < 3.0 ? 1.0f : juce::jmax (0.0f, 1.0f - (float) (idle - 3.0) * 2.0f)) : 0.0f;

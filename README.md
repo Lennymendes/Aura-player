@@ -86,7 +86,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-73 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+74 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -144,6 +144,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 151 | Réglages en 6 onglets : chaque réglage une fois et une seule, anciens onglets redirigés, LRCLIB pour un nouveau profil |
 | 152 | Profil : nom, 8 avatars intégrés, photo importée (256 px), refus d'un faux fichier, étape de l'assistant, Réglages › Profil |
 | 153 | Vue immersive : 5 styles (Solarium, Spectrum Deck en Premium), portrait, 6 arrière-plans, cartes d'aperçu |
+| 154 | Pochettes animées : WebP image par image, GIF sous 64 Mo, mouvement lent, désactivées par défaut et en mode Streamer |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |
@@ -302,6 +303,9 @@ l'application (emplacement détecté ou choisi dans Réglages › Outils Studio)
 cliquable (calculée en arrière-plan), infos DSD / DXD, VU-mètres et spectre en option. Le menu ⊞ choisit la
 disposition et les widgets ; les thèmes (`immersive.json`, variables `--nx-immersive-*`) et les plug-ins
 (`nx.ui.setLayout({ immersive: … })`, emplacement `immersive.overlay`) peuvent la modifier (voir `docs/THEMES.md`).
+Pochettes animées (Réglages › Immersive & Paroles, désactivées par défaut) : `cover.webp` ou `cover.gif` animés dans le
+dossier de l'album (WebP décodé image par image, GIF seulement sous 64 Mo décompressés), sinon un lent mouvement de la
+pochette ; toujours fixes en mode Streamer.
 
 **Aura Remote** (icône téléphone en haut à droite, ou Réglages › Aura Remote) : activez, puis scannez le QR code avec un
 téléphone du même réseau Wi-Fi. La page web pilote lecture, position, volume (verrouillé à 100 % avec la sécurité RME),

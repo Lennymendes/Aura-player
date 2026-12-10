@@ -2338,6 +2338,15 @@ void SettingsPage::buildInterface()
             ctx.settings().set ("immersive", o);
         }));
     }
+    row ("Utiliser les pochettes animées  ·  Consommation moyenne"_t, makeToggle ((bool) imm.getProperty ("animatedCovers", false), [this] (bool v)
+    {
+        auto o = ctx.settings().get ("immersive");
+        if (! o.isObject()) o = juce::var (new juce::DynamicObject());
+        o.getDynamicObject()->setProperty ("animatedCovers", v);
+        ctx.settings().set ("immersive", o);
+    }), 36, "cover.webp ou cover.gif animés dans le dossier de l'album, sinon un lent mouvement de la pochette. Sollicite davantage le "
+            "processeur et la batterie ; 64 Mo de mémoire au plus par pochette (au-delà, la pochette fixe reste). Toujours fixe en "
+            "mode Streamer."_t);
 
     section ("Assistant"_t);
     row ("Assistant de premier démarrage (langue, disposition, DAC, sources)"_t, makeButton ("Relancer l'assistant"_t, [this] { ctx.showOnboarding(); }));

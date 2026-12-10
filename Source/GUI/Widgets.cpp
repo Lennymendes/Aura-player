@@ -84,7 +84,7 @@ void ArtworkView::paint (juce::Graphics& g)
         p.addRoundedRectangle (r, cornerRadius);
         ds.drawForPath (g, p);
     }
-    auto img = ctx.artwork().get (key, size);
+    auto img = overrideImage.isValid() ? overrideImage : ctx.artwork().get (key, size);
     if (! img.isValid())
     {
         if (! placeholderImage.isValid())
@@ -97,7 +97,12 @@ void ArtworkView::paint (juce::Graphics& g)
     g.reduceClipRegion (clip);
     g.setOpacity (1.0f);   // drawImage uses the current colour's alpha (left at the shadow's)
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-    g.drawImage (img, r);
+    if (motion.isIdentity()) g.drawImage (img, r);
+    else
+    {
+        g.addTransform (motion);
+        g.drawImage (img, r);
+    }
     g.restoreState();
     g.setColour (style::neutral().withAlpha (0.06f));
     g.drawRoundedRectangle (r, cornerRadius, 1.0f);
