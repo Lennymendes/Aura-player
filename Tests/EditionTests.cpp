@@ -103,6 +103,7 @@ NX_TEST_SECTION (150, "Éditions Free / Premium v1.0.0 : étages Premium contour
     // 5. Free: the built-in Bit-Perfect works without an invitation (everything off, by the user's choice)
     const int beforeBp = app.getUpsellCount();
     app.dspPresets().load (nx::DspPresets::bitPerfectId);
-    t.check (app.getUpsellCount() == beforeBp && app.dspPresets().activeId() == nx::DspPresets::bitPerfectId && ! saved ("e9ds") && ! saved ("convolution"),
+    t.check (app.getUpsellCount() == beforeBp && app.dspPresets().activeId() == nx::DspPresets::bitPerfectId && ! app.e9ds().enabled.load()
+                 && ! app.stageAir().enabled.load() && ! app.convolution().isEnabled() && ! app.engine().getSettings().smartComfort,
              "Free : le préréglage intégré Bit-Perfect reste libre (tout coupé, sans invitation)"_t);
 }
