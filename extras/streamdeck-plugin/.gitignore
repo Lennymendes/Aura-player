@@ -1,0 +1,4 @@
+node_modules/
+com.nextdsp.aura.sdPlugin/bin/
+com.nextdsp.aura.sdPlugin/logs/
+*.streamDeckPlugin

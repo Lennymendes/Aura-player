@@ -164,6 +164,26 @@ jobs:
           name: NXPlayer-Windows
           path: NXPlayer-Windows.zip
 
+  # Plugin Elgato Stream Deck (extras/streamdeck-plugin) : types vérifiés avec le SDK v2, tests Node, plugin assemblé
+  streamdeck:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: extras/streamdeck-plugin
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Dépendances
+        run: npm install --no-audit --no-fund
+      - name: Types (tsc)
+        run: npm run check
+      - name: Tests
+        run: npm test
+      - name: Assemblage (esbuild)
+        run: npm run build
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [ linux, macos, windows ]

@@ -1,0 +1,337 @@
+{
+    "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+    "UUID": "com.nextdsp.aura",
+    "Name": "Aura Player",
+    "Version": "1.0.0.0",
+    "Author": "NextDSP",
+    "Description": "Surface de contrôle Aura Player (NextDSP) : télémétrie DXD / DSD en direct, AURA DSP, conversion XZ Automatic, DAC, volume bit-perfect, minuterie, vues. Pont local 127.0.0.1.",
+    "Icon": "imgs/plugin",
+    "CategoryIcon": "imgs/category",
+    "Category": "Aura Player",
+    "URL": "https://nextdsp.com",
+    "CodePath": "bin/plugin.js",
+    "SDKVersion": 2,
+    "Software": {
+        "MinimumVersion": "7.1"
+    },
+    "OS": [
+        {
+            "Platform": "mac",
+            "MinimumVersion": "13"
+        },
+        {
+            "Platform": "windows",
+            "MinimumVersion": "10"
+        }
+    ],
+    "Nodejs": {
+        "Version": "24",
+        "Debug": "disabled"
+    },
+    "Actions": [
+        {
+            "UUID": "com.nextdsp.aura.telemetry",
+            "Name": "Télémétrie audio",
+            "Icon": "imgs/actions/telemetry",
+            "Tooltip": "Format réel vers le DAC (DXD, DSD DoP, PCM), Bit-Perfect ou DSP actif, préampli, DAC",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/telemetry-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/telemetry",
+                "TriggerDescription": {
+                    "Rotate": "Afficher le DAC",
+                    "Push": "Rafraîchir",
+                    "Touch": "Rafraîchir"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.dsp-module",
+            "Name": "Module AURA DSP",
+            "Icon": "imgs/actions/dsp-module",
+            "Tooltip": "Active / coupe un étage d'AURA DSP (OPRA, EQ 20 bandes, FIR, E9DS, Smart Comfort, Stage Air, Crossfeed, Auto-Headroom, polarité, profils par DAC)",
+            "Controllers": [
+                "Keypad"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/dsp-module-key",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.nextdsp.aura.monitor",
+            "Name": "Écoute Stéréo / Mono / Mid / Side",
+            "Icon": "imgs/actions/monitor",
+            "Tooltip": "Mode d'écoute des Outils Studio",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/monitor-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/monitor",
+                "TriggerDescription": {
+                    "Rotate": "Mode d'écoute",
+                    "Push": "Stéréo",
+                    "Touch": "Stéréo"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.dsp-preset",
+            "Name": "Préréglage AURA DSP",
+            "Icon": "imgs/actions/dsp-preset",
+            "Tooltip": "Charge un préréglage AURA DSP (ou Bit-Perfect) ; molette : parcourir, clic : appliquer",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/dsp-preset-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/dsp-preset",
+                "TriggerDescription": {
+                    "Rotate": "Parcourir",
+                    "Push": "Appliquer",
+                    "Touch": "Appliquer"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.conversion",
+            "Name": "Conversion / XZ Automatic",
+            "Icon": "imgs/actions/conversion",
+            "Tooltip": "Natif, DXD, XZ Automatic, PCM -> DSD64 / 128 / 256",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/conversion-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/conversion",
+                "TriggerDescription": {
+                    "Rotate": "Parcourir",
+                    "Push": "Appliquer",
+                    "Touch": "Appliquer"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.output",
+            "Name": "Sortie DAC & moteur",
+            "Icon": "imgs/actions/output",
+            "Tooltip": "DAC, mode exclusif, Memory Play, profils matériels Anubis / RME / FiiO",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/output-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/output",
+                "TriggerDescription": {
+                    "Rotate": "Parcourir les DAC",
+                    "Push": "Choisir",
+                    "Touch": "Choisir"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.replaygain",
+            "Name": "ReplayGain",
+            "Icon": "imgs/actions/replaygain",
+            "Tooltip": "Off / Album / Piste / Auto, gain appliqué",
+            "Controllers": [
+                "Keypad"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/replaygain-key",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.nextdsp.aura.sleep",
+            "Name": "Minuterie de veille",
+            "Icon": "imgs/actions/sleep",
+            "Tooltip": "15 / 30 / 45 / 60 min, fin du morceau ; appui long : arrêt",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/sleep-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/sleep",
+                "TriggerDescription": {
+                    "Rotate": "± 5 min",
+                    "Push": "Activer / arrêter",
+                    "Touch": "Activer / arrêter"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.volume",
+            "Name": "Volume",
+            "Icon": "imgs/actions/volume",
+            "Tooltip": "Volume +, volume −, muet ; molette fine en dB",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/volume-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/volume",
+                "TriggerDescription": {
+                    "Rotate": "Volume (dB)",
+                    "Push": "Muet",
+                    "Touch": "Muet"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.transport",
+            "Name": "Transport & favori",
+            "Icon": "imgs/actions/transport",
+            "Tooltip": "Lecture / pause, précédent, suivant, stop, aléatoire, répétition, favori ; molette : avance / retour",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/transport-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/transport",
+                "TriggerDescription": {
+                    "Rotate": "Avance / retour ± 5 s",
+                    "Push": "Lecture / pause",
+                    "Touch": "Lecture / pause"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.loop-lyrics",
+            "Name": "Boucle A-B & paroles",
+            "Icon": "imgs/actions/loop-lyrics",
+            "Tooltip": "Boucle A-B (A, A-B, arrêt), paroles, décalage rapide des paroles",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/loop-lyrics-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/loop-lyrics",
+                "TriggerDescription": {
+                    "Rotate": "Décalage ± 100 ms",
+                    "Push": "Remise à zéro",
+                    "Touch": "Remise à zéro"
+                }
+            }
+        },
+        {
+            "UUID": "com.nextdsp.aura.views",
+            "Name": "Vues & visuels",
+            "Icon": "imgs/actions/views",
+            "Tooltip": "Vue immersive et ses 5 styles, Studio View, lecteur flottant, pochettes animées, mode Streamer",
+            "Controllers": [
+                "Keypad",
+                "Encoder"
+            ],
+            "PropertyInspectorPath": "ui/inspector.html",
+            "UserTitleEnabled": false,
+            "States": [
+                {
+                    "Image": "imgs/actions/views-key",
+                    "ShowTitle": false
+                }
+            ],
+            "Encoder": {
+                "layout": "$B1",
+                "Icon": "imgs/actions/views",
+                "TriggerDescription": {
+                    "Rotate": "Style immersif",
+                    "Push": "Vue immersive",
+                    "Touch": "Vue immersive"
+                }
+            }
+        }
+    ]
+}
