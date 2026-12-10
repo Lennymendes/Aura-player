@@ -1031,11 +1031,16 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
     {
         bool all = true;
         juce::String missing;
-        for (auto* id : { "rate", "fades", "pcmdsd", "keepdsd" }) if (findInfo (id) == nullptr) { all = false; missing << id << " "; }
+        for (auto* id : { "rate", "pcmdsd", "keepdsd" }) if (findInfo (id) == nullptr) { all = false; missing << id << " "; }
         const bool opened = openInfo ("pcmdsd");
         shoot ("09b_reglages_explication");
         closePopover();
         const bool closed = nx::InfoButton::lastPopover() == nullptr;
+        main->getSettingsWindow().open ("lecture");                     // Micro-fondus: Lecture & Volume > Volume & transitions
+        settle (100);
+        if (findInfo ("fades") == nullptr) { all = false; missing << "fades "; }
+        main->getSettingsWindow().open ("audio");
+        settle (100);
         t.check (all && opened && closed,
                  "Réglages › Audio : « + » sur Fréquence de sortie, Micro-fondus, PCM -> DSD / XZ Automatic, Garder la sortie DSD ; fenêtre ouverte puis fermée"_t
                  + " [" + juce::String ((int) all) + juce::String ((int) opened) + juce::String ((int) closed) + (missing.isNotEmpty() ? " " + missing : juce::String()) + "]");
@@ -2649,7 +2654,7 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
                 main->getPlayer().syncTransportButtons();
                 const bool moonLit = moon.active && moon.getTooltip().contains ("Arrêt dans"_t);
                 juce::String diag = "{" + juce::String ((int) sleep.isActive()) + juce::String ((int) moon.active) + " " + moon.getTooltip() + " | ";
-                sw.open ("audio");
+                sw.open ("lecture");
                 settle (150);
                 juce::Component* status = nullptr;
                 for (auto* c : sw.getPage().content().getChildren()) if (c->getTitle() == "État"_t) status = c;
