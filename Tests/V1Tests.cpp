@@ -528,8 +528,8 @@ NX_TEST_SECTION (211, "Pages artistes : photo, bannière et biographie (TheAudio
     struct L : juce::ChangeListener { int& n; explicit L (int& c) : n (c) {} void changeListenerCallback (juce::ChangeBroadcaster*) override { ++n; } } listener (changes);
     service.addChangeListener (&listener);
     service.prefetch ({ "Atlas Trio", "Zeyn" });
-    for (int i = 0; i < 300 && ! lib.getArtistMeta ("Atlas Trio").has_value(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    // the notification is posted to the message thread after the write: wait for both (slow runners need > 50 ms)
+    for (int i = 0; i < 500 && (! lib.getArtistMeta ("Atlas Trio").has_value() || changes < 1); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
     service.removeChangeListener (&listener);
     const auto atlas = lib.getArtistMeta ("Atlas Trio");
     t.check (atlas.has_value() && atlas->bio == "Jazz trio." && changes >= 1, "file d'attente en arrière-plan (repli anglais), notification de l'interface"_t);
