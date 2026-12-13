@@ -58,7 +58,8 @@ void Sidebar::refresh()
     for (auto& p : ctx.providers().getProviders())
     {
         const bool nas = p->getId() == "upnp";
-        item (nas ? "NAS / Jellyfin"_t : p->getDisplayName(), nas ? style::Icon::Network : style::Icon::Cloud, { PageId::Source, p->getId() },
+        const auto pro = p->getId() == "gdrive" && ! ctx.isPremium() ? juce::String ("  ·  PRO") : juce::String();   // Free: the invitation
+        item (nas ? "NAS / Jellyfin"_t : p->getDisplayName() + pro, nas ? style::Icon::Network : style::Icon::Cloud, { PageId::Source, p->getId() },
               p->isSignedIn() ? ok : off);
     }
     header ("Personnaliser"_t);

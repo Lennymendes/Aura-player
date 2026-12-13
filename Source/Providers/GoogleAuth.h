@@ -31,6 +31,7 @@ public:
     /** A client id and secret: typed in, imported from Google's JSON, or compiled in (NX_GDRIVE_CLIENT_ID / _SECRET). */
     bool isConfigured() const;
     bool isSignedIn() const;
+    /** An empty secret keeps the one stored (the id typed alone). */
     void setClient (const juce::String& clientId, const juce::String& clientSecret);
     juce::String getClientId() const;
     /** client_secret_*.json downloaded from Google Cloud: its "installed" section (a Desktop client). False with a

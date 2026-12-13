@@ -610,6 +610,7 @@ void SourcePage::setSource (const juce::String& id, const juce::String& arg)
 
     if (id == "local") buildLocal();
     else if (id == "upnp") buildUpnp();
+    else if (id == "gdrive") buildGoogleDrive();
     else if (auto* p = ctx.providers().getProvider (id)) buildProvider (*p);
     layoutContent (getWidth() - viewport.getScrollBarThickness());
     repaint();
@@ -864,6 +865,121 @@ void SourcePage::buildUpnp()
     albums->setAlbums (cards);
     albums->onOpen = [this] (const AlbumInfo& a) { ctx.navigate ({ PageId::Source, "upnp", upnpArg (a.source, "0", { a.title }) }); };
     albums->onPlay = albums->onOpen;
+    contentComp.addAndMakeVisible (*albums);
+}
+
+void SourcePage::buildGoogleDrive()
+{
+    heading = "Google Drive";
+    description = "Votre musique stockée sur Google Drive (Mon Drive, Partagés avec moi, Drive partagés), lue par le moteur d'Aura en bit-perfect. "_t
+                  "Les fichiers sont lus par morceaux et gardés dans un cache disque borné."_t;
+    auto* drive = dynamic_cast<GoogleDriveProvider*> (ctx.providers().getProvider ("gdrive"));
+    if (drive == nullptr) return;
+    if (! drive->isSignedIn())
+    {
+        addText (drive->isConfigured() ? "Connectez votre compte Google dans Réglages › Bibliothèque & Réseau."_t
+                                       : "Pour commencer, créez votre client Google (gratuit) et importez son fichier JSON dans Réglages › Bibliothèque & Réseau."_t);
+        addButton ("Ouvrir les réglages Google Drive"_t, [this] { ctx.navigate ({ PageId::Settings, "bibliotheque" }); });
+        return;
+    }
+    juce::Component::SafePointer<SourcePage> safe (this);
+    auto folders = drive->getFolders();
+    const auto& pr = drive->getProgress();
+    const int phase = pr.phase.load();
+    addText (drive->getAuth().getAccount() + "  ·  " + juce::String (ctx.library().countTracks ("gdrive")) + " morceaux"_t
+             + (ctx.isGoogleDriveSyncing() ? (phase == 1 ? juce::String ("  ·  liste des fichiers…"_t)
+                                                         : "  ·  lecture des tags "_t + juce::String (pr.done.load()) + " / " + juce::String (pr.found.load()))
+                                          : drive->getSyncError().isNotEmpty() ? "  ·  "_t + drive->getSyncError() : juce::String()), false);
+    addButton ("Resynchroniser"_t, [this] { ctx.syncGoogleDrive(); ctx.showMessage ("Synchronisation Google Drive lancée"_t); refresh(); });
+
+    // the folders in the library
+    for (auto& f : folders)
+        addButton ("Retirer de la bibliothèque"_t + "  " + f.name, [this, drive, id = f.id]
+        {
+            auto list = drive->getFolders();
+            list.erase (std::remove_if (list.begin(), list.end(), [&] (const DriveFolder& x) { return x.id == id; }), list.end());
+            drive->setFolders (list);
+            ctx.syncGoogleDrive();
+            refresh();
+        });
+
+    // the picker: sourceArg = the opened folders, "<id>\x1d<name>" joined by \x1e (empty = the three roots)
+    const auto trail = juce::StringArray::fromTokens (sourceArg, "\x1e", {});
+    const auto folderId = trail[trail.size() - 1].upToFirstOccurrenceOf ("\x1d", false, false);
+    juce::StringArray path;
+    for (auto& step : trail) path.add (step.fromFirstOccurrenceOf ("\x1d", false, false));
+    auto open = [this, trail] (const juce::String& id, const juce::String& name)
+    {
+        auto next = trail;
+        next.add (id + "\x1d" + name);
+        setSource ("gdrive", next.joinIntoString ("\x1e"));
+    };
+    if (folderId.isEmpty())
+    {
+        addText ("Choisissez les dossiers à ajouter à la bibliothèque :"_t, false);
+        addButton ("›  Mon Drive"_t, [open] { open ("root", "Mon Drive"_t); });
+        addButton ("›  Partagés avec moi"_t, [open] { open ("shared", "Partagés avec moi"_t); });
+        addButton ("›  Drive partagés"_t, [open] { open ("drives", "Drive partagés"_t); });
+    }
+    else
+    {
+        addText (path.joinIntoString ("  ›  "_t), false);
+        addButton ("‹  Retour"_t, [this, trail]
+        {
+            auto up = trail;
+            up.remove (up.size() - 1);
+            setSource ("gdrive", up.joinIntoString ("\x1e"));
+        });
+        const bool virtualRoot = folderId == "shared" || folderId == "drives";
+        const bool chosen = std::any_of (folders.begin(), folders.end(), [&] (const DriveFolder& f) { return f.id == folderId; });
+        if (! virtualRoot && ! chosen)
+            addButton ("Ajouter ce dossier à la bibliothèque"_t, [this, drive, folderId, name = path[path.size() - 1]]
+            {
+                auto list = drive->getFolders();
+                list.push_back ({ folderId, name });
+                drive->setFolders (list);
+                ctx.syncGoogleDrive();
+                ctx.showMessage ("Indexation de "_t + name + "…"_t);
+                refresh();
+            });
+        const auto it = driveCache.find (folderId);
+        if (it == driveCache.end())
+        {
+            addText ("Chargement du dossier…"_t);
+            if (! driveLoading.contains (folderId))
+            {
+                driveLoading.add (folderId);
+                const auto arg = sourceArg;
+                juce::Thread::launch ([safe, drive, folderId, arg]
+                {
+                    juce::String err;
+                    auto items = drive->listFolder (folderId, err);
+                    juce::MessageManager::callAsync ([safe, items, folderId, arg, err]
+                    {
+                        if (safe == nullptr) return;
+                        safe->driveLoading.removeString (folderId);
+                        if (err.isNotEmpty()) { safe->ctx.showMessage (err); return; }
+                        safe->driveCache[folderId] = items;
+                        if (safe->sourceId == "gdrive" && safe->sourceArg == arg) safe->setSource ("gdrive", arg);
+                    });
+                });
+            }
+        }
+        else
+        {
+            int files = 0;
+            for (auto& item : it->second)
+            {
+                if (item.isFolder()) addButton ("›  "_t + item.name, [open, id = item.id, name = item.name] { open (id, name); });
+                else if (GoogleDriveProvider::isIndexable (item.name)) ++files;
+            }
+            if (files > 0) addText (juce::String (files) + " fichier(s) audio dans ce dossier"_t);
+        }
+    }
+    albums = std::make_unique<AlbumGrid> (ctx);
+    albums->setAlbums (ctx.library().getAlbums ("artist", 2000, "gdrive"));
+    albums->onOpen = [this] (const AlbumInfo& a) { ctx.navigate ({ PageId::AlbumDetail, a.artist, a.title }); };
+    albums->onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title), 0); };
     contentComp.addAndMakeVisible (*albums);
 }
 
@@ -1651,7 +1767,7 @@ juce::String SettingsPage::tabOfSection (const juce::String& title)
         { "Minuterie de veille", "lecture" }, { "Memory Play", "lecture" }, { "Mise en veille", "lecture" }, { "Volume & transitions", "lecture" },
         { "ReplayGain", "lecture" }, { "Outils Studio", "lecture" },
         { "Vue immersive", "immersive" }, { "Paroles", "immersive" },
-        { "Dossiers de musique", "bibliotheque" }, { "Library Doctor", "bibliotheque" }, { "NAS / Jellyfin", "bibliotheque" },
+        { "Dossiers de musique", "bibliotheque" }, { "Library Doctor", "bibliotheque" }, { "NAS / Jellyfin", "bibliotheque" }, { "Google Drive", "bibliotheque" },
         { "Téléchargements", "bibliotheque" }, { "Artistes", "bibliotheque" }, { "Aura Remote", "bibliotheque" }, { "Stream Deck", "bibliotheque" },
         { "Communauté", "apropos" }, { "Discord", "apropos" }, { "Mode Streamer & OBS", "apropos" }, { "AuraEngine X", "apropos" },
         { "Licence & Mises à jour", "apropos" }, { "À propos", "apropos" }, { "Licences & mentions légales", "apropos" }, { "Marques", "apropos" } };
@@ -2193,6 +2309,108 @@ void SettingsPage::buildLibrary()
         actions::confirm (ctx, "Purger le NAS"_t, "Tous les albums importés d'un NAS / Jellyfin seront retirés de la bibliothèque (les fichiers restent sur le serveur)."_t,
                           "Purger"_t, [this] { const int n = actions::purgeNas (ctx); ctx.showMessage (juce::String (n) + " morceau(x) retiré(s)"_t); refresh(); });
     }));
+
+    section ("Google Drive");
+    if (auto* drive = dynamic_cast<GoogleDriveProvider*> (ctx.providers().getProvider ("gdrive")); drive != nullptr && ! ctx.isPremium())
+        row ("Votre musique stockée sur Google Drive, lue en bit-perfect"_t + proMark(), makeButton ("Découvrir"_t, [this] { ctx.showUpsell (UpsellReason::GoogleDrive); }));
+    else if (drive != nullptr)
+    {
+        auto& auth = drive->getAuth();
+        juce::Component::SafePointer<SettingsPage> safe (this);
+        auto field = [this] (const juce::String& hint, const juce::String& text, bool password)
+        {
+            auto* ed = new juce::TextEditor();
+            ed->setTextToShowWhenEmpty (hint, ctx.theme().textDim());
+            ed->setFont (style::font (14.0f));
+            ed->setIndents (10, 0);
+            ed->setJustification (juce::Justification::centredLeft);
+            if (password) ed->setPasswordCharacter ((juce::juce_wchar) 0x2022);
+            ed->setText (text, false);
+            return ed;
+        };
+        auto* id = field ("Client ID (…apps.googleusercontent.com)"_t, auth.getClientId(), false);
+        id->onTextChange = [drive, id] { drive->getAuth().setClient (id->getText(), {}); };
+        row ("Client ID de votre client Google"_t, id, 36,
+             "Aura n'embarque aucun identifiant Google : chacun utilise son propre client, gratuit. Sur console.cloud.google.com : "_t
+             "créez un projet, activez l'API Google Drive, puis dans « Identifiants » créez un ID client OAuth de type « Application de bureau » "_t
+             "et téléchargez son fichier JSON. Dans « Écran de consentement OAuth », passez l'application « En production » : "_t
+             "sinon Google déconnecte Aura au bout de 7 jours. À la connexion, Google affiche « Application non validée » : "_t
+             "cliquez sur « Paramètres avancés », puis « Continuer »."_t);
+        auto* secret = field (auth.isConfigured() ? juce::String ("Client Secret enregistré (masqué)"_t) : juce::String ("Client Secret (GOCSPX-…)"_t), {}, true);
+        secret->onTextChange = [drive, secret] { if (secret->getText().trim().isNotEmpty()) drive->getAuth().setClient (drive->getAuth().getClientId(), secret->getText()); };
+        row ("Client Secret"_t, secret);
+        row ("Ou le fichier client_secret_….json téléchargé depuis Google Cloud"_t, makeButton ("Importer le fichier JSON Google…"_t, [this, drive]
+        {
+            auto chooser = std::make_shared<juce::FileChooser> ("Fichier JSON du client Google"_t, juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Downloads"), "*.json");
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, chooser, drive] (const juce::FileChooser& fc)
+            {
+                const auto f = fc.getResult();
+                if (! f.existsAsFile()) return;
+                juce::String cid, csecret, err;
+                if (! GoogleAuth::parseClientJson (f.loadFileAsString(), cid, csecret, err)) { ctx.showMessage (err); return; }
+                drive->getAuth().setClient (cid, csecret);
+                ctx.showMessage ("Identifiants Google importés"_t);
+                refresh();
+            });
+        }));
+        if (auth.isSignedIn())
+            row ("Compte Google : "_t + auth.getAccount(), makeButton ("Déconnecter…"_t, [this, drive]
+            {
+                auto options = juce::MessageBoxOptions().withTitle ("Déconnecter Google Drive"_t)
+                                   .withMessage ("Aura révoque son accès chez Google et retire les morceaux Drive de la bibliothèque (vos fichiers restent sur Drive)."_t)
+                                   .withButton ("Déconnecter"_t).withButton ("Déconnecter et vider le cache"_t).withButton ("Annuler"_t)
+                                   .withIconType (juce::MessageBoxIconType::QuestionIcon);
+                juce::Component::SafePointer<SettingsPage> page (this);
+                juce::AlertWindow::showAsync (options, [page, drive] (int result)
+                {
+                    if (page == nullptr || result == 0) return;
+                    drive->disconnect (page->ctx.library(), result == 2);
+                    page->ctx.showMessage ("Google Drive déconnecté"_t);
+                    page->refresh();
+                });
+            }));
+        else if (auth.isConfigured())
+            row ("Compte Google (lecture seule de vos fichiers : drive.readonly)"_t, makeButton ("Se connecter avec Google…"_t, [this, safe, drive]
+            {
+                ctx.showMessage ("Connexion dans votre navigateur…"_t);
+                juce::Thread::launch ([safe, drive]
+                {
+                    juce::String err;
+                    const bool ok = drive->getAuth().signIn (err);
+                    juce::MessageManager::callAsync ([safe, ok, err]
+                    {
+                        if (safe == nullptr) return;
+                        safe->ctx.showMessage (ok ? juce::String ("Google Drive connecté : choisissez vos dossiers"_t) : err);
+                        if (ok) safe->ctx.navigate ({ PageId::Source, "gdrive" });
+                        else safe->refresh();
+                    });
+                });
+            }));
+        if (auth.isSignedIn())
+        {
+            juce::StringArray names;
+            for (auto& f : drive->getFolders()) names.add (f.name);
+            row (names.isEmpty() ? juce::String ("Aucun dossier choisi"_t) : "Dossiers : "_t + names.joinIntoString (", "),
+                 makeButton ("Choisir les dossiers…"_t, [this] { ctx.navigate ({ PageId::Source, "gdrive" }); }));
+            const auto& pr = drive->getProgress();
+            row (ctx.isGoogleDriveSyncing() ? "Synchronisation en cours : "_t + juce::String (pr.done.load()) + " / " + juce::String (pr.found.load())
+                                            : juce::String (ctx.library().countTracks ("gdrive")) + " morceaux Google Drive (synchronisés au lancement puis toutes les 30 min)"_t,
+                 makeButton ("Resynchroniser"_t, [this] { ctx.syncGoogleDrive(); ctx.showMessage ("Synchronisation Google Drive lancée"_t); }));
+        }
+        const juce::StringArray sizes { "1 Go", "2 Go", "4 Go", "8 Go", "16 Go", "32 Go", "64 Go" };
+        const auto gb = drive->getCache().getMaxBytes() >> 30;
+        row ("Cache disque de Google Drive"_t, makeCombo (sizes, juce::String (gb) + " Go", [drive] (const juce::String& v)
+        {
+            const auto bytes = (juce::int64) v.getIntValue() << 30;
+            drive->setCacheBytes (bytes);
+        }), 36, "Les morceaux lus sont gardés ici ; les plus anciens partent quand la limite est atteinte, jamais celui en cours de lecture."_t);
+        row (juce::String ((double) drive->getCache().usedBytes() / (1 << 20), 0) + " Mo utilisés"_t, makeButton ("Vider le cache"_t, [this, drive]
+        {
+            drive->getCache().clear();
+            ctx.showMessage ("Cache Google Drive vidé"_t);
+            refresh();
+        }));
+    }
 
     section ("Téléchargements"_t);
     {

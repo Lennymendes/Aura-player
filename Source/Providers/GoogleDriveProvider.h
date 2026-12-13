@@ -49,6 +49,8 @@ public:
 
     GoogleAuth& getAuth() noexcept { return auth; }
     StreamCache& getCache() noexcept { return cache; }
+    /** The disk cache's limit (Réglages: 1 to 64 GB, 4 GB by default), kept in accounts.json. */
+    void setCacheBytes (juce::int64 bytes);
 
     //== Browsing (folder picker) ===============================================
     /** "root" (Mon Drive), "shared" (Partagés avec moi), "drives" (the shared drives, as folders) or a folder id:

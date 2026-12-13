@@ -51,6 +51,7 @@ juce::String GoogleAuth::getAccount() const  { return creds.get (service, "accou
 void GoogleAuth::setClient (const juce::String& id, const juce::String& secret)
 {
     creds.set (service, "client_id", id.trim());
+    if (secret.trim().isEmpty()) return;                       // only the id typed: the secret stays
     creds.set (service, "client_secret", secret.trim());
     secrets::registerSecret (secret.trim());
 }

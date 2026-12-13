@@ -377,6 +377,7 @@ juce::String AppController::upsellTitle (UpsellReason why)
         case UpsellReason::ImmersiveStyle: return "Styles immersifs avancés — Aura Premium"_t;
         case UpsellReason::DxdUpsampling:  return "Suréchantillonnage DXD — Aura Premium"_t;
         case UpsellReason::PcmToDsd:       return "Modulateur PCM -> DSD — Aura Premium"_t;
+        case UpsellReason::GoogleDrive:    return "Google Drive — Aura Premium"_t;
     }
     return {};
 }
@@ -492,7 +493,7 @@ std::vector<TrackInfo> AppController::withoutStudioMasters (const std::vector<Tr
     for (int i = 0; i < (int) tracks.size(); ++i)
     {
         const auto& t = tracks[(size_t) i];
-        if (LicenseManager::isStudioMaster (t.isDsd, t.sampleRate, t.uri) || t.source == "upnp") continue;   // NAS: Premium
+        if (LicenseManager::isStudioMaster (t.isDsd, t.sampleRate, t.uri) || t.source == "upnp" || t.source == "gdrive") continue;   // NAS, Drive: Premium
         if (i <= startIndex) newStart = (int) out.size();
         out.push_back (t);
     }
@@ -859,6 +860,7 @@ void AppController::playTracks (const std::vector<TrackInfo>& requested, int sta
         const auto& wanted = requested[(size_t) startIndex];
         if (LicenseManager::isStudioMaster (wanted.isDsd, wanted.sampleRate, wanted.uri)) { showUpsell (UpsellReason::StudioMaster); return; }
         if (wanted.source == "upnp") { showUpsell (UpsellReason::Nas); return; }
+        if (wanted.source == "gdrive") { showUpsell (UpsellReason::GoogleDrive); return; }
     }
     const auto tracks = withoutStudioMasters (requested, startIndex);
     if (tracks.empty()) return;
@@ -961,7 +963,8 @@ void AppController::enqueue (const std::vector<TrackInfo>& requested)
     const auto tracks = withoutStudioMasters (requested, ignored);
     if (tracks.size() < requested.size())
         showUpsell (std::any_of (requested.begin(), requested.end(), [] (const TrackInfo& t) { return t.source == "upnp"; }) ? UpsellReason::Nas
-                                                                                                                             : UpsellReason::StudioMaster);
+                    : std::any_of (requested.begin(), requested.end(), [] (const TrackInfo& t) { return t.source == "gdrive"; }) ? UpsellReason::GoogleDrive
+                                                                                                                                 : UpsellReason::StudioMaster);
     if (tracks.empty()) return;
     std::vector<PlayableItem> items;
     for (auto& t : tracks)
@@ -1008,6 +1011,7 @@ void AppController::setRepeat (PlaybackEngine::Repeat mode)
 void AppController::navigate (const PageRequest& r)
 {
     if (r.page == PageId::Source && r.a == "upnp" && ! isPremium()) { showUpsell (UpsellReason::Nas); return; }   // NAS: Premium
+    if (r.page == PageId::Source && r.a == "gdrive" && ! isPremium()) { showUpsell (UpsellReason::GoogleDrive); return; }
     if (auto* m = getMainComponent()) m->navigate (r);
 }
 

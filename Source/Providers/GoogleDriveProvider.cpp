@@ -51,6 +51,13 @@ GoogleDriveProvider::GoogleDriveProvider (CredentialStore& c, juce::File cacheFo
 
 GoogleDriveProvider::~GoogleDriveProvider() { cancelled = true; }
 
+void GoogleDriveProvider::setCacheBytes (juce::int64 bytes)
+{
+    bytes = juce::jlimit<juce::int64> (1ll << 30, 64ll << 30, bytes);
+    creds.set (service, "cache_bytes", juce::String (bytes));
+    cache.setMaxBytes (bytes);
+}
+
 juce::String GoogleDriveProvider::getStatusText() const
 {
     if (! isConfigured()) return "identifiants à saisir"_t;

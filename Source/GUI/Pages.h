@@ -5,6 +5,7 @@
 #include "Widgets.h"
 #include "../Providers/MediaProvider.h"
 #include "../Providers/UpnpProvider.h"
+#include "../Providers/GoogleDriveProvider.h"
 #include "../Library/ArtistInfo.h"
 #include <map>
 
@@ -134,6 +135,7 @@ public:
 private:
     void buildLocal();
     void buildUpnp();
+    void buildGoogleDrive();
     void buildProvider (MediaProvider& p);
     juce::TextEditor* addField (const juce::String& label, const juce::String& key, bool password = false);
     juce::TextButton* addButton (const juce::String& text, std::function<void()> fn);
@@ -146,6 +148,8 @@ private:
     std::unique_ptr<AlbumGrid> albums;
     std::map<juce::String, std::vector<UpnpEntry>> upnpCache;   // "udn|objectId" -> children
     juce::StringArray upnpLoading;
+    std::map<juce::String, std::vector<DriveItem>> driveCache;  // folder id ("root", "shared", "drives"...) -> children
+    juce::StringArray driveLoading;
     bool autoDiscoveryDone = false, autoDiscoveryRunning = false;
 };
 

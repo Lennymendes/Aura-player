@@ -50,7 +50,7 @@ Captures (rendues par le banc d'essai) : `docs/screenshots/`.
 | Aura Free | Aura Premium (en plus) |
 |---|---|
 | PCM jusqu'à 24 bits / 192 kHz : FLAC, ALAC, WAV, AIFF, WavPack PCM, Opus, MP3, Ogg | DSD natif / DoP (DSF, DFF, DST, WavPack DSD), images SACD .iso, DXD 352,8 / 384 kHz |
-| CUE, M3U / PLS, bibliothèque locale (partages SMB / NFS montés compris) | NAS UPnP / DLNA et Jellyfin, Aura Remote |
+| CUE, M3U / PLS, bibliothèque locale (partages SMB / NFS montés compris) | NAS UPnP / DLNA et Jellyfin, Google Drive, Aura Remote |
 | Paroles (Enhanced LRC, LRCLIB), Discord Rich Presence, Vue Immersive (Classique, Minimaliste, Sonoma) | Studio View, styles immersifs Solarium et Spectrum Deck, éditeur de métadonnées |
 | AURA DSP : OPRA, profils Aura, EQ paramétrique, Smart Crossfeed, ReplayGain, Auto-Headroom, préréglage Bit-Perfect | Convolution FIR 64 bits, E9DS et Smart Ear Comfort, Stage Air, préréglages nommés et profils par DAC, modulateur PCM → DSD, suréchantillonnage DXD |
 | Mode partagé | Mode exclusif (Hog Mode / WASAPI exclusif / ASIO), profils matériels (Anubis, ADI-2, KA17) |
@@ -74,7 +74,8 @@ cmake --build build --config Release
 
 Options CMake : `NX_JUCE_DIR` (JUCE local), `NX_ENABLE_OPENGL` (shaders de thèmes, ON), `NX_LTO` (OFF ; le linker Xcode récent plante avec LTO),
 `NX_ENABLE_STREAMING` (OFF : sources Qobuz / Tidal / Spotify / YouTube dans l'interface),
-`NX_BUNDLED_SQLITE` (toujours actif sous Windows).
+`NX_BUNDLED_SQLITE` (toujours actif sous Windows), `NX_GDRIVE_CLIENT_ID` / `NX_GDRIVE_CLIENT_SECRET` (facultatifs,
+pour vos propres essais Google Drive ; la version publiée n'embarque aucun identifiant Google).
 
 La CI (`.github/workflows/build.yml`) compile macOS, Windows (avec ASIO) et Linux, lance le banc d'essai et publie
 les archives sur une étiquette `v*`.
@@ -86,7 +87,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-85 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+86 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -156,6 +157,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 163 | Connexion Google (Drive) : PKCE S256, state, port libre, rafraîchissement, révocation, jetons masqués, accounts.json 0600 atomique, import du JSON Google |
 | 164 | Google Drive, indexation : dossiers et pages, tags par requêtes Range, pochette avec jeton, .cue / .iso ignorés, Drive partagés, 429, changements, jeton de page expiré, déconnexion |
 | 165 | Google Drive, lecture : FLAC 24/192 enchaîné sans blanc, DXD, DSF, saut ; octets identiques au même fichier lu sur le disque, Signal Path « Google Drive » |
+| 166 | Google Drive, éditions : Premium (invitation en Free comme le NAS, aucune synchronisation), page ouverte avec une clé |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |
@@ -238,6 +240,7 @@ le badge de qualité de la barre de lecture.
 | Source | Accès | Moteur bit-perfect |
 |---|---|---|
 | Fichiers locaux, SMB / NFS montés | dossiers surveillés (mtime des dossiers, scan complet toutes les 10 min) | oui |
+| Google Drive (Premium) | votre propre client Google (gratuit, `drive.readonly`), dossiers de « Mon Drive », « Partagés avec moi » et des Drive partagés ; synchronisation au lancement, toutes les 30 min et à la demande ; mode d'emploi : [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md) | oui (requêtes Range, cache disque borné) |
 | NAS UPnP / DLNA | découverte SSDP au lancement (M-SEARCH MediaServer + ContentDirectory, répétée, et écoute des annonces), serveurs mémorisés d'une session à l'autre, ou adresse IP du NAS (M-SEARCH unicast, utile si le réseau filtre le multicast) ; dossiers en grille avec pochettes, « Lire ce dossier », import dans la bibliothèque | oui (flux HTTP, reprise par Range) |
 
 Testé avec un faux serveur qui se comporte comme les vrais (pages plafonnées, plusieurs `<res>`, erreurs SOAP).
@@ -435,6 +438,8 @@ API du pont : `/api/streamdeck/events` (SSE), `/state`, `/cmd`, `/cover` (voir `
   tierces.
 - **NAS** : seek dans un flux HTTP : attend que l'octet visé soit téléchargé. La découverte multicast n'est pas
   testable en CI (le test utilise le M-SEARCH unicast) ; essai réel avec un NAS à faire.
+- **Google Drive** : `.cue` et images SACD `.iso` ignorées sur Drive ; pas de copie hors ligne ; testé sur un faux
+  Google (OAuth, Drive v3, Range) : un essai avec un vrai compte reste à faire.
 - **Shaders GLSL** : rendu OpenGL non testé sur ce banc (pas de GPU) ; le dégradé de repli l'est.
 - **Interface** : rendue hors écran et lancée sous X virtuel ; une séance d'utilisation réelle reste à faire.
 - **v1.0** : Aura Remote et les mesures du tableau de bord passent le banc d'essai sur les trois systèmes (CI) ;
