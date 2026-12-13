@@ -114,6 +114,10 @@ public:
     bool hasWaveform() const { return waveform.hasPeaks(); }
     /** The animated cover playing (tests): frames, memory held. */
     const AnimatedCover& getAnimatedCover() const noexcept { return animated; }
+    /** An animated cover in the current local album's folder (known even with the option off). */
+    bool isAnimatedCoverAvailable() const noexcept { return coverAvailable; }
+    /** The button beside the menu: on / off at once (immersive.animatedCovers), a dot when the album has one (tests). */
+    IconButton& getAnimatedCoverButton() noexcept { return animButton; }
     bool isArtworkMoving() const noexcept { return ! artwork.motion.isIdentity() || artwork.overrideImage.isValid(); }
     std::function<void()> onClose;
 
@@ -132,7 +136,9 @@ private:
     LyricsView lyricsView;
     WaveformBar waveform;
     PluginSlot overlaySlot;
-    IconButton closeButton, menuButton, prevButton, playButton, nextButton;
+    IconButton closeButton, menuButton, animButton, prevButton, playButton, nextButton;
+    bool coverAvailable = false;
+    void syncAnimatedButton();
 public:
     IconButton favButton;                  // heart next to the title (follows the library)
     void favouriteChanged();

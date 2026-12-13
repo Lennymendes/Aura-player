@@ -74,6 +74,10 @@ test ("12. views: immersive and its 5 styles, Studio View PRO in Free", () =>
     assert.equal (v.viewsKey (auraState(), { role: "studioView" }).pro, false);
     assert.equal (v.viewsDial (auraState ({ views: { immersiveStyle: "deck" } })).value, "Spectrum Deck");
     assert.deepEqual (v.viewsCommand ({ role: "streamerMode" }), { c: "toggleStreamerMode" });
+    const anim = v.viewsKey (auraState ({ views: { animatedCovers: true, animatedCoverAvailable: true } }), { role: "animatedCovers" });
+    assert.deepEqual ([anim.value, anim.sub, anim.active], ["Activé", "disponible", true]);
+    const blocked = v.viewsKey (auraState ({ views: { animatedCovers: true, animatedCoversBlocked: true } }), { role: "animatedCovers" });
+    assert.deepEqual ([blocked.value, blocked.sub, blocked.tone], ["Coupé", "mode Streamer", "off"]);
     assert.deepEqual (v.stylesRotate (-3), { c: "cycleImmersiveStyle", params: { dir: -1 } });
 });
 

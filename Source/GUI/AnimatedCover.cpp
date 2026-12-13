@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstring>
 #include <vector>
+#include <map>
+#include <mutex>
 
 namespace nx
 {
@@ -103,12 +105,86 @@ struct AnimatedCover::Gif
 AnimatedCover::AnimatedCover() = default;
 AnimatedCover::~AnimatedCover() = default;
 
-juce::File AnimatedCover::findFor (const juce::File& audioFile)
+bool AnimatedCover::isAnimatedFile (const juce::File& file)
+{
+    juce::FileInputStream in (file);
+    if (! in.openedOk()) return false;
+    uint8_t h[16] {};
+    if (in.read (h, 12) != 12) return false;
+    if (std::memcmp (h, "RIFF", 4) == 0 && std::memcmp (h + 8, "WEBP", 4) == 0)
+    {
+        // RIFF chunks: an animation is a VP8X file with ANMF chunks, one per frame
+        int frames = 0;
+        while (frames < 2 && in.read (h, 8) == 8)
+        {
+            const auto size = (juce::int64) ((uint32_t) h[4] | (uint32_t) h[5] << 8 | (uint32_t) h[6] << 16 | (uint32_t) h[7] << 24);
+            if (std::memcmp (h, "ANMF", 4) == 0) ++frames;
+            if (size < 0 || ! in.setPosition (in.getPosition() + size + (size & 1))) break;
+        }
+        return frames >= 2;
+    }
+    if (std::memcmp (h, "GIF8", 4) != 0) return false;
+    // GIF blocks: skip the colour table and the extensions / image data, count the image descriptors (2 are enough)
+    in.setPosition (10);
+    const int packed = in.readByte();
+    in.setPosition (13 + ((packed & 0x80) ? 3 * (1 << ((packed & 7) + 1)) : 0));
+    auto skipSubBlocks = [&in]
+    {
+        for (int len; (len = (uint8_t) in.readByte()) != 0 && ! in.isExhausted();) in.setPosition (in.getPosition() + len);
+    };
+    int frames = 0;
+    while (frames < 2 && ! in.isExhausted())
+    {
+        const int b = (uint8_t) in.readByte();
+        if (b == 0x3B) break;
+        if (b == 0x21) { in.readByte(); skipSubBlocks(); continue; }
+        if (b != 0x2C) return false;                                // damaged
+        uint8_t d[9];
+        if (in.read (d, 9) != 9) break;
+        if (d[8] & 0x80) in.setPosition (in.getPosition() + 3 * (1 << ((d[8] & 7) + 1)));
+        in.readByte();                                                // LZW code size
+        skipSubBlocks();
+        ++frames;
+    }
+    return frames >= 2;
+}
+
+std::vector<juce::File> AnimatedCover::candidatesFor (const juce::File& audioFile)
 {
     const auto dir = audioFile.getParentDirectory();
+    if (! dir.isDirectory()) return {};
+    // per folder, until it changes (a file added / renamed changes the folder's date): the Stream Deck asks 10 x a second
+    struct Entry { juce::Time modified; std::vector<juce::File> files; };
+    static std::map<juce::String, Entry> cache;
+    static std::mutex lock;
+    const auto modified = dir.getLastModificationTime();
+    {
+        std::lock_guard<std::mutex> l (lock);
+        if (auto it = cache.find (dir.getFullPathName()); it != cache.end() && it->second.modified == modified) return it->second.files;
+    }
+    std::vector<juce::File> out;
+    juce::Array<juce::File> seen;
     for (auto name : { "cover.webp", "cover.gif", "Cover.webp", "Cover.gif", "folder.webp", "folder.gif" })
-        if (auto f = dir.getChildFile (name); f.existsAsFile()) return f;
-    return {};
+        if (auto f = dir.getChildFile (name); f.existsAsFile() && ! seen.contains (f))     // case-insensitive file systems: once
+        {
+            seen.add (f);
+            if (isAnimatedFile (f)) out.push_back (f);
+        }
+    juce::Array<juce::File> others;
+    for (const auto& e : juce::RangedDirectoryIterator (dir, false, "*.webp;*.gif;*.WEBP;*.GIF", juce::File::findFiles))
+        if (! seen.contains (e.getFile())) others.addIfNotAlreadyThere (e.getFile());
+    // WebP before GIF, then by name; at most maxInspected looked at (a folder of hundreds of pictures stays instant)
+    std::sort (others.begin(), others.end(), [] (const juce::File& a, const juce::File& b)
+    {
+        const bool wa = a.hasFileExtension ("webp"), wb = b.hasFileExtension ("webp");
+        return wa != wb ? wa : a.getFileName().compareNatural (b.getFileName()) < 0;
+    });
+    for (int i = 0; i < juce::jmin (others.size(), maxInspected); ++i)
+        if (isAnimatedFile (others[i])) out.push_back (others[i]);
+    std::lock_guard<std::mutex> l (lock);
+    if (cache.size() > 64) cache.clear();
+    cache[dir.getFullPathName()] = { modified, out };
+    return out;
 }
 
 void AnimatedCover::close() { webp.reset(); gif.reset(); }

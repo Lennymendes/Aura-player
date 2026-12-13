@@ -389,14 +389,26 @@ ImmersiveView::ImmersiveView (AppContext& c)
     : ctx (c), artwork (c, 1600), lyricsView (c), waveform (c), overlaySlot (c, "immersive.overlay"),
       closeButton (style::Icon::Close, "Quitter la vue immersive (Échap)"_t, c),
       menuButton (style::Icon::Grid, "Widgets de la vue immersive"_t, c),
+      animButton (style::Icon::Album, "Pochette animée"_t, c),
       prevButton (style::Icon::Previous, "Précédent"_t, c), playButton (style::Icon::Play, "Lecture / pause"_t, c), nextButton (style::Icon::Next, "Suivant"_t, c),
       favButton (style::Icon::HeartOutline, "Ajouter aux favoris / retirer"_t, c)
 {
     favButton.onClick = [this] { ctx.toggleCurrentFavourite(); };
     addChildComponent (favButton);
     artwork.cornerRadius = 18.0f;
-    for (auto* comp : std::initializer_list<juce::Component*> { &artwork, &lyricsView, &waveform, &overlaySlot, &closeButton, &menuButton, &prevButton, &playButton, &nextButton })
+    for (auto* comp : std::initializer_list<juce::Component*> { &artwork, &lyricsView, &waveform, &overlaySlot, &closeButton, &menuButton, &animButton,
+                                                                &prevButton, &playButton, &nextButton })
         addAndMakeVisible (comp);
+    // the same setting as Réglages › Immersive & Paroles and the Stream Deck (immersive.animatedCovers)
+    animButton.onClick = [this]
+    {
+        if (ctx.isStreamerMode()) return;
+        auto o = ctx.settings().get ("immersive");
+        if (! o.isObject()) o = juce::var (new juce::DynamicObject());
+        o.getDynamicObject()->setProperty ("animatedCovers", ! (bool) o.getProperty ("animatedCovers", false));
+        ctx.settings().set ("immersive", o);
+        refreshConfig();
+    };
     playButton.primary = true;
     closeButton.onClick = [this] { close(); };
     menuButton.onClick = [this] { showMenu(); };
@@ -461,19 +473,37 @@ void ImmersiveView::trackChanged()
 
 void ImmersiveView::openAnimatedCover()
 {
+    // local albums only: the folder's animated covers (headers only, cached), known even with the option off (the button
+    // shows that one is there)
     const auto* t = ctx.currentTrack();
-    juce::File f;
-    if (config.animatedCovers && ! ctx.isStreamerMode() && t != nullptr && t->source == "local" && juce::File::isAbsolutePath (t->uri))
-        f = AnimatedCover::findFor (juce::File (t->uri));
-    if (f == animatedFile) return;                     // the settings change often (sliders): reopen only for another file
-    animatedFile = f;
+    std::vector<juce::File> files;
+    if (t != nullptr && t->source == "local" && juce::File::isAbsolutePath (t->uri)) files = AnimatedCover::candidatesFor (juce::File (t->uri));
+    coverAvailable = ! files.empty();
+    syncAnimatedButton();
+    const bool on = config.animatedCovers && ! ctx.isStreamerMode();
+    const auto wanted = on && coverAvailable ? files.front() : juce::File();
+    if (wanted == animatedFile) return;                 // the settings change often (sliders): reopen only for another album
+    animatedFile = wanted;
     animated.close();
     animatedFirst = {};
     artwork.overrideImage = {};
     artwork.motion = {};
-    if (f.existsAsFile())
-        if (animated.open (f, juce::jmax (512, juce::jmax (artwork.getWidth(), artwork.getHeight()))))   // over budget: the still cover stays
-            animatedFirst = animated.frameAt (0.0);
+    if (! on) return;
+    const int side = juce::jmax (512, juce::jmax (artwork.getWidth(), artwork.getHeight()));
+    for (auto& f : files)                               // too large (GIF over 64 Mo) or damaged: the next one, else the still cover
+        if (animated.open (f, side)) { animatedFirst = animated.frameAt (0.0); break; }
+}
+
+void ImmersiveView::syncAnimatedButton()
+{
+    const bool streamer = ctx.isStreamerMode();
+    animButton.active = config.animatedCovers && ! streamer;
+    animButton.dot = coverAvailable && ! streamer;
+    animButton.setEnabled (! streamer);
+    animButton.setTooltip (streamer ? "Pochettes animées : coupées en mode Streamer"_t
+                                    : (animButton.active ? "Pochette animée : activée"_t : "Pochette animée : coupée"_t)
+                                        + (coverAvailable ? "  ·  pochette animée dans le dossier de l'album"_t : juce::String()));
+    animButton.repaint();
 }
 
 void ImmersiveView::favouriteChanged()
@@ -591,6 +621,7 @@ void ImmersiveView::timerCallback()
     const double idle = juce::Time::getMillisecondCounterHiRes() / 1000.0 - lastMouse;
     const float alpha = config.controls ? (idle < 3.0 ? 1.0f : juce::jmax (0.0f, 1.0f - (float) (idle - 3.0) * 2.0f)) : 0.0f;
     for (auto* b : { &closeButton, &menuButton }) b->setAlpha (juce::jmax (0.25f, alpha));
+    animButton.setAlpha (juce::jmax (0.25f, alpha) * (ctx.isStreamerMode() ? 0.45f : 1.0f));
     for (auto* b : { &prevButton, &playButton, &nextButton }) { b->setAlpha (alpha); b->setVisible (alpha > 0.01f); }
     repaint();
 }
@@ -605,6 +636,7 @@ void ImmersiveView::resized()
     auto r = getLocalBounds().reduced (juce::jmax (32, getWidth() / 24), juce::jmax (24, getHeight() / 22));
     closeButton.setBounds (getWidth() - 56, 18, 36, 36);
     menuButton.setBounds (getWidth() - 100, 18, 36, 36);
+    animButton.setBounds (getWidth() - 144, 18, 36, 36);
 
     auto bottom = r.removeFromBottom (config.waveform ? 150 : config.controls ? 120 : 30);
     auto controls = bottom.removeFromBottom (56);

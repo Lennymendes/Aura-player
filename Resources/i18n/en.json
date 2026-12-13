@@ -1772,5 +1772,11 @@
  "Jeton du pont Stream Deck copié": "Stream Deck bridge token copied",
  "Pont Stream Deck : impossible d'ouvrir un port local": "Stream Deck bridge: could not open a local port",
  "Pont Stream Deck : impossible d'écrire streamdeck.json dans le dossier Aura": "Stream Deck bridge: could not write streamdeck.json in the Aura folder",
- "Natif": "Native"
+ "Natif": "Native",
+ "Pochette animée": "Animated cover",
+ "Pochettes animées : coupées en mode Streamer": "Animated covers: off in Streamer mode",
+ "Pochette animée : activée": "Animated cover: on",
+ "Pochette animée : coupée": "Animated cover: off",
+ "  ·  pochette animée dans le dossier de l'album": "  ·  an animated cover is in the album folder",
+ "cover / folder .webp ou .gif animés dans le dossier de l'album, à défaut tout autre .webp ou .gif animé de ce dossier (albums locaux), sinon un lent mouvement de la pochette. Aussi dans la Vue immersive (bouton à côté du menu, avec un point quand l'album en a une) et sur le Stream Deck. Sollicite davantage le processeur et la batterie ; 64 Mo de mémoire au plus par pochette (au-delà, la suivante ou la pochette fixe). Toujours fixe en mode Streamer.": "Animated cover / folder .webp or .gif in the album folder, otherwise any other animated .webp or .gif of that folder (local albums), else a slow motion of the artwork. Also in the Immersive View (button beside the menu, with a dot when the album has one) and on the Stream Deck. Uses more CPU and battery; 64 MB of memory at most per cover (beyond that, the next one or the still artwork). Always still in Streamer mode."
 }

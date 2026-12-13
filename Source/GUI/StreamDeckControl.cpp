@@ -5,6 +5,7 @@
 #include "AppController.h"
 #include "../Core/Text.h"
 #include "Immersive.h"
+#include "AnimatedCover.h"
 #include "DspPresets.h"
 #include "SleepTimer.h"
 #include "../Engine/DeviceProfiles.h"
@@ -215,6 +216,9 @@ juce::var AppController::buildStreamDeckState()
     views->setProperty ("studioViewVisible", isStudioViewOpen());
     views->setProperty ("miniPlayerVisible", isMiniPlayerOpen());
     views->setProperty ("animatedCovers", imm.animatedCovers);
+    views->setProperty ("animatedCoversBlocked", isStreamerMode());          // Streamer mode: always still
+    views->setProperty ("animatedCoverAvailable", track != nullptr && track->source == "local" && juce::File::isAbsolutePath (track->uri)
+                                                  && ! AnimatedCover::candidatesFor (juce::File (track->uri)).empty());
     views->setProperty ("streamerMode", isStreamerMode());
     views->setProperty ("window", getMainComponent() != nullptr);
 
@@ -516,6 +520,7 @@ juce::String AppController::runStreamDeckCommand (const juce::String& c, const j
     {
         auto o = appSettings.get ("immersive");
         if (! o.isObject()) o = juce::var (new juce::DynamicObject());
+        if (c == "toggleAnimatedCovers" && isStreamerMode()) return unavailable + ":streamer";
         if (c == "toggleAnimatedCovers") o.getDynamicObject()->setProperty ("animatedCovers", ! (bool) o.getProperty ("animatedCovers", false));
         else
         {

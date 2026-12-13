@@ -2345,9 +2345,10 @@ void SettingsPage::buildInterface()
         if (! o.isObject()) o = juce::var (new juce::DynamicObject());
         o.getDynamicObject()->setProperty ("animatedCovers", v);
         ctx.settings().set ("immersive", o);
-    }), 36, "cover.webp ou cover.gif animés dans le dossier de l'album, sinon un lent mouvement de la pochette. Sollicite davantage le "
-            "processeur et la batterie ; 64 Mo de mémoire au plus par pochette (au-delà, la pochette fixe reste). Toujours fixe en "
-            "mode Streamer."_t);
+    }), 36, "cover / folder .webp ou .gif animés dans le dossier de l'album, à défaut tout autre .webp ou .gif animé de ce dossier "
+            "(albums locaux), sinon un lent mouvement de la pochette. Aussi dans la Vue immersive (bouton à côté du menu, avec un point "
+            "quand l'album en a une) et sur le Stream Deck. Sollicite davantage le processeur et la batterie ; 64 Mo de mémoire au plus "
+            "par pochette (au-delà, la suivante ou la pochette fixe). Toujours fixe en mode Streamer."_t);
 
     section ("Assistant"_t);
     row ("Assistant de premier démarrage (langue, disposition, DAC, sources)"_t, makeButton ("Relancer l'assistant"_t, [this] { ctx.showOnboarding(); }));

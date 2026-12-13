@@ -86,7 +86,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-80 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+81 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -151,6 +151,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 158 | Pont Stream Deck, commandes : premium_required sans fenêtre en Free, volume en dB accroché à 0 dB, refusé en DoP, conversion, DAC, minuterie, RG, favori |
 | 159 | Vue immersive : le fond suit la pochette (arrivée différée, changement de piste, piste sans pochette, ouverture en cours de lecture) |
 | 160 | Accueil : salutation avec le nom du profil (FR / EN, vide, changement) ; mouvement lent d'une pochette 16:9 sans bord vide |
+| 161 | Pochettes animées : nom libre détecté (WebP avant GIF), cover / folder prioritaires, fixe ou abîmé refusé ; bouton de la Vue immersive, réglage et Stream Deck synchronisés, mode Streamer |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |
@@ -310,9 +311,11 @@ l'application (emplacement détecté ou choisi dans Réglages › Lecture & Volu
 cliquable (calculée en arrière-plan), infos DSD / DXD, VU-mètres et spectre en option. Le menu ⊞ choisit la
 disposition et les widgets ; les thèmes (`immersive.json`, variables `--nx-immersive-*`) et les plug-ins
 (`nx.ui.setLayout({ immersive: … })`, emplacement `immersive.overlay`) peuvent la modifier (voir `docs/THEMES.md`).
-Pochettes animées (Réglages › Immersive & Paroles, désactivées par défaut) : `cover.webp` ou `cover.gif` animés dans le
-dossier de l'album (WebP décodé image par image, GIF seulement sous 64 Mo décompressés), sinon un lent mouvement de la
-pochette ; toujours fixes en mode Streamer.
+Pochettes animées (Réglages › Immersive & Paroles, ou le bouton à côté du menu de la Vue immersive, désactivées par
+défaut) : `cover` / `folder` .webp ou .gif animés dans le dossier de l'album, à défaut tout autre .webp / .gif animé de ce
+dossier (WebP avant GIF, puis par nom ; en-têtes seulement, 24 fichiers au plus, albums locaux). Un point sur le bouton
+signale qu'il y en a une. WebP décodé image par image, GIF seulement sous 64 Mo décompressés (sinon la suivante) ; sinon
+un lent mouvement de la pochette, recadrée au centre. Toujours fixes en mode Streamer.
 
 **Aura Remote** (icône téléphone en haut à droite, ou Réglages › Bibliothèque & Réseau › Aura Remote) : activez, puis scannez le QR code avec un
 téléphone du même réseau Wi-Fi. La page web pilote lecture, position, volume (verrouillé à 100 % avec la sécurité RME),

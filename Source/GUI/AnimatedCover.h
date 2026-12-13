@@ -10,6 +10,7 @@
 
 #include <juce_graphics/juce_graphics.h>
 #include <memory>
+#include <vector>
 
 namespace nx
 {
@@ -22,8 +23,13 @@ public:
     AnimatedCover();
     ~AnimatedCover();
 
-    /** cover.webp / cover.gif (animated) next to `audioFile`, or nothing. */
-    static juce::File findFor (const juce::File& audioFile);
+    /** The animated covers of the album folder of `audioFile`, in the order to try: cover / Cover / folder (.webp, then
+        .gif) first, then any other animated .webp, then .gif, alphabetically. Headers only (no frame decoded), at most
+        maxInspected other files looked at; cached per folder (until the folder changes). Empty: none. */
+    static std::vector<juce::File> candidatesFor (const juce::File& audioFile);
+    static constexpr int maxInspected = 24;
+    /** More than one frame, read from the file's structure only (WebP: ANMF chunks; GIF: image descriptors). */
+    static bool isAnimatedFile (const juce::File& file);
     /** False: not an animated image, unreadable, or over the memory budget (the still artwork is used). */
     bool open (const juce::File& file, int maxSide);
     void close();

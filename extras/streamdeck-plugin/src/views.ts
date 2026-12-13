@@ -494,7 +494,13 @@ export function viewsKey (s: AuraState, settings: Settings): KeyView
         case "miniPlayer":
             return { label: "Lecteur flottant", value: onOff (bool (views.miniPlayerVisible)), icon: "view", active: bool (views.miniPlayerVisible), tone: noWindow ? "off" : "accent" };
         case "animatedCovers":
-            return { label: "Pochettes animées", value: onOff (bool (views.animatedCovers)), icon: "view", active: bool (views.animatedCovers), tone: "accent" };
+        {
+            // Streamer mode keeps covers still; "disponible": this album's folder has an animated cover
+            if (bool (views.animatedCoversBlocked)) return { label: "Pochettes animées", value: "Coupé", sub: "mode Streamer", icon: "view", tone: "off" };
+            const on = bool (views.animatedCovers);
+            return { label: "Pochettes animées", value: onOff (on), sub: bool (views.animatedCoverAvailable) ? "disponible" : "", icon: "view", active: on,
+                     tone: "accent" };
+        }
         case "streamerMode":
             return { label: "Mode Streamer", value: onOff (bool (views.streamerMode)), icon: "view", active: bool (views.streamerMode), tone: "warn" };
         case "cycleStyle":
