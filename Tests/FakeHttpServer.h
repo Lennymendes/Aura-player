@@ -60,6 +60,8 @@ private:
     {
         while (! stop.load())
         {
+            // poll: close() does not wake a blocked accept() on a listener bound to port 0 (JUCE connects to port 0)
+            if (listener.waitUntilReady (true, 100) != 1) continue;
             std::shared_ptr<juce::StreamingSocket> s (listener.waitForNextConnection());
             if (s == nullptr) { if (! stop.load()) juce::Thread::sleep (2); continue; }
             ++accepted;
