@@ -10,8 +10,9 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "node --test --experimental-strip-types \"test/*.test.ts\"",
-    "build": "esbuild src/plugin.ts --bundle --platform=node --format=esm --target=node24 --outfile=com.nextdsp.aura.sdPlugin/bin/plugin.js --legal-comments=eof",
-    "pack": "node scripts/pack.mjs"
+    "build": "node scripts/build.mjs",
+    "pack": "node scripts/pack.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@elgato/streamdeck": "2.1.2"

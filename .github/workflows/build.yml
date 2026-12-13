@@ -183,6 +183,8 @@ jobs:
         run: npm test
       - name: Assemblage (esbuild)
         run: npm run build
+      - name: Démarrage réel de bin/plugin.js (Node 24, faux Stream Deck)
+        run: npm run smoke
       - name: Validation Elgato (streamdeck validate)
         run: npx --yes @elgato/cli@1 validate com.nextdsp.aura.sdPlugin --no-update-check
       - name: Paquet AuraPlayer.streamDeckPlugin
