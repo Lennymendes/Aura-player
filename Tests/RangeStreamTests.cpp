@@ -31,8 +31,14 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
     std::atomic<bool> honour { true };
     juce::String token = "tok1";
     std::mutex tokenLock;
+    juce::String seen;                                       // what the fake server received for the probe
     nxtest::FakeHttpServer server ([&] (const nx::RemoteServer::Request& req)
     {
+        if (req.path == "/probe")
+        {
+            std::lock_guard<std::mutex> l (tokenLock);
+            seen = req.method + " range=" + req.headers["range"] + " auth=" + req.headers["authorization"];
+        }
         if (fail429.load() > 0) { --fail429; return nxtest::FakeResponse::json (429, R"({"error":"rateLimitExceeded"})"); }
         {
             std::lock_guard<std::mutex> l (tokenLock);
@@ -55,6 +61,15 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
             return http (o, n, sink);
         });
     };
+    // one plain request first: what the platform's HTTP stack makes of a Range request (shown when a check fails)
+    juce::String probe;
+    {
+        juce::int64 got = 0;
+        const int status = nx::httpRangeFetcher (juce::URL (server.base() + "/probe"), [] { return juce::String ("Authorization: Bearer tok1"); }, 5000)
+                               (1000, 5000, [&] (const void*, size_t n) { got += (juce::int64) n; return true; });
+        std::lock_guard<std::mutex> l (tokenLock);
+        probe << " [sonde : HTTP " << status << ", " << got << " octets, " << server.requests.load() << " requête(s), reçu : " << seen << "]";
+    }
     nx::RangeStream::Options fast;
     fast.retryMs = { 10, 20, 40, 80, 160, 320 };
     fast.readTimeoutMs = 15000;
@@ -72,8 +87,9 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
             at += n;
         }
         straight = straight && at == (juce::int64) data.getSize();
+        if (! straight) probe << " [flux : " << s.getError() << ", " << s.getRequestCount() << " requête(s), arrêt à " << at << "]";
     }
-    t.check (straight, "lecture d'un bout à l'autre : octets identiques au fichier distant (5,5 Mo)"_t);
+    t.check (straight, "lecture d'un bout à l'autre : octets identiques au fichier distant (5,5 Mo)"_t + (straight ? juce::String() : probe));
 
     // 2. random seeks on a new file, then the same file again: from the cache, no request at all
     bool seeks = true;
