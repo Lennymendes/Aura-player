@@ -83,6 +83,26 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
         const auto r3 = nx::httpRequest ("GET", juce::URL ("http://127.0.0.1:" + juce::String (rs.getPort()) + "/"), {}, {}, 5000);
         probe << " [RemoteServer port " << rs.getPort() << " : " << r3.status << "]";
         rs.stop();
+        {
+            juce::StreamingSocket c;
+            const bool connected = c.connect ("127.0.0.1", server.getPort(), 2000);
+            juce::Thread::sleep (300);
+            probe << " [socket JUCE -> Fake : " << (int) connected << ", connexions " << server.accepted.load() << "]";
+        }
+        auto tryListener = [&] (const juce::String& label, int port, const juce::String& addr)
+        {
+            juce::StreamingSocket l;
+            const bool ok = l.createListener (port, addr);
+            std::atomic<int> got { 0 };
+            std::thread th ([&] { for (int i = 0; i < 40 && got.load() == 0; ++i) if (l.waitUntilReady (true, 100) == 1) { std::unique_ptr<juce::StreamingSocket> k (l.waitForNextConnection()); if (k) { ++got; nx::RemoteServer::readRequest (*k); nx::RemoteServer::sendText (*k, 200, "text/plain", "ok"); } } });
+            const auto r = nx::httpRequest ("GET", juce::URL ("http://127.0.0.1:" + juce::String (l.getBoundPort()) + "/x"), {}, {}, 3000);
+            th.join();
+            probe << " [" << label << " ok=" << (int) ok << " port " << l.getBoundPort() << " : HTTP " << r.status << ", accept " << got.load() << "]";
+        };
+        tryListener ("any:0", 0, {});
+        tryListener ("lo:0", 0, "127.0.0.1");
+        tryListener ("lo:47391", 47391, "127.0.0.1");
+        tryListener ("any:47392", 47392, {});
     }
     nx::RangeStream::Options fast;
     fast.retryMs = { 10, 20, 40, 80, 160, 320 };
