@@ -138,7 +138,7 @@ bool OAuthLoopback::open (int port, juce::String& error)
     return false;
 }
 
-juce::String OAuthLoopback::waitForCode (int timeoutMs, juce::String& error)
+juce::String OAuthLoopback::waitForCode (int timeoutMs, juce::String& error, const juce::String& expectedState)
 {
     const auto deadline = juce::Time::getMillisecondCounter() + (juce::uint32) timeoutMs;
     while (juce::Time::getMillisecondCounter() < deadline && ! juce::Thread::currentThreadShouldExit())
@@ -159,11 +159,17 @@ juce::String OAuthLoopback::waitForCode (int timeoutMs, juce::String& error)
         }
 
         const juce::URL u ("http://127.0.0.1" + target);
-        juce::String code, err;
+        juce::String code, err, state;
         for (int i = 0; i < u.getParameterNames().size(); ++i)
         {
             if (u.getParameterNames()[i] == "code")  code = u.getParameterValues()[i];
             if (u.getParameterNames()[i] == "error") err = u.getParameterValues()[i];
+            if (u.getParameterNames()[i] == "state") state = u.getParameterValues()[i];
+        }
+        if (expectedState.isNotEmpty() && state != expectedState)
+        {
+            respond (*client, 404, "Aura", "Adresse de retour inattendue.");     // not our sign-in: keep waiting for it
+            continue;
         }
         if (code.isNotEmpty())
         {

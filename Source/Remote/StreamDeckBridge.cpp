@@ -2,6 +2,7 @@
 #include "StreamDeckBridge.h"
 #include "RemoteServer.h"
 #include "../Core/Text.h"
+#include "../Core/Secrets.h"
 #include <juce_events/juce_events.h>
 #include <thread>
 
@@ -67,21 +68,7 @@ bool StreamDeckBridge::writePairingFile (const juce::File& file, int port, const
    #endif
     o->setProperty ("version", 1);
     const auto text = juce::JSON::toString (juce::var (o), true);
-    if (! file.getParentDirectory().createDirectory()) return false;
-    // atomic: a temporary file beside it, readable by this user only, then renamed over the old one
-    const auto tmp = file.getSiblingFile (file.getFileName() + ".tmp");
-    tmp.deleteFile();
-   #if ! JUCE_WINDOWS
-    if (! tmp.create() || ::chmod (tmp.getFullPathName().toRawUTF8(), 0600) != 0) { tmp.deleteFile(); return false; }
-   #endif
-    {
-        // written in place (replaceWithText would swap in a new file and lose the 0600)
-        juce::FileOutputStream out (tmp);
-        if (! out.openedOk() || ! out.writeText (text, false, false, "\n")) { tmp.deleteFile(); return false; }
-        out.flush();
-    }
-    if (! tmp.moveFileTo (file)) { tmp.deleteFile(); return false; }
-    return true;
+    return secrets::writePrivate (file, text);
 }
 
 bool StreamDeckBridge::start (int port, const juce::File& pairingFile, juce::String& error)

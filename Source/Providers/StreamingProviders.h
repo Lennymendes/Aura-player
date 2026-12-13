@@ -140,9 +140,12 @@ private:
 class OAuthLoopback
 {
 public:
+    /** port 0: any free port (Google's desktop clients accept any loopback port), see getPort(). */
     bool open (int port, juce::String& error);
-    /** Serves every connection (preconnects, favicon...) until /callback brings a code or an error. */
-    juce::String waitForCode (int timeoutMs, juce::String& error);
+    int getPort() const { return listener.getBoundPort(); }
+    /** Serves every connection (preconnects, favicon...) until /callback brings a code or an error. With an
+        expectedState, a redirect carrying another state is refused (a page that did not start this sign-in). */
+    juce::String waitForCode (int timeoutMs, juce::String& error, const juce::String& expectedState = {});
     void close() { listener.close(); }
 
 private:

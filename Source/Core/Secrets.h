@@ -5,6 +5,9 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#if ! JUCE_WINDOWS
+ #include <sys/stat.h>
+#endif
 
 namespace nx::secrets
 {
@@ -34,6 +37,26 @@ inline juce::String redact (juce::String text)
     for (auto& s : known())
         if (text.contains (s)) text = text.replace (s, mask (s));
     return text;
+}
+
+/** Writes `text` to `file` atomically, readable by this user only: a temporary file beside it is made 0600 before any
+    byte is written (macOS / Linux; on Windows the user's profile folders are already private), then renamed over the
+    old one. accounts.json (tokens) and streamdeck.json go through it. */
+inline bool writePrivate (const juce::File& file, const juce::String& text)
+{
+    if (! file.getParentDirectory().createDirectory()) return false;
+    const auto tmp = file.getSiblingFile (file.getFileName() + ".tmp");
+    tmp.deleteFile();
+   #if ! JUCE_WINDOWS
+    if (! tmp.create() || ::chmod (tmp.getFullPathName().toRawUTF8(), 0600) != 0) { tmp.deleteFile(); return false; }
+   #endif
+    {
+        juce::FileOutputStream out (tmp);                     // in place: replaceWithText would swap in a new file (0644)
+        if (! out.openedOk() || ! out.writeText (text, false, false, "\n")) { tmp.deleteFile(); return false; }
+        out.flush();
+    }
+    if (! tmp.replaceFileIn (file)) { tmp.deleteFile(); return false; }      // rename (POSIX), ReplaceFile (Windows)
+    return true;
 }
 
 } // namespace nx::secrets

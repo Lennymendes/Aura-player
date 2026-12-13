@@ -41,6 +41,8 @@ juce::String CredentialStore::builtIn (const juce::String& provider, const juce:
         { { "qobuz",   "app_id" },        NX_BUILTIN_QOBUZ_APP_ID },
         { { "qobuz",   "app_secret" },    NX_BUILTIN_QOBUZ_APP_SECRET },
         { { "discord", "client_id" },     NX_BUILTIN_DISCORD_CLIENT_ID },
+        { { "gdrive",  "client_id" },     NX_BUILTIN_GDRIVE_CLIENT_ID },      // NextDSP's own tests only: users bring theirs (BYOK)
+        { { "gdrive",  "client_secret" }, NX_BUILTIN_GDRIVE_CLIENT_SECRET },
     };
     const auto it = defaults.find ({ provider, key });
     return it != defaults.end() ? juce::String (it->second) : juce::String();
@@ -81,11 +83,7 @@ void CredentialStore::clear (const juce::String& provider)
 void CredentialStore::save() const
 {
     const juce::ScopedLock l (lock);
-    file.getParentDirectory().createDirectory();
-    file.replaceWithText (juce::JSON::toString (root));
-   #if JUCE_LINUX || JUCE_MAC
-    ::chmod (file.getFullPathName().toRawUTF8(), 0600);
-   #endif
+    secrets::writePrivate (file, juce::JSON::toString (root));       // atomic, 0600 from the first byte
 }
 
 juce::String MediaProvider::getStatusText() const
