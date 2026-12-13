@@ -262,6 +262,9 @@ public:
     virtual void deactivateLicense() = 0;
     /** The "Passez à Aura Premium" window (enter a key / buy). */
     virtual void showUpsell (UpsellReason why) = 0;
+    /** Google Drive (Premium): sync in the background now (at launch and every 30 min it runs by itself). */
+    virtual void syncGoogleDrive() = 0;
+    virtual bool isGoogleDriveSyncing() const = 0;
     virtual UpdateChecker& updates() = 0;
     /** userAsked: also says "à jour" / the error; otherwise only an available update is announced. */
     virtual void checkForUpdates (bool userAsked) = 0;

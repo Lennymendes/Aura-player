@@ -1786,5 +1786,7 @@
  "identifiants à saisir": "credentials needed",
  "non connecté": "not signed in",
  "connecté": "signed in",
- "Google Drive : HTTP ": "Google Drive: HTTP "
+ "Google Drive : HTTP ": "Google Drive: HTTP ",
+ "piste Google Drive à resynchroniser": "Google Drive track needs a new sync",
+ "Google Drive : reconnectez votre compte": "Google Drive: sign in to your account again"
 }

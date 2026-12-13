@@ -44,6 +44,7 @@ class MainWindow;
 class OverlayWindow;
 class MiniWindow;
 class MainComponent;
+class GoogleDriveProvider;
 
 class AppController final : public AppContext, private juce::Timer, private juce::DarkModeSettingListener, private juce::ChangeListener
 {
@@ -67,6 +68,10 @@ public:
     Library& library() override                { return lib; }
     PlaybackEngine& engine() override          { return *eng; }
     UnifiedMediaProvider& providers() override { return *unified; }
+    /** Google Drive (Premium): the provider, and a sync in the background (at launch, every 30 min, « Resynchroniser »). */
+    GoogleDriveProvider* googleDrive() const;
+    void syncGoogleDrive() override;
+    bool isGoogleDriveSyncing() const override { return driveSyncRunning.load(); }
     ThemeManager& themes() override            { return themeManager; }
     PluginManager& plugins() override          { return pluginManager; }
     AudioAnalyzer& analyzer() override         { return *audioAnalyzer; }
@@ -389,6 +394,8 @@ private:
     juce::Image emptyImage;
     std::shared_ptr<int> alive = std::make_shared<int> (0);
     std::atomic<bool> nasDiscoveryRunning { false };
+    std::atomic<bool> driveSyncRunning { false };
+    double lastDriveSync = -1.0e9;
 };
 
 } // namespace nx

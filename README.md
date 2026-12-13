@@ -86,7 +86,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-84 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+85 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -155,6 +155,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 162 | RangeStream (Google Drive) : octets identiques en lecture et en sauts, cache sans requête, 200 / 206, 429, 401, coupure, éviction LRU sans toucher au fichier lu |
 | 163 | Connexion Google (Drive) : PKCE S256, state, port libre, rafraîchissement, révocation, jetons masqués, accounts.json 0600 atomique, import du JSON Google |
 | 164 | Google Drive, indexation : dossiers et pages, tags par requêtes Range, pochette avec jeton, .cue / .iso ignorés, Drive partagés, 429, changements, jeton de page expiré, déconnexion |
+| 165 | Google Drive, lecture : FLAC 24/192 enchaîné sans blanc, DXD, DSF, saut ; octets identiques au même fichier lu sur le disque, Signal Path « Google Drive » |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

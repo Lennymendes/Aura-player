@@ -7,6 +7,7 @@
 #include <numeric>
 #include "Windows.h"
 #include "../Providers/UpnpProvider.h"
+#include "../Providers/GoogleDriveProvider.h"
 #include "../Providers/StreamingProviders.h"
 #include "../Output/CaptureBackend.h"
 #include "../Engine/DeviceProfiles.h"
@@ -71,6 +72,7 @@ AppController::AppController (Options options)
     dataDir.getChildFile ("scrobbles-pending.json").deleteFile();
     unified = std::make_unique<UnifiedMediaProvider> (lib, *credentials);
     unified->addProvider (std::make_unique<UpnpProvider>());
+    unified->addProvider (std::make_unique<GoogleDriveProvider> (*credentials, dataDir.getChildFile ("GoogleDriveCache")));
    #if NX_ENABLE_STREAMING
     // Streaming services: off for now (cmake -DNX_ENABLE_STREAMING=ON brings them back).
     unified->addProvider (std::make_unique<QobuzProvider> (*credentials));
@@ -510,6 +512,8 @@ AppController::~AppController()
     mediaControls.reset();
     stopIntegrations();
     for (int i = 0; i < 400 && nasDiscoveryRunning.load(); ++i) juce::Thread::sleep (10);   // the NAS thread uses the providers
+    if (auto* drive = googleDrive()) drive->cancel();
+    for (int i = 0; i < 1000 && driveSyncRunning.load(); ++i) juce::Thread::sleep (10);     // the Drive sync too (a read ends within its timeout)
     if (mainWindow) appSettings.set ("windowBounds", mainWindow->getWindowStateAsString());
     eng->stop();
     miniWindow.reset();
@@ -825,6 +829,23 @@ void AppController::restartApplication()
     static juce::ChildProcess helper;
     if (helper.start (cmd)) juce::JUCEApplication::quit();      // restart after an update: never asks
     else showMessage ("Redémarrage automatique impossible : relancez Aura manuellement."_t);
+}
+
+//==============================================================================
+GoogleDriveProvider* AppController::googleDrive() const
+{
+    return dynamic_cast<GoogleDriveProvider*> (unified->getProvider ("gdrive"));
+}
+
+void AppController::syncGoogleDrive()
+{
+    auto* drive = googleDrive();
+    if (drive == nullptr || ! isPremium() || ! drive->isSignedIn() || drive->getFolders().empty() || driveSyncRunning.exchange (true)) return;
+    juce::Thread::launch ([this, drive]
+    {
+        drive->sync (lib);                    // rows appear as they are read (Library::notifyChanged)
+        driveSyncRunning = false;
+    });
 }
 
 //==============================================================================
@@ -1284,6 +1305,7 @@ void AppController::timerCallback()
     pushIntegrations();
     watchChosenDevice();
     if (now - lastChainLabel > 1.0) { lastChainLabel = now; updateChainLabel(); }
+    if (now - lastDriveSync > 1800.0) { lastDriveSync = now; syncGoogleDrive(); }          // at launch, then every 30 minutes
     const bool playing = eng->getState() == PlaybackEngine::State::Playing;
     const bool visualisers = ! perf::streamer();          // Streamer mode: no FFT / VU for visualisers that are off
     if (visualisers) audioAnalyzer->update (dt, playing);

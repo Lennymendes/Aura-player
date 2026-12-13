@@ -43,6 +43,9 @@ public:
     bool isSignedIn() const override             { return auth.isSignedIn(); }
     juce::String getStatusText() const override;
     std::vector<TrackInfo> searchTracks (const juce::String&, int) override { return {}; }   // the rows are in the library
+    /** The engine's stream (decoder thread): a RangeStream on the disk cache, 48 MB read ahead. Opened for the next track
+        too (gapless preload), so that one is fetched in advance; a file open here is never evicted. */
+    std::unique_ptr<juce::InputStream> openStream (const TrackInfo& track, juce::String& error) override;
 
     GoogleAuth& getAuth() noexcept { return auth; }
     StreamCache& getCache() noexcept { return cache; }

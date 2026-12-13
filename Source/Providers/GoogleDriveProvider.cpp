@@ -84,6 +84,20 @@ juce::String GoogleDriveProvider::trackUri (const DriveItem& d)
     return "gdrive:" + d.id + "/" + juce::String (d.size) + "/" + juce::String (d.modified);   // what openStream needs, no API call
 }
 
+std::unique_ptr<juce::InputStream> GoogleDriveProvider::openStream (const TrackInfo& track, juce::String& error)
+{
+    // uri: "gdrive:<id>/<size>/<modified>" (trackUri)
+    const auto parts = juce::StringArray::fromTokens (track.uri.fromFirstOccurrenceOf ("gdrive:", false, false), "/", {});
+    const auto id = parts[0].isNotEmpty() ? parts[0] : track.externalId;
+    const auto size = parts[1].getLargeIntValue();
+    if (id.isEmpty() || size <= 0) { error = "piste Google Drive à resynchroniser"_t; return nullptr; }
+    if (! isSignedIn()) { error = "Google Drive : reconnectez votre compte"_t; return nullptr; }
+    RangeStream::Options o;
+    o.onUnauthorized = [this] { return auth.refreshNow(); };
+    o.retryMs = retryMs;
+    return std::make_unique<RangeStream> (cache.acquire (cacheKey (id, parts[2].getLargeIntValue()), size), fetcherFor (id), o);
+}
+
 //==============================================================================
 HttpResponse GoogleDriveProvider::api (const juce::String& path, const juce::StringPairArray& params)
 {
