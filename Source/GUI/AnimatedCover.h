@@ -36,7 +36,7 @@ public:
     /** Why open() refused (tests / log). */
     juce::String lastError() const { return error; }
 
-    /** The slow drift of a still cover: a zoom of 1..1.06 and a small offset, a cycle of ~24 s (t in seconds). */
+    /** The slow drift of a still cover: a zoom of 1.03..1.07 and an offset of 1.2 % at most, a cycle of ~24 s (t in seconds). */
     static juce::AffineTransform drift (juce::Rectangle<float> area, double t);
 
 private:

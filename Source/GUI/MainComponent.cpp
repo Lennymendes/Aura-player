@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "MainComponent.h"
+#include "Profile.h"
 #include "../DSP/StudioTools.h"
 #include "../Ext/PluginManager.h"
 #include "../Engine/DeviceProfiles.h"
@@ -600,7 +601,7 @@ void MainComponent::open (const PageRequest& r)
             listing.loader = [this, &lib] (ListingPage& p)
             {
                 const int hour = juce::Time::getCurrentTime().getHours();
-                p.title = hour < 6 || hour >= 18 ? "Bonsoir"_t : "Bonjour"_t;
+                p.title = profile::greeting (hour, profile::name (ctx), i18n::isEnglish());   // too long: drawPageTitle ends it with "…"
                 const int n = lib.countTracks();
                 p.subtitle = n == 0 ? juce::String ("Ajoutez un dossier de musique ou connectez une source dans la barre latérale."_t)
                                     : juce::String (n) + " morceaux · "_t + juce::String ((int) lib.getAlbums ("added", 100000).size()) + " albums";

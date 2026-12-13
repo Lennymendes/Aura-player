@@ -97,12 +97,11 @@ void ArtworkView::paint (juce::Graphics& g)
     g.reduceClipRegion (clip);
     g.setOpacity (1.0f);   // drawImage uses the current colour's alpha (left at the shadow's)
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-    if (motion.isIdentity()) g.drawImage (img, r);
-    else
-    {
-        g.addTransform (motion);
-        g.drawImage (img, r);
-    }
+    // Vue immersive (moving or animated cover): centred crop, a non-square picture fills the frame without stretching
+    const auto placement = motion.isIdentity() && ! overrideImage.isValid() ? juce::RectanglePlacement::stretchToFit
+                                                                            : juce::RectanglePlacement::fillDestination;
+    if (! motion.isIdentity()) g.addTransform (motion);
+    g.drawImage (img, r, placement);
     g.restoreState();
     g.setColour (style::neutral().withAlpha (0.06f));
     g.drawRoundedRectangle (r, cornerRadius, 1.0f);

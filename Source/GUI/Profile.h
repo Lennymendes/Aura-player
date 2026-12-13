@@ -13,6 +13,9 @@ constexpr int numBuiltins = 8;
 
 juce::String name (AppContext&);
 void setName (AppContext&, const juce::String& name);
+/** The Home greeting at `hour` (0-23): « Bonjour » (6-18 h) / « Bonsoir » ; Good morning (< 12 h) / Good afternoon
+    (12-18 h) / Good evening in English ; « , <name> » only when a name is set. */
+juce::String greeting (int hour, const juce::String& name, bool english);
 /** "builtin:N", "file" or "" (none chosen). */
 juce::String avatar (AppContext&);
 void setBuiltin (AppContext&, int index);

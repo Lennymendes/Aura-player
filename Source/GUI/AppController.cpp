@@ -458,7 +458,13 @@ void AppController::showUpdateAvailable (const UpdateInfo& info, bool userAsked)
     }), true);
 }
 
-void AppController::profileChanged() { if (auto* m = getMainComponent()) m->sidebar.repaint(); }
+void AppController::profileChanged()
+{
+    auto* m = getMainComponent();
+    if (m == nullptr) return;
+    m->sidebar.repaint();
+    if (m->getCurrentPage().page == PageId::Home) { m->getListing().refresh(); m->getListing().repaint(); }   // the greeting holds the name
+}
 
 void AppController::applyPremiumDsp()
 {

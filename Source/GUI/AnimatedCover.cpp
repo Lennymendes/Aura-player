@@ -217,8 +217,9 @@ juce::Image AnimatedCover::frameAt (double seconds)
 
 juce::AffineTransform AnimatedCover::drift (juce::Rectangle<float> r, double t)
 {
-    // a slow breath: zoom 1..1.06 and a few pixels of travel, never past the artwork's own edges
-    const float z = 1.03f + 0.03f * (float) std::sin (t * juce::MathConstants<double>::twoPi / 24.0);
+    // a slow breath: zoom 1.03..1.07 and at most 1.2 % of travel; the smallest zoom leaves 1.5 % of margin on each side,
+    // more than the travel, so no edge of the picture ever shows in the frame
+    const float z = 1.05f + 0.02f * (float) std::sin (t * juce::MathConstants<double>::twoPi / 24.0);
     const float dx = r.getWidth() * 0.012f * (float) std::sin (t * juce::MathConstants<double>::twoPi / 31.0);
     const float dy = r.getHeight() * 0.012f * (float) std::cos (t * juce::MathConstants<double>::twoPi / 37.0);
     return juce::AffineTransform::scale (z, z, r.getCentreX(), r.getCentreY()).translated (dx, dy);

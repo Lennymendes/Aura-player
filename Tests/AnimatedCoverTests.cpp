@@ -79,9 +79,9 @@ NX_TEST_SECTION (154, "Pochettes animées : WebP image par image, GIF sous 64 Mo
     {
         const auto m = nx::AnimatedCover::drift (area, s);
         const auto p = juce::Point<float> (200, 200).transformedBy (m);
-        bounded = bounded && std::abs (p.x - 200) < 10 && std::abs (p.y - 200) < 10 && m.getScaleFactor() >= 0.999f && m.getScaleFactor() < 1.07f;
+        bounded = bounded && std::abs (p.x - 200) < 10 && std::abs (p.y - 200) < 10 && m.getScaleFactor() >= 1.029f && m.getScaleFactor() <= 1.0701f;
     }
-    t.check (bounded && ! nx::AnimatedCover::drift (area, 3.0).isIdentity(), "mouvement lent des pochettes fixes : zoom 1 à 1,06, quelques pixels"_t);
+    t.check (bounded && ! nx::AnimatedCover::drift (area, 3.0).isIdentity(), "mouvement lent des pochettes fixes : zoom 1,03 à 1,07, quelques pixels"_t);
 
     // in the view: off by default, on with the option, still in Streamer mode
     nx::AppController::Options opts;

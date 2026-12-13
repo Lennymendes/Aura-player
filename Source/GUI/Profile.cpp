@@ -11,6 +11,15 @@ juce::String name (AppContext& ctx) { return ctx.settings().get ("profileName", 
 
 void setName (AppContext& ctx, const juce::String& n) { ctx.settings().set ("profileName", n.trim().substring (0, 40)); }
 
+juce::String greeting (int hour, const juce::String& name, bool english)
+{
+    const bool evening = hour < 6 || hour >= 18;
+    const juce::String base = english ? (evening ? "Good evening" : hour < 12 ? "Good morning" : "Good afternoon")
+                                      : (evening ? "Bonsoir" : "Bonjour");
+    const auto n = name.trim();
+    return n.isEmpty() ? base : base + ", " + n;
+}
+
 juce::String avatar (AppContext& ctx)
 {
     const auto a = ctx.settings().get ("profileAvatar", {}).toString();
