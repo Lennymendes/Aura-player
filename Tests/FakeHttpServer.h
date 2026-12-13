@@ -53,7 +53,7 @@ public:
     }
     juce::String base() const { return "http://127.0.0.1:" + juce::String (port); }
     int getPort() const noexcept { return port; }
-    std::atomic<int> requests { 0 };
+    std::atomic<int> requests { 0 }, accepted { 0 }, unreadable { 0 };
 
 private:
     void run()
@@ -61,14 +61,15 @@ private:
         while (! stop.load())
         {
             std::shared_ptr<juce::StreamingSocket> s (listener.waitForNextConnection());
-            if (s == nullptr) continue;
+            if (s == nullptr) { if (! stop.load()) juce::Thread::sleep (2); continue; }
+            ++accepted;
             workers.emplace_back ([this, s] { serve (*s); });
         }
     }
     void serve (juce::StreamingSocket& s)
     {
         const auto req = nx::RemoteServer::readRequest (s);
-        if (! req.ok) return;
+        if (! req.ok) { ++unreadable; return; }
         ++requests;
         const auto r = handler (req);
         const char* text = r.status == 200 ? "OK" : r.status == 206 ? "Partial Content" : r.status == 401 ? "Unauthorized" : r.status == 404 ? "Not Found" : "Error";
@@ -79,10 +80,13 @@ private:
         head << "\r\n";
         s.write (head.toRawUTF8(), (int) head.getNumBytesAsUTF8());
         const auto n = r.cutAfter >= 0 ? std::min ((size_t) r.cutAfter, r.body.getSize()) : r.body.getSize();
+        int stalls = 0;
         for (size_t at = 0; at < n;)
         {
+            // readRequest left the socket non-blocking: a full send buffer is "try again", not the end
             const int w = s.write (static_cast<const char*> (r.body.getData()) + at, (int) std::min<size_t> (n - at, 65536));
-            if (w <= 0) break;
+            if (w <= 0) { if (++stalls < 500 && s.waitUntilReady (false, 100) >= 0) continue; break; }    // bounded: a gone client ends it
+            stalls = 0;
             at += (size_t) w;
         }
         s.close();

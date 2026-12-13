@@ -68,7 +68,8 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
         const int status = nx::httpRangeFetcher (juce::URL (server.base() + "/probe"), [] { return juce::String ("Authorization: Bearer tok1"); }, 5000)
                                (1000, 5000, [&] (const void*, size_t n) { got += (juce::int64) n; return true; });
         std::lock_guard<std::mutex> l (tokenLock);
-        probe << " [sonde : HTTP " << status << ", " << got << " octets, " << server.requests.load() << " requête(s), reçu : " << seen << "]";
+        probe << " [sonde : HTTP " << status << ", " << got << " octets, " << server.requests.load() << " requête(s), " << server.accepted.load() << " connexion(s), " << server.unreadable.load()
+              << " illisible(s), port " << server.getPort() << ", reçu : " << seen << "]";
     }
     nx::RangeStream::Options fast;
     fast.retryMs = { 10, 20, 40, 80, 160, 320 };
