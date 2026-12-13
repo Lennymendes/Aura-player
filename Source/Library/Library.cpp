@@ -1150,10 +1150,29 @@ bool readLocalTrack (const juce::File& file, Library& library, TrackInfo& t)
 
     TagData tags;
     readTags (file, tags);
-    t.title = tags.get ("title").isNotEmpty() ? tags.get ("title") : file.getFileNameWithoutExtension();
+    applyTags (tags, file.getFileNameWithoutExtension(), file.getParentDirectory().getFileName(), library, t);
+    if (tags.picture.getSize() == 0)
+    {
+        const auto img = Library::findFolderCover (file.getParentDirectory(), t.album);
+        if (img.existsAsFile())
+        {
+            juce::MemoryBlock mb;
+            img.loadFileAsData (mb);
+            t.artworkKey = library.storeArtwork (mb, img.getFileExtension().containsIgnoreCase ("png") ? "image/png" : "image/jpeg");
+        }
+    }
+
+    const auto lrc = file.withFileExtension ("lrc"), txt = file.withFileExtension ("txt");
+    t.lyricsPath = lrc.existsAsFile() ? lrc.getFullPathName() : txt.existsAsFile() ? txt.getFullPathName() : juce::String();
+    return true;
+}
+
+void applyTags (const TagData& tags, const juce::String& fallbackTitle, const juce::String& fallbackAlbum, Library& library, TrackInfo& t)
+{
+    t.title = tags.get ("title").isNotEmpty() ? tags.get ("title") : fallbackTitle;
     t.artist = tags.get ("artist");
     t.albumArtist = tags.get ("albumartist");
-    t.album = tags.get ("album").isNotEmpty() ? tags.get ("album") : file.getParentDirectory().getFileName();
+    t.album = tags.get ("album").isNotEmpty() ? tags.get ("album") : fallbackAlbum;
     t.genre = tags.get ("genre");
     t.composer = tags.get ("composer");
     t.year = tags.getInt ("year");
@@ -1169,20 +1188,6 @@ bool readLocalTrack (const juce::File& file, Library& library, TrackInfo& t)
 
     if (tags.picture.getSize() > 0)
         t.artworkKey = library.storeArtwork (tags.picture, tags.pictureMime);
-    else
-    {
-        const auto img = Library::findFolderCover (file.getParentDirectory(), t.album);
-        if (img.existsAsFile())
-        {
-            juce::MemoryBlock mb;
-            img.loadFileAsData (mb);
-            t.artworkKey = library.storeArtwork (mb, img.getFileExtension().containsIgnoreCase ("png") ? "image/png" : "image/jpeg");
-        }
-    }
-
-    const auto lrc = file.withFileExtension ("lrc"), txt = file.withFileExtension ("txt");
-    t.lyricsPath = lrc.existsAsFile() ? lrc.getFullPathName() : txt.existsAsFile() ? txt.getFullPathName() : juce::String();
-    return true;
 }
 
 std::vector<TrackInfo> readCueTracks (const juce::File& sheetOrAudio, bool embedded, Library& library)

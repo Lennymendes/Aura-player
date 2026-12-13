@@ -244,6 +244,9 @@ private:
 
 /** Fills a TrackInfo from a local file: format from the decoder, tags, artwork (embedded or folder.jpg). */
 bool readLocalTrack (const juce::File& file, Library& library, TrackInfo& out);
+/** The tag part of readLocalTrack (also used for Google Drive files): title / artist / album... with fallbacks,
+    credits, ReplayGain and the embedded picture (stored). */
+void applyTags (const TagData& tags, const juce::String& fallbackTitle, const juce::String& fallbackAlbum, Library& library, TrackInfo& out);
 /** Every track of a SACD image (.iso): one entry per area (2ch / multichannel) and track, virtual paths
     "<file>.iso#area=<a>&track=<n>". Empty when the file is not a SACD image. */
 std::vector<TrackInfo> readSacdIso (const juce::File& iso, Library& library);
