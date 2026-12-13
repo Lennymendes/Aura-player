@@ -5,6 +5,7 @@
 #include "TestFramework.h"
 #include "FakeHttpServer.h"
 #include "../Source/Providers/RangeStream.h"
+#include "../Source/Providers/Http.h"
 #include <set>
 #include <thread>
 
@@ -70,6 +71,18 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
         std::lock_guard<std::mutex> l (tokenLock);
         probe << " [sonde : HTTP " << status << ", " << got << " octets, " << server.requests.load() << " requête(s), " << server.accepted.load() << " connexion(s), " << server.unreadable.load()
               << " illisible(s), port " << server.getPort() << ", reçu : " << seen << "]";
+    }
+    {
+        const auto r = nx::httpRequest ("GET", juce::URL (server.base() + "/probe2"), {}, {}, 5000);
+        probe << " [httpRequest 127.0.0.1 : " << r.status << ", connexions " << server.accepted.load() << "]";
+        const auto r2 = nx::httpRequest ("GET", juce::URL ("http://localhost:" + juce::String (server.getPort()) + "/probe3"), {}, {}, 5000);
+        probe << " [localhost : " << r2.status << ", connexions " << server.accepted.load() << "]";
+        nx::RemoteServer rs;
+        juce::String e;
+        rs.start (0, e);
+        const auto r3 = nx::httpRequest ("GET", juce::URL ("http://127.0.0.1:" + juce::String (rs.getPort()) + "/"), {}, {}, 5000);
+        probe << " [RemoteServer port " << rs.getPort() << " : " << r3.status << "]";
+        rs.stop();
     }
     nx::RangeStream::Options fast;
     fast.retryMs = { 10, 20, 40, 80, 160, 320 };
