@@ -108,6 +108,8 @@ public:
     void refreshConfig();
     const ImmersiveConfig& getConfig() const { return config; }
     const std::vector<juce::Colour>& getPalette() const { return palette; }
+    /** What the background was computed from (tests): "art:<key>", "animated:<file>" or "none:<album>". */
+    const juce::String& getBackgroundSource() const { return paletteKey; }
     juce::Rectangle<int> getArtworkBounds() const { return artwork.getBounds(); }
     bool hasWaveform() const { return waveform.hasPeaks(); }
     /** The animated cover playing (tests): frames, memory held. */
@@ -142,6 +144,7 @@ private:
     juce::Time userBackgroundTime;
     AnimatedCover animated;
     juce::File animatedFile;
+    juce::Image animatedFirst;              // its first frame: the background's source when the track has no still cover
     void openAnimatedCover();
     double phase = 0.0, lastMouse = 0.0;
     juce::Rectangle<int> infoArea, metersArea, techArea;

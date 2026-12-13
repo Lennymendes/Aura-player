@@ -443,6 +443,7 @@ void ImmersiveView::refreshConfig()
     config = ImmersiveConfig::resolve (ctx);
     overlaySlot.refreshPlugins();
     openAnimatedCover();
+    updatePalette();
     resized();
     repaint();
 }
@@ -467,10 +468,12 @@ void ImmersiveView::openAnimatedCover()
     if (f == animatedFile) return;                     // the settings change often (sliders): reopen only for another file
     animatedFile = f;
     animated.close();
+    animatedFirst = {};
     artwork.overrideImage = {};
     artwork.motion = {};
     if (f.existsAsFile())
-        animated.open (f, juce::jmax (512, juce::jmax (artwork.getWidth(), artwork.getHeight())));   // over budget: the still cover stays
+        if (animated.open (f, juce::jmax (512, juce::jmax (artwork.getWidth(), artwork.getHeight()))))   // over budget: the still cover stays
+            animatedFirst = animated.frameAt (0.0);
 }
 
 void ImmersiveView::favouriteChanged()
@@ -492,12 +495,22 @@ void ImmersiveView::placeHeart()
 
 void ImmersiveView::updatePalette()
 {
+    // The background follows what the artwork shows: the cover once loaded (the cache loads it asynchronously, so the
+    // first call usually gets nothing), else the first frame of an animated cover, else the album's placeholder.
+    // paletteKey names that source: a cover arriving later changes it and the field is computed again.
     const auto* t = ctx.currentTrack();
     const auto key = t != nullptr ? t->artworkKey : juce::String();
     auto img = ctx.artwork().get (key, 320);
-    if (! img.isValid()) img = imaging::placeholder (t != nullptr ? t->album : juce::String ("NX"), 128, ctx.theme().accent(), ctx.theme().accent2());
-    if (key == paletteKey && ! palette.empty() && blurredArt.isValid() && ctx.artwork().get (key, 320).isValid()) return;
-    paletteKey = key;
+    juce::String source = "art:" + key;
+    if (! img.isValid() && animatedFirst.isValid()) { img = animatedFirst; source = "animated:" + animatedFile.getFullPathName(); }
+    if (! img.isValid())
+    {
+        const auto name = t != nullptr ? (t->album.isNotEmpty() ? t->album : t->title) : juce::String ("NX");
+        img = imaging::placeholder (name, 128, ctx.theme().accent(), ctx.theme().accent2());
+        source = "none:" + name;
+    }
+    if (source == paletteKey && ! palette.empty() && blurredArt.isValid()) return;
+    paletteKey = source;
     palette = extractPalette (img, 4);
     blurredArt = img.rescaled (96, 96, juce::Graphics::mediumResamplingQuality).convertedToFormat (juce::Image::ARGB);
     imaging::blur (blurredArt, 10);
