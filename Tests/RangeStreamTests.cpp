@@ -3,7 +3,7 @@
 // a second reading from the cache without any request, a server that ignores Range (200), 429 / 401 / a dropped
 // connection survived, requests only on the stream's own thread, the LRU never removing a file in use.
 #include "TestFramework.h"
-#include "FakeHttpServer.h"
+#include "MockHttpServer.h"
 #include "../Source/Providers/RangeStream.h"
 #include <set>
 #include <thread>
@@ -31,7 +31,7 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
     std::atomic<bool> honour { true };
     juce::String token = "tok1";
     std::mutex tokenLock;
-    nxtest::FakeHttpServer server ([&] (const nx::RemoteServer::Request& req)
+    nxtest::MockHttpServer server ([&] (const nx::RemoteServer::Request& req)
     {
         if (fail429.load() > 0) { --fail429; return nxtest::FakeResponse::json (429, R"({"error":"rateLimitExceeded"})"); }
         {
@@ -61,6 +61,7 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
 
     // 1. read straight through
     bool straight = true;
+    juce::String why;
     {
         nx::RangeStream s (cache.acquire ("fileA", (juce::int64) data.getSize()), fetcher ("/a"), fast);
         std::vector<char> buf (65536);
@@ -72,8 +73,9 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
             at += n;
         }
         straight = straight && at == (juce::int64) data.getSize();
+        if (! straight) why = " (" + s.getError() + ", " + juce::String (s.getRequestCount()) + " requête(s), arrêt à " + juce::String (at) + ")";
     }
-    t.check (straight, "lecture d'un bout à l'autre : octets identiques au fichier distant (5,5 Mo)"_t);
+    t.check (straight, "lecture d'un bout à l'autre : octets identiques au fichier distant (5,5 Mo)"_t + why);
 
     // 2. random seeks on a new file, then the same file again: from the cache, no request at all
     bool seeks = true;

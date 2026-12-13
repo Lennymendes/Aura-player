@@ -14,7 +14,7 @@ CachedFile::CachedFile (StreamCache& owner, juce::String k, juce::File d, juce::
     juce::MemoryBlock map;
     const auto mapFile = data.withFileExtension ("map");
     if (data.existsAsFile() && mapFile.loadFileAsData (map) && map.getSize() == 8 + present.size()
-        && juce::ByteOrder::littleEndianInt64 (map.getData()) == size)
+        && (juce::int64) juce::ByteOrder::littleEndianInt64 (map.getData()) == size)
         std::memcpy (present.data(), static_cast<const char*> (map.getData()) + 8, present.size());
     else
     {

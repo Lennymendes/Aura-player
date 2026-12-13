@@ -1,6 +1,7 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 // A small HTTP server on 127.0.0.1 for the tests (Range streams, Google sign-in and Drive): each request goes to a
 // handler, on the server's own threads. No internet involved.
+// (Not FakeHttpServer: FakeHttp.h already has an nxtest::FakeHttpServer, and two classes of one name break the link.)
 #pragma once
 
 #include "../Source/Remote/RemoteServer.h"
@@ -30,12 +31,12 @@ struct FakeResponse
     }
 };
 
-class FakeHttpServer
+class MockHttpServer
 {
 public:
     using Handler = std::function<FakeResponse (const nx::RemoteServer::Request&)>;
 
-    explicit FakeHttpServer (Handler h) : handler (std::move (h))
+    explicit MockHttpServer (Handler h) : handler (std::move (h))
     {
        #if ! JUCE_WINDOWS
         ::signal (SIGPIPE, SIG_IGN);              // a client that stops reading (a cancelled range) must not end the bench
@@ -44,7 +45,7 @@ public:
         port = listener.getBoundPort();
         accept = std::thread ([this] { run(); });
     }
-    ~FakeHttpServer()
+    ~MockHttpServer()
     {
         stop = true;
         listener.close();
@@ -60,6 +61,8 @@ private:
     {
         while (! stop.load())
         {
+            // poll: close() does not wake a blocked accept() on a listener bound to port 0 (JUCE connects to port 0)
+            if (listener.waitUntilReady (true, 100) != 1) continue;
             std::shared_ptr<juce::StreamingSocket> s (listener.waitForNextConnection());
             if (s == nullptr) continue;
             workers.emplace_back ([this, s] { serve (*s); });
@@ -79,10 +82,13 @@ private:
         head << "\r\n";
         s.write (head.toRawUTF8(), (int) head.getNumBytesAsUTF8());
         const auto n = r.cutAfter >= 0 ? std::min ((size_t) r.cutAfter, r.body.getSize()) : r.body.getSize();
+        int stalls = 0;
         for (size_t at = 0; at < n;)
         {
+            // readRequest left the socket non-blocking: a full send buffer is "try again", not the end
             const int w = s.write (static_cast<const char*> (r.body.getData()) + at, (int) std::min<size_t> (n - at, 65536));
-            if (w <= 0) break;
+            if (w <= 0) { if (++stalls < 500 && s.waitUntilReady (false, 100) >= 0) continue; break; }    // bounded: a gone client ends it
+            stalls = 0;
             at += (size_t) w;
         }
         s.close();
