@@ -86,7 +86,7 @@ les archives sur une étiquette `v*`.
 "build/NXPlayer_artefacts/Release/Aura.app/Contents/MacOS/Aura" --selftest
 ```
 
-81 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
+82 sections (un numéro chacune, titres ci-dessous tels qu'affichés par le banc), code de sortie 0 si tout
 passe ; le total des vérifications s'affiche à la fin. Elles écrivent les fichiers de test et les captures d'écran
 dans le dossier temporaire `NXPlayer_selftest`.
 
@@ -152,6 +152,7 @@ dans le dossier temporaire `NXPlayer_selftest`.
 | 159 | Vue immersive : le fond suit la pochette (arrivée différée, changement de piste, piste sans pochette, ouverture en cours de lecture) |
 | 160 | Accueil : salutation avec le nom du profil (FR / EN, vide, changement) ; mouvement lent d'une pochette 16:9 sans bord vide |
 | 161 | Pochettes animées : nom libre détecté (WebP avant GIF), cover / folder prioritaires, fixe ou abîmé refusé ; bouton de la Vue immersive, réglage et Stream Deck synchronisés, mode Streamer |
+| 162 | RangeStream (Google Drive) : octets identiques en lecture et en sauts, cache sans requête, 200 / 206, 429, 401, coupure, éviction LRU sans toucher au fichier lu |
 | 201 | Tags : FLAC (Vorbis + PICTURE), ID3v2 (WAV, DSF), MP4 |
 | 202 | Bibliothèque SQLite : import, albums, recherche plein texte, playlists |
 | 203 | Veille de dossiers : ajout, suppression, sous-dossiers |

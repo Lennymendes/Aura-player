@@ -59,6 +59,7 @@ public:
         bool ok = false;
         juce::String method, path, body;
         juce::StringPairArray params;
+        juce::StringPairArray headers;      // names in lower case ("range", "authorization"...)
     };
     static Request readRequest (juce::StreamingSocket& s);
     static void send (juce::StreamingSocket& s, int status, const juce::String& mime, const void* data, size_t size, const char* cacheControl = "no-store");

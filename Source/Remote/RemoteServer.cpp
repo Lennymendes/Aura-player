@@ -180,6 +180,9 @@ RemoteServer::Request RemoteServer::readRequest (juce::StreamingSocket& s)
     if (method == "POST" && ! body.trimStart().startsWith ("{")) addPairs (body.trim());
 
 
+    for (int i = 1; i < lines.size(); ++i)
+        if (lines[i].containsChar (':'))
+            r.headers.set (lines[i].upToFirstOccurrenceOf (":", false, false).trim().toLowerCase(), lines[i].fromFirstOccurrenceOf (":", false, false).trim());
     // "Authorization: Bearer <token>" (the Stream Deck plugin) counts as ?k=
     for (auto& l : lines)
         if (l.startsWithIgnoreCase ("authorization:") && ! params.containsKey ("k"))
