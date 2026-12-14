@@ -61,6 +61,8 @@ namespace
         }
         out.pcm = cap->capturedInt;
         out.dsd = cap->capturedDsd;
+        // the silence after the end depends on when the loop saw the engine stop: not part of the comparison
+        while (! out.pcm.empty() && out.pcm.back() == 0) out.pcm.pop_back();
         out.rate = cap->config.sampleRate;
         return out;
     }
@@ -129,7 +131,11 @@ NX_TEST_SECTION (165, "Google Drive, lecture : FLAC 24/192 enchaîné sans blanc
 
     // 2. DXD and DSD
     const auto c = play ({ local (dxd) }, unified), d = play ({ remote ("dxd") }, unified);
-    t.check (! c.pcm.empty() && c.pcm == d.pcm && d.rate == 352800.0, "DXD 352,8 kHz / 24 bits : identique au disque"_t);
+    size_t firstDiff = 0;
+    while (firstDiff < std::min (c.pcm.size(), d.pcm.size()) && c.pcm[firstDiff] == d.pcm[firstDiff]) ++firstDiff;
+    t.check (! c.pcm.empty() && c.pcm == d.pcm && d.rate == 352800.0, "DXD 352,8 kHz / 24 bits : identique au disque"_t
+             + (c.pcm == d.pcm ? juce::String() : " (" + juce::String ((int) c.pcm.size()) + " / " + juce::String ((int) d.pcm.size())
+                                                  + " échantillons, écart à " + juce::String ((int) firstDiff) + ", " + juce::String (d.rate) + " Hz)"));
     const auto e = play ({ local (dsf) }, unified), f = play ({ remote ("dsf") }, unified);
     t.check ((! e.dsd.empty() || ! e.pcm.empty()) && e.dsd == f.dsd && e.pcm == f.pcm, "DSF DSD64 : identique au disque"_t);
 
