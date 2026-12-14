@@ -63,6 +63,10 @@ namespace
         out.dsd = cap->capturedDsd;
         // the silence after the end depends on when the loop saw the engine stop: not part of the comparison
         while (! out.pcm.empty() && out.pcm.back() == 0) out.pcm.pop_back();
+        // ... nor the silence before the first block arrived (a slow start on the network): only the music is compared
+        size_t lead = 0;
+        while (lead + 1 < out.pcm.size() && out.pcm[lead] == 0 && out.pcm[lead + 1] == 0) lead += 2;
+        out.pcm.erase (out.pcm.begin(), out.pcm.begin() + (std::ptrdiff_t) lead);
         out.rate = cap->config.sampleRate;
         return out;
     }
@@ -145,4 +149,102 @@ NX_TEST_SECTION (165, "Google Drive, lecture : FLAC 24/192 enchaîné sans blanc
     const size_t tail = (size_t) (0.4 * 192000) * 2;
     const bool seekSame = g.pcm.size() > tail && h.pcm.size() > tail && std::equal (g.pcm.end() - (std::ptrdiff_t) tail, g.pcm.end(), h.pcm.end() - (std::ptrdiff_t) tail);
     t.check (seekSame, "saut à 0,5 s : la suite identique au disque"_t);
+}
+
+// The real failure on a Mac (Google Drive, December 14th): sound gone after ~34 s, track changes ignored, Aura frozen when
+// quitting. The whole chain on a fake Drive: a track that fails half-way (HTTP 500 after its first block), the move to
+// the next one, a track whose network hangs, a change of track while it hangs, then closing everything at once.
+NX_TEST_SECTION (167, "Google Drive, incidents : erreur réseau en cours de piste, piste suivante, réseau bloqué, changement de piste immédiat, fermeture sans blocage")
+{
+    const auto dir = t.tempDir.getChildFile ("gdrive167");
+    dir.deleteRecursively();
+    dir.createDirectory();
+    const auto f1 = dir.getChildFile ("t1.wav"), f2 = dir.getChildFile ("t2.wav"), f3 = dir.getChildFile ("t3.wav");
+    nxtest::writeWavInts (f1, nxtest::randomPcm (96000 * 4, 2, 24, 1671), 2, 96000.0, 24, 24, false);   // 2,3 Mo : 3 blocs
+    nxtest::writeWavInts (f2, nxtest::randomPcm (96000, 2, 24, 1672), 2, 96000.0, 24, 24, false);
+    nxtest::writeWavInts (f3, nxtest::randomPcm (96000 * 3, 2, 24, 1673), 2, 96000.0, 24, 24, false);
+    std::map<juce::String, juce::File> byId { { "t1", f1 }, { "t2", f2 }, { "t3", f3 }, { "t4", f2 } };
+    std::atomic<bool> hang { true }, askedT4 { false };
+    nxtest::MockHttpServer drive ([&] (const nx::RemoteServer::Request& req)
+    {
+        const auto id = req.path.fromLastOccurrenceOf ("/", false, false);
+        if (byId.count (id) == 0) return nxtest::FakeResponse::json (404, "{}");
+        if (id == "t4") askedT4 = true;
+        const auto from = req.headers["range"].fromFirstOccurrenceOf ("=", false, false).getLargeIntValue();
+        if (id == "t1" && from >= nx::CachedFile::blockSize) return nxtest::FakeResponse::json (500, "{}");   // fails half-way
+        if (id == "t3")
+            for (int i = 0; i < 80 && hang.load(); ++i) juce::Thread::sleep (100);                            // hangs (8 s at most)
+        juce::MemoryBlock mb;
+        byId[id].loadFileAsData (mb);
+        return nxtest::rangeResponse (mb, req.headers["range"], true);
+    });
+    nx::GoogleEndpoints ep;
+    ep.drive = drive.base() + "/drive/v3";
+    ep.token = drive.base() + "/token";
+    nx::CredentialStore creds (dir.getChildFile ("accounts.json"));
+    creds.set ("gdrive", "client_id", "cid");
+    creds.set ("gdrive", "client_secret", "GOCSPX-x");
+    creds.set ("gdrive", "refresh_token", "1//r");
+    creds.set ("gdrive", "access_token", "ya29.incident-access-token");
+    creds.set ("gdrive", "expires_at", juce::String (juce::Time::currentTimeMillis() + 3600000));
+    nx::Library lib;
+    juce::String err;
+    lib.openInMemory (dir.getChildFile ("lib"), err);
+    auto unified = std::make_unique<nx::UnifiedMediaProvider> (lib, creds);
+    auto gdOwned = std::make_unique<nx::GoogleDriveProvider> (creds, dir.getChildFile ("cache"), ep);
+    gdOwned->retryMs = { 5, 10 };
+    unified->addProvider (std::move (gdOwned));
+    auto remote = [&] (const juce::String& id)
+    {
+        nx::DriveItem d;
+        d.id = id;
+        d.size = byId[id].getSize();
+        d.modified = 1700000000000;
+        nx::TrackInfo tr;
+        tr.source = "gdrive";
+        tr.externalId = id;
+        tr.uri = nx::GoogleDriveProvider::trackUri (d);
+        tr.title = id;
+        return unified->toPlayable (tr);
+    };
+
+    auto c = std::make_unique<nx::CaptureBackend>();
+    auto* cap = c.get();
+    auto engine = std::make_unique<nx::PlaybackEngine> (std::move (c));
+    auto* u = unified.get();
+    engine->streamResolver = [u] (const nx::PlayableItem& i) { return u->openStream (i); };
+    engine->setQueue ({ remote ("t1"), remote ("t2"), remote ("t3"), remote ("t4") }, 0, true);
+    auto runUntil = [&] (std::function<bool()> done, int ms)
+    {
+        const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
+        while (juce::Time::getMillisecondCounter() < until)
+        {
+            engine->serviceMessageThread();
+            if (done()) return true;
+            if (cap->isRunning()) cap->pump (512);
+            juce::Thread::sleep (2);
+        }
+        return false;
+    };
+    // 1. t1 fails after its first block: playback goes on with t2 instead of stopping there
+    const bool movedOn = runUntil ([&] { return engine->getCurrentIndex() >= 1; }, 15000);
+    // 2. t3: its network hangs; asking for another track while it waits is obeyed at once
+    engine->playIndex (2);
+    runUntil ([] { return false; }, 400);
+    const auto t0 = juce::Time::getMillisecondCounter();
+    engine->playIndex (3);
+    // obeyed = the decoder left the hanging read and is already fetching t4 (never asked for before)
+    const bool changed = runUntil ([&] { return askedT4.load(); }, 3000);
+    const auto changeMs = juce::Time::getMillisecondCounter() - t0;
+    // 3. back to the hanging one, then close everything while it waits
+    engine->playIndex (2);
+    runUntil ([] { return false; }, 400);
+    const auto t1 = juce::Time::getMillisecondCounter();
+    engine.reset();
+    unified.reset();
+    const auto closeMs = juce::Time::getMillisecondCounter() - t1;
+    hang = false;
+    t.check (movedOn, "erreur réseau au milieu de la piste : la lecture passe à la suivante"_t);
+    t.check (changed && changeMs < 2000, "réseau bloqué : le changement de piste répond tout de suite ("_t + juce::String ((int) changeMs) + " ms)");
+    t.check (closeMs < 2000, "fermeture pendant l'attente du réseau : ni blocage ni longue attente ("_t + juce::String ((int) closeMs) + " ms)");
 }

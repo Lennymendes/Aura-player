@@ -157,7 +157,23 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
     cache.setMaxBytes (64ll << 20);
     t.check (lru, "cache borné : les plus anciens partent, jamais le fichier en cours de lecture ; libéré, il part aussi"_t);
 
-    // 5. a network that hangs: the decoder thread asked to stop leaves its read at once (a thread killed in the wait
+    // 5. a read that straddles a block already cached and the next one, missing: the request for the next one used to be
+    //    cancelled at every attempt ("a seek back"), and playback stopped there for good (real Drive, ~34 s in)
+    bool straddle;
+    {
+        auto o = fast;
+        o.readAheadBytes = 0;                           // only what is read: block 0 cached, block 1 not
+        o.readTimeoutMs = 4000;
+        nx::RangeStream s (cache.acquire ("straddle", (juce::int64) data.getSize()), fetcher ("/s"), o);
+        char head[100], cross[100];
+        straddle = s.read (head, 100) == 100 && same (data, 0, head, 100);
+        const auto at = nx::CachedFile::blockSize - 10;
+        s.setPosition (at);
+        straddle = straddle && s.read (cross, 100) == 100 && same (data, at, cross, 100) && ! s.isExhausted();
+    }
+    t.check (straddle, "lecture à cheval sur un bloc en cache et le suivant : le suivant est bien téléchargé"_t);
+
+    // 6. a network that hangs: the decoder thread asked to stop leaves its read at once (a thread killed in the wait
     //    kept the stream's lock: Aura froze when quitting), and closing the stream does not wait for the request
     struct Reader final : juce::Thread
     {

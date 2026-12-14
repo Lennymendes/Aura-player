@@ -104,6 +104,7 @@ std::unique_ptr<juce::InputStream> GoogleDriveProvider::openStream (const TrackI
     o.onUnauthorized = [this] { return auth.refreshNow(); };
     o.retryMs = retryMs;
     o.logName = "Google Drive";
+    o.threadName = "Aura Drive lecture";
     return std::make_unique<RangeStream> (cache.acquire (cacheKey (id, parts[2].getLargeIntValue()), size), fetcherFor (id), o);
 }
 
@@ -243,13 +244,15 @@ void GoogleDriveProvider::setFolders (const std::vector<DriveFolder>& folders)
 //==============================================================================
 juce::String GoogleDriveProvider::coverFor (const juce::String& folderId, Library& library)
 {
-    static std::mutex coverLock;                                 // one download per folder, not one per track
-    std::lock_guard<std::mutex> l (coverLock);
+    // one download per folder, and no lock held during it: the other readers of that folder wait for its result
+    static const juce::String pending ("\x01");
     juce::String fileId;
     {
-        std::lock_guard<std::mutex> s (stateLock);
-        if (const auto it = coverKeys.find (folderId); it != coverKeys.end()) return it->second;
+        std::unique_lock<std::mutex> s (stateLock);
+        coverReady.wait_for (s, std::chrono::seconds (30), [&] { auto it = coverKeys.find (folderId); return it == coverKeys.end() || it->second != pending; });
+        if (const auto it = coverKeys.find (folderId); it != coverKeys.end()) return it->second == pending ? juce::String() : it->second;
         if (const auto it = folderCovers.find (folderId); it != folderCovers.end()) fileId = it->second;
+        coverKeys[folderId] = pending;
     }
     juce::String key;
     juce::MemoryBlock mb;
@@ -258,8 +261,11 @@ juce::String GoogleDriveProvider::coverFor (const juce::String& folderId, Librar
         const auto* b = static_cast<const uint8_t*> (mb.getData());
         key = library.storeArtwork (mb, mb.getSize() > 4 && b[0] == 0x89 && b[1] == 'P' ? "image/png" : "image/jpeg");
     }
-    std::lock_guard<std::mutex> s (stateLock);
-    coverKeys[folderId] = key;
+    {
+        std::lock_guard<std::mutex> s (stateLock);
+        coverKeys[folderId] = key;
+    }
+    coverReady.notify_all();
     return key;
 }
 
@@ -271,6 +277,7 @@ bool GoogleDriveProvider::readTrack (const DriveItem& item, const juce::String& 
     o.readAheadBytes = 0;                                        // only the blocks the tag / header readers ask for
     o.onUnauthorized = [this] { return auth.refreshNow(); };
     o.retryMs = retryMs;
+    o.threadName = "Aura Drive tags";
     TagData tags;
     {
         RangeStream s (file, fetcherFor (item.id), o);
@@ -304,6 +311,7 @@ void GoogleDriveProvider::indexFiles (Library& library, std::vector<std::pair<Dr
     std::atomic<size_t> next { 0 };
     auto worker = [&]
     {
+        juce::Thread::setCurrentThreadName ("Aura Drive index");
         for (size_t i; (i = next++) < files.size() && ! cancelled.load(); )
         {
             const auto& [item, folderId] = files[i];
@@ -432,16 +440,25 @@ bool GoogleDriveProvider::syncChanges (Library& library, bool& expired)
                 const auto id = c.getProperty ("fileId", {}).toString();
                 const auto item = DriveItem::fromJson (c.getProperty ("file", {}));
                 const bool gone = (bool) c.getProperty ("removed", false) || item.trashed;
-                std::lock_guard<std::mutex> l (stateLock);
                 juce::String parent;
-                for (auto& pid : item.parents) if (knownFolders.count (pid) > 0) parent = pid;
-                if (item.isFolder() || knownFolders.count (id) > 0)
+                bool knownFolder;
                 {
-                    folderChanged = folderChanged || knownFolders.count (id) > 0 || parent.isNotEmpty();
+                    std::lock_guard<std::mutex> l (stateLock);            // the state only: the library is called outside it
+                    for (auto& pid : item.parents) if (knownFolders.count (pid) > 0) parent = pid;
+                    knownFolder = knownFolders.count (id) > 0;
+                    if (! item.isFolder() && ! knownFolder && ! gone && parent.isNotEmpty() && isCoverName (item.name))
+                    {
+                        folderCovers[parent] = item.id;
+                        coverKeys.erase (parent);
+                        continue;
+                    }
+                }
+                if (item.isFolder() || knownFolder)
+                {
+                    folderChanged = folderChanged || knownFolder || parent.isNotEmpty();
                     continue;
                 }
                 if (gone || parent.isEmpty()) { library.remove (service, id); continue; }   // deleted, trashed, moved away
-                if (isCoverName (item.name)) { folderCovers[parent] = item.id; coverKeys.erase (parent); continue; }
                 if (! isIndexable (item.name) || excluded.count (id) > 0) continue;
                 const auto existing = library.findTrack (service, id);
                 if (existing && existing->modified == item.modified && existing->fileSize == item.size) continue;

@@ -3,6 +3,7 @@
 #include "Http.h"
 #include "StreamingProviders.h"
 #include "../Core/Secrets.h"
+#include "../Core/AudioLog.h"
 #include "../Core/Text.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <random>
@@ -139,7 +140,15 @@ bool GoogleAuth::signIn (juce::String& error, int timeoutMs)
 
 bool GoogleAuth::refreshNow()
 {
-    std::lock_guard<std::mutex> l (refreshLock);
+    // one refresh at a time, without holding a lock over the network: the others wait for its result (20 s at most)
+    if (refreshing.exchange (true))
+    {
+        const auto before = creds.get (service, "access_token");
+        for (int i = 0; i < 400 && refreshing.load(); ++i) juce::Thread::sleep (50);
+        return creds.get (service, "access_token") != before;
+    }
+    struct Done { std::atomic<bool>& f; ~Done() { f = false; } } done { refreshing };
+    audioLog ("Google Drive : renouvellement du jeton d'acces");
     const auto refresh = creds.get (service, "refresh_token");
     if (refresh.isEmpty()) return false;
     juce::StringPairArray f;

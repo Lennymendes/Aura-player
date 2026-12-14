@@ -112,7 +112,8 @@ public:
         std::function<bool()> onUnauthorized;          // 401: get a new token (true = try again)
         std::vector<int> retryMs { 500, 1000, 2000, 4000, 8000, 16000 };
         int readTimeoutMs = 30000;                     // a read gives up (and the decoder reports it) after this
-        juce::String logName;                          // "Google Drive": errors and waits go to audio.log
+        juce::String logName;                          // "Google Drive": errors and waits go to the log
+        juce::String threadName = "Aura flux reseau";  // the fetching thread's name (stackshots, debuggers)
     };
 
     RangeStream (std::shared_ptr<CachedFile> file, RangeFetcher fetch, Options options);
@@ -120,9 +121,11 @@ public:
     ~RangeStream() override;
 
     juce::int64 getTotalLength() override { return file->getSize(); }
-    bool isExhausted() override { return position >= file->getSize(); }
+    /** Also true once a read gave up (network error, time-out, the reader thread asked to stop): a decoder looping on
+        empty reads stops there. A seek clears it. */
+    bool isExhausted() override { return position >= file->getSize() || aborted.load(); }
     int read (void* dest, int numBytes) override;
-    juce::int64 getPosition() override { return position; }
+    juce::int64 getPosition() override { return position.load(); }
     bool setPosition (juce::int64 pos) override;
 
     /** Waits (up to timeoutMs) until [offset, offset + length) is in the cache: a preload, or the tags of a file. */
@@ -133,16 +136,19 @@ public:
 private:
     void run();
     bool fetchRun (int firstBlock, int lastBlock);
+    bool stillWanted (int block, juce::int64 offset, juce::int64 length) const;
+    void log (const juce::String& line) const;
 
     std::shared_ptr<CachedFile> file;
     RangeFetcher fetch;
     Options options;
-    juce::int64 position = 0;
+    std::atomic<juce::int64> position { 0 };
     std::atomic<juce::int64> want { 0 }, wantEnd { 0 };   // what is needed now: [want, wantEnd) then the read-ahead
-    std::atomic<bool> quit { false }, failed { false };
+    std::atomic<bool> quit { false }, failed { false }, aborted { false };
     std::atomic<int> requests { 0 };
-    std::mutex lock;
+    std::mutex readerLock, wakeLock;                     // each waits on its own (see the .cpp)
     std::condition_variable wake, progress;
+    mutable std::mutex errorLock;
     juce::String error;
     std::thread worker;
 };

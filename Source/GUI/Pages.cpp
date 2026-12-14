@@ -968,6 +968,7 @@ void SourcePage::buildGoogleDrive()
                 const auto arg = sourceArg;
                 juce::Thread::launch ([safe, drive, folderId, arg]
                 {
+                    juce::Thread::setCurrentThreadName ("Aura Drive dossiers");
                     juce::String err;
                     auto items = drive->listFolder (folderId, err);
                     juce::MessageManager::callAsync ([safe, items, folderId, arg, err]
@@ -2391,6 +2392,7 @@ void SettingsPage::buildLibrary()
                 ctx.showMessage ("Connexion dans votre navigateur…"_t);
                 juce::Thread::launch ([safe, drive]
                 {
+                    juce::Thread::setCurrentThreadName ("Aura Google connexion");
                     juce::String err;
                     const bool ok = drive->getAuth().signIn (err);
                     juce::MessageManager::callAsync ([safe, ok, err]

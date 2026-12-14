@@ -844,6 +844,7 @@ void AppController::syncGoogleDrive()
     if (drive == nullptr || ! isPremium() || ! drive->isSignedIn() || drive->getFolders().empty() || driveSyncRunning.exchange (true)) return;
     juce::Thread::launch ([this, drive]
     {
+        juce::Thread::setCurrentThreadName ("Aura Drive sync");
         drive->sync (lib);                    // rows appear as they are read (Library::notifyChanged)
         driveSyncRunning = false;
     });

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include "../Audio/SacdIso.h"
 #include "../Core/AudioLog.h"
+#include "../Core/ReadInterrupt.h"
 #include "../Audio/MemoryPlayStream.h"
 #include "../Audio/CueSheet.h"
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -214,7 +215,12 @@ PlaybackEngine::~PlaybackEngine()
     stopTimer();
     stopDeviceWorker();
     signalThreadShouldExit();
-    stopThread (4000);
+    notify();
+    // never killed: a thread killed while it holds a lock (a stream's, the disk cache's) leaves it locked for ever and the
+    // close then freezes (macOS does not release them). Every stream gives up within 100 ms of the request.
+    if (! waitForThreadToExit (10000))
+        audioLog ("Moteur : le decodeur met plus de 10 s a s'arreter (flux bloque ?), attente sans forcer");
+    stopThread (-1);
     std::lock_guard<std::recursive_mutex> l (deviceMutex);
     if (deviceRunning) backend->stop();
     backend->close();
@@ -580,6 +586,8 @@ PlaybackPlan PlaybackEngine::getCurrentPlan() const
 //==============================================================================
 void PlaybackEngine::run()
 {
+    // a network stream waiting for its data lets go as soon as something else is asked (new track, seek, stop)
+    readinterrupt::check = [this] { return flushGen.load() != decoderGen || stopDecoding.load(); };
     while (! threadShouldExit())
     {
         FlushCommand cmd;

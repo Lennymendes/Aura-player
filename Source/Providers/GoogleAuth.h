@@ -8,7 +8,7 @@
 
 #include "MediaProvider.h"
 #include <functional>
-#include <mutex>
+#include <atomic>
 
 namespace nx
 {
@@ -64,7 +64,7 @@ private:
 
     CredentialStore& creds;
     GoogleEndpoints endpoints;
-    std::mutex refreshLock;
+    std::atomic<bool> refreshing { false };
 };
 
 } // namespace nx

@@ -1,6 +1,7 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "RangeStream.h"
 #include "../Core/AudioLog.h"
+#include "../Core/ReadInterrupt.h"
 #include <algorithm>
 
 namespace nx
@@ -247,15 +248,20 @@ RangeFetcher httpRangeFetcher (juce::URL url, std::function<juce::String()> head
 RangeStream::RangeStream (std::shared_ptr<CachedFile> f, RangeFetcher fetcher, Options o)
     : file (std::move (f)), fetch (std::move (fetcher)), options (std::move (o))
 {
-    worker = std::thread ([this] { run(); });
+    worker = std::thread ([this]
+    {
+        juce::Thread::setCurrentThreadName (options.threadName);           // never an anonymous thread in a stackshot
+        run();
+    });
 }
 
+// Locks: none is ever held while waiting for the network, writing a log, joining or calling the fetcher. The reader waits
+// on readerLock (its own: a reader thread stopped in that wait blocks nobody), the worker on wakeLock (its own); the
+// shared state is atomic; errorLock guards one string, for an instant. Notifications are sent without a lock: every wait
+// is a short slice, so a missed one costs at most that slice.
 RangeStream::~RangeStream()
 {
-    {
-        std::lock_guard<std::mutex> l (lock);
-        quit = true;
-    }
+    quit = true;
     wake.notify_all();
     progress.notify_all();
     if (worker.joinable())
@@ -267,19 +273,22 @@ RangeStream::~RangeStream()
 
 juce::String RangeStream::getError() const
 {
-    std::lock_guard<std::mutex> l (const_cast<std::mutex&> (lock));
+    std::lock_guard<std::mutex> l (errorLock);
     return error;
+}
+
+void RangeStream::log (const juce::String& line) const
+{
+    if (options.logName.isNotEmpty()) audioLog (options.logName + " : " + line);
 }
 
 bool RangeStream::setPosition (juce::int64 pos)
 {
     position = juce::jlimit ((juce::int64) 0, file->getSize(), pos);
-    {
-        std::lock_guard<std::mutex> l (lock);
-        want = position;
-        wantEnd = position;
-        failed = false;                                                     // a seek tries again
-    }
+    want = position.load();
+    wantEnd = position.load();
+    failed = false;                                                         // a seek tries again
+    aborted = false;
     wake.notify_all();
     return true;
 }
@@ -289,43 +298,45 @@ bool RangeStream::fetchRange (juce::int64 offset, juce::int64 length, int timeou
     offset = juce::jlimit ((juce::int64) 0, file->getSize(), offset);
     length = std::min (length, file->getSize() - offset);
     if (file->hasRange (offset, length)) return true;
-    std::unique_lock<std::mutex> l (lock);
     want = offset;
     wantEnd = offset + length;
     failed = false;
     wake.notify_all();
-    // in slices: the decoder thread asked to stop (engine stopping, app quitting) leaves at once. A thread killed while
-    // waiting here would keep this lock for ever, and the stream could never be closed.
-    const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) timeoutMs;
+    // in slices: a reader with something better to do (app quitting, another track or a seek asked) leaves at once
+    const auto start = juce::Time::getMillisecondCounter();
     bool logged = false;
-    while (! progress.wait_for (l, std::chrono::milliseconds (100), [&] { return quit.load() || failed.load() || file->hasRange (offset, length); }))
+    for (;;)
     {
-        if (juce::Thread::currentThreadShouldExit()) return false;
-        const auto now = juce::Time::getMillisecondCounter();
-        if (now >= until) break;
-        if (! logged && options.logName.isNotEmpty() && now + (juce::uint32) timeoutMs - until > 3000)
+        if (quit.load() || failed.load() || file->hasRange (offset, length)) break;
+        if (readinterrupt::requested()) { aborted = true; log ("lecture interrompue (autre piste, saut ou arret)"); return false; }
+        const auto waited = juce::Time::getMillisecondCounter() - start;
+        if (waited >= (juce::uint32) timeoutMs) break;
+        if (! logged && waited > 3000)
         {
             logged = true;
-            audioLog (options.logName + " : lecture en attente du réseau (octet " + juce::String (offset) + ", " + juce::String (requests.load()) + " requête(s))");
+            log ("lecture en attente du reseau (octet " + juce::String (offset) + ", " + juce::String (requests.load()) + " requete(s))");
         }
+        std::unique_lock<std::mutex> l (readerLock);
+        progress.wait_for (l, std::chrono::milliseconds (100));
     }
     const bool ok = file->hasRange (offset, length);
-    if (! ok && options.logName.isNotEmpty())
-        audioLog (options.logName + " : lecture abandonnée à l'octet " + juce::String (offset) + (error.isNotEmpty() ? " (" + error + ")" : juce::String (" (délai dépassé)")));
+    if (! ok)
+    {
+        aborted = true;                                // the decoder sees the end of the stream: no endless loop of empty reads
+        const auto why = getError();
+        log ("lecture abandonnee a l'octet " + juce::String (offset) + (why.isNotEmpty() ? " (" + why + ")" : juce::String (" (delai depasse)")));
+    }
     return ok;
 }
 
 int RangeStream::read (void* dest, int numBytes)
 {
     const auto n = (int) std::min<juce::int64> (numBytes, file->getSize() - position);
-    if (n <= 0) return 0;
+    if (n <= 0 || aborted.load()) return 0;
     if (! file->hasRange (position, n) && ! fetchRange (position, n, options.readTimeoutMs)) return 0;   // error or time-out: the decoder stops
     if (! file->read (position, dest, n)) return 0;
     position += n;
-    {
-        std::lock_guard<std::mutex> l (lock);
-        if (want < position) { want = position; wantEnd = position; }      // the read-ahead follows the reader
-    }
+    if (want.load() < position) { want = position.load(); wantEnd = position.load(); }   // the read-ahead follows the reader
     wake.notify_all();
     return n;
 }
@@ -335,28 +346,35 @@ void RangeStream::run()
     const auto bs = CachedFile::blockSize;
     while (! quit.load())
     {
-        int first, last;
+        const auto from = (int) (want.load() / bs);
+        const auto horizon = (int) (std::min (file->getSize(), std::max (wantEnd.load(), want.load() + options.readAheadBytes)) / bs);
+        const int first = failed.load() ? file->numBlocks() : file->firstMissing (from);
+        if (first >= file->numBlocks() || first > horizon)
         {
-            std::unique_lock<std::mutex> l (lock);
-            const auto from = (int) (want.load() / bs);
-            const auto horizon = (int) (std::min (file->getSize(), std::max (wantEnd.load(), want.load() + options.readAheadBytes)) / bs);
-            first = failed.load() ? file->numBlocks() : file->firstMissing (from);
-            if (first >= file->numBlocks() || first > horizon)
-            {
-                wake.wait_for (l, std::chrono::milliseconds (250));
-                continue;
-            }
-            // one request: at most 8 MB of missing blocks in a row
-            last = first;
-            while (last + 1 < file->numBlocks() && last + 1 <= horizon && last - first < 7 && ! file->hasBlock (last + 1)) ++last;
+            std::unique_lock<std::mutex> l (wakeLock);
+            wake.wait_for (l, std::chrono::milliseconds (100));
+            continue;
         }
+        // one request: at most 8 MB of missing blocks in a row
+        int last = first;
+        while (last + 1 < file->numBlocks() && last + 1 <= horizon && last - first < 7 && ! file->hasBlock (last + 1)) ++last;
         if (! fetchRun (first, last))
         {
-            std::lock_guard<std::mutex> l (lock);
             failed = true;
             progress.notify_all();
         }
     }
+}
+
+bool RangeStream::stillWanted (int block, juce::int64 offset, juce::int64 length) const
+{
+    const auto w = want.load();
+    if (quit.load() || w >= offset + length + options.readAheadBytes) return false;      // a seek far ahead
+    // a seek back: the reader needs a missing block before this one. Only missing: a read that straddles the end of a
+    // block already there and the start of this one is exactly what this request is for (it used to be cancelled here,
+    // at every attempt: playback stopped there for good)
+    const int wb = (int) (w / CachedFile::blockSize);
+    return wb >= block || file->firstMissing (wb) >= block;
 }
 
 bool RangeStream::fetchRun (int firstBlock, int lastBlock)
@@ -375,6 +393,7 @@ bool RangeStream::fetchRun (int firstBlock, int lastBlock)
         block.clear();
         bool cancelled = false;
         ++requests;
+        const auto t0 = juce::Time::getMillisecondCounter();
         const int status = fetch (offset, length, [&] (const void* data, size_t n)
         {
             auto* p = static_cast<const char*> (data);
@@ -393,29 +412,44 @@ bool RangeStream::fetchRun (int firstBlock, int lastBlock)
                     progress.notify_all();
                 }
             }
-            // a seek elsewhere: this request is no longer what the reader needs
-            const auto w = want.load();
-            if (quit.load() || w < offset || w >= offset + length + options.readAheadBytes) { cancelled = true; return false; }
+            if (! stillWanted (b, offset, length)) { cancelled = true; return false; }   // a seek elsewhere
             return true;
         });
-        if (quit.load() || cancelled || b > lastBlock) return true;
-        if (status == 401 && ! refreshed && options.onUnauthorized && options.onUnauthorized()) { refreshed = true; continue; }
+        const auto ms = juce::Time::getMillisecondCounter() - t0;
+        if (quit.load()) return true;
+        if (cancelled)
+        {
+            log ("requete " + juce::String (offset) + "+" + juce::String (length) + " annulee (saut) apres " + juce::String ((int) ms) + " ms");
+            return true;
+        }
+        if (b > lastBlock)
+        {
+            if (ms > 2000) log ("requete " + juce::String (offset) + "+" + juce::String (length) + " : HTTP " + juce::String (status) + ", " + juce::String ((int) ms) + " ms");
+            return true;
+        }
+        if (status == 401 && ! refreshed && options.onUnauthorized)
+        {
+            log ("HTTP 401 : jeton renouvele");
+            if (options.onUnauthorized()) { refreshed = true; continue; }
+        }
         const bool retry = status == 0 || status == 200 || status == 206 || status == 403 || status == 429 || status >= 500;
         const auto what = status == 0 ? juce::String ("connexion perdue") : "HTTP " + juce::String (status);
-        if (options.logName.isNotEmpty())
-            audioLog (options.logName + " : " + what + " (octets " + juce::String (offset) + "+" + juce::String (length) + ", essai "
-                      + juce::String ((int) attempt + 1) + ")");
+        log (what + " (octets " + juce::String (offset) + "+" + juce::String (length) + ", " + juce::String ((int) ms) + " ms, essai "
+             + juce::String ((int) attempt + 1) + ")");
         if (! retry || attempt >= options.retryMs.size())
         {
-            std::lock_guard<std::mutex> l (lock);
+            std::lock_guard<std::mutex> l (errorLock);
             error = what;
             return false;
         }
-        // a pause that grows, with a random part (several streams must not retry together); a seek ends it
-        const int pause = options.retryMs[attempt++] + juce::Random::getSystemRandom().nextInt (250);
-        std::unique_lock<std::mutex> l (lock);
+        // a pause that grows, with a random part (several streams must not retry together); a seek or the end cut it short
+        const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) (options.retryMs[attempt++] + juce::Random::getSystemRandom().nextInt (250));
         const auto w = want.load();
-        wake.wait_for (l, std::chrono::milliseconds (pause), [&] { return quit.load() || want.load() != w; });
+        while (juce::Time::getMillisecondCounter() < until && ! quit.load() && want.load() == w)
+        {
+            std::unique_lock<std::mutex> l (wakeLock);
+            wake.wait_for (l, std::chrono::milliseconds (100));
+        }
         if (want.load() != w) return true;
     }
     return true;

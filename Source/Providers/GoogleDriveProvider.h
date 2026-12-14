@@ -117,7 +117,8 @@ private:
     juce::String syncError;
     std::map<juce::String, juce::String> knownFolders;     // folder id -> name, below the selected folders
     std::map<juce::String, juce::String> folderCovers;     // folder id -> cover file id ("" = none)
-    std::map<juce::String, juce::String> coverKeys;        // folder id -> artwork key, once downloaded
+    std::map<juce::String, juce::String> coverKeys;        // folder id -> artwork key, once downloaded ("\x01": under way)
+    std::condition_variable coverReady;
 };
 
 } // namespace nx
