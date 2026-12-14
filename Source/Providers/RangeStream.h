@@ -112,7 +112,7 @@ public:
         std::function<bool()> onUnauthorized;          // 401: get a new token (true = try again)
         std::vector<int> retryMs { 500, 1000, 2000, 4000, 8000, 16000 };
         int readTimeoutMs = 30000;                     // a read gives up (and the decoder reports it) after this
-        juce::String logName;                          // "Google Drive": errors and waits go to the log
+        std::function<void (const juce::String&)> logger;   // the stream's life (requests, waits, seeks, errors), if wanted
         juce::String threadName = "Aura flux reseau";  // the fetching thread's name (stackshots, debuggers)
     };
 

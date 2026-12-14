@@ -346,10 +346,20 @@ private:
             audioLog (label + "format virtuel actuel : " + describe (s.virt));
             audioLog (label + "format physique actuel : " + describe (s.physical));
             const auto formats = getArray<AudioStreamRangedDescription> (s.id, kAudioStreamPropertyAvailablePhysicalFormats, kAudioObjectPropertyScopeGlobal);
-            int shown = 0;
-            for (auto& f : formats)
-                if (shown++ < 40)
-                    audioLog (label + "physique disponible : " + describe (f.mFormat) + " (" + formatRate (f.mSampleRateRange.mMinimum) + " a " + formatRate (f.mSampleRateRange.mMaximum) + ")");
+            // the list once per session and per distinct list: it used to fill audio.log at every track (40 lines each)
+            juce::String list;
+            for (auto& f : formats) list << describe (f.mFormat) << "|" << formatRate (f.mSampleRateRange.mMinimum) << "|";
+            static juce::StringArray listed;
+            if (listed.contains (list))
+                audioLog (label + juce::String ((int) formats.size()) + " formats physiques (deja listes plus haut)");
+            else
+            {
+                listed.add (list);
+                int shown = 0;
+                for (auto& f : formats)
+                    if (shown++ < 40)
+                        audioLog (label + "physique disponible : " + describe (f.mFormat) + " (" + formatRate (f.mSampleRateRange.mMinimum) + " a " + formatRate (f.mSampleRateRange.mMaximum) + ")");
+            }
             if (formats.empty()) audioLog (label + "aucun format physique disponible (liste vide)");
 
             const AudioStreamBasicDescription* best = nullptr;

@@ -269,6 +269,8 @@ RangeStream::~RangeStream()
         cancelHttpRangeFetch (worker.get_id());        // a request stalled on the network: ended now, not at its time-out
         worker.join();
     }
+    log (juce::String::fromUTF8 ("fermeture à l'octet ") + juce::String (position.load()) + " / " + juce::String (file->getSize())
+         + ", " + juce::String (requests.load()) + juce::String::fromUTF8 (" requête(s)"));
 }
 
 juce::String RangeStream::getError() const
@@ -279,12 +281,14 @@ juce::String RangeStream::getError() const
 
 void RangeStream::log (const juce::String& line) const
 {
-    if (options.logName.isNotEmpty()) audioLog (options.logName + " : " + line);
+    if (options.logger) options.logger (line);
 }
 
 bool RangeStream::setPosition (juce::int64 pos)
 {
-    position = juce::jlimit ((juce::int64) 0, file->getSize(), pos);
+    const auto to = juce::jlimit ((juce::int64) 0, file->getSize(), pos);
+    if (std::abs (to - position.load()) > CachedFile::blockSize) log (juce::String::fromUTF8 ("saut à l'octet ") + juce::String (to));
+    position = to;
     want = position.load();
     wantEnd = position.load();
     failed = false;                                                         // a seek tries again
@@ -308,13 +312,18 @@ bool RangeStream::fetchRange (juce::int64 offset, juce::int64 length, int timeou
     for (;;)
     {
         if (quit.load() || failed.load() || file->hasRange (offset, length)) break;
-        if (readinterrupt::requested()) { aborted = true; log ("lecture interrompue (autre piste, saut ou arret)"); return false; }
+        if (readinterrupt::requested())
+        {
+            if (! aborted.exchange (true)) log (juce::String::fromUTF8 ("lecture interrompue (autre piste, saut ou arrêt)"));
+            return false;
+        }
         const auto waited = juce::Time::getMillisecondCounter() - start;
         if (waited >= (juce::uint32) timeoutMs) break;
-        if (! logged && waited > 3000)
+        if (! logged && waited > 500)
         {
             logged = true;
-            log ("lecture en attente du reseau (octet " + juce::String (offset) + ", " + juce::String (requests.load()) + " requete(s))");
+            log (juce::String::fromUTF8 ("le lecteur attend le réseau depuis plus de 500 ms (octet ") + juce::String (offset) + ", "
+                 + juce::String (requests.load()) + juce::String::fromUTF8 (" requête(s))"));
         }
         std::unique_lock<std::mutex> l (readerLock);
         progress.wait_for (l, std::chrono::milliseconds (100));
@@ -324,8 +333,11 @@ bool RangeStream::fetchRange (juce::int64 offset, juce::int64 length, int timeou
     {
         aborted = true;                                // the decoder sees the end of the stream: no endless loop of empty reads
         const auto why = getError();
-        log ("lecture abandonnee a l'octet " + juce::String (offset) + (why.isNotEmpty() ? " (" + why + ")" : juce::String (" (delai depasse)")));
+        log (juce::String::fromUTF8 ("lecture abandonnée à l'octet ") + juce::String (offset)
+             + (why.isNotEmpty() ? " (" + why + ")" : juce::String::fromUTF8 (" (délai dépassé)")));
     }
+    else if (logged)
+        log (juce::String::fromUTF8 ("données reçues après ") + juce::String ((int) (juce::Time::getMillisecondCounter() - start)) + " ms");
     return ok;
 }
 
@@ -393,6 +405,7 @@ bool RangeStream::fetchRun (int firstBlock, int lastBlock)
         block.clear();
         bool cancelled = false;
         ++requests;
+        log (juce::String::fromUTF8 ("requête octets ") + juce::String (offset) + "-" + juce::String (offset + length - 1));
         const auto t0 = juce::Time::getMillisecondCounter();
         const int status = fetch (offset, length, [&] (const void* data, size_t n)
         {
@@ -419,23 +432,24 @@ bool RangeStream::fetchRun (int firstBlock, int lastBlock)
         if (quit.load()) return true;
         if (cancelled)
         {
-            log ("requete " + juce::String (offset) + "+" + juce::String (length) + " annulee (saut) apres " + juce::String ((int) ms) + " ms");
+            log (juce::String::fromUTF8 ("   annulée (saut ailleurs) après ") + juce::String ((int) ms) + " ms, " + juce::String (b - firstBlock)
+                 + " Mo reçus");
             return true;
         }
         if (b > lastBlock)
         {
-            if (ms > 2000) log ("requete " + juce::String (offset) + "+" + juce::String (length) + " : HTTP " + juce::String (status) + ", " + juce::String ((int) ms) + " ms");
+            log ("   HTTP " + juce::String (status) + " en " + juce::String ((int) ms) + " ms");
             return true;
         }
         if (status == 401 && ! refreshed && options.onUnauthorized)
         {
-            log ("HTTP 401 : jeton renouvele");
+            log (juce::String::fromUTF8 ("   HTTP 401 : jeton renouvelé"));
             if (options.onUnauthorized()) { refreshed = true; continue; }
         }
         const bool retry = status == 0 || status == 200 || status == 206 || status == 403 || status == 429 || status >= 500;
         const auto what = status == 0 ? juce::String ("connexion perdue") : "HTTP " + juce::String (status);
-        log (what + " (octets " + juce::String (offset) + "+" + juce::String (length) + ", " + juce::String ((int) ms) + " ms, essai "
-             + juce::String ((int) attempt + 1) + ")");
+        log ("   " + what + juce::String::fromUTF8 (" après ") + juce::String ((int) ms) + " ms (essai " + juce::String ((int) attempt + 1)
+             + (retry && attempt < options.retryMs.size() ? juce::String::fromUTF8 (", nouvel essai)") : juce::String::fromUTF8 (", abandon)")));
         if (! retry || attempt >= options.retryMs.size())
         {
             std::lock_guard<std::mutex> l (errorLock);

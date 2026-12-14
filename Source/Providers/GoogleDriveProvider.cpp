@@ -103,9 +103,13 @@ std::unique_ptr<juce::InputStream> GoogleDriveProvider::openStream (const TrackI
     RangeStream::Options o;
     o.onUnauthorized = [this] { return auth.refreshNow(); };
     o.retryMs = retryMs;
-    o.logName = "Google Drive";
+    const auto tag = "[" + id.substring (0, 10) + "] ";
+    o.logger = [tag] (const juce::String& line) { driveLog (tag + line); };
     o.threadName = "Aura Drive lecture";
-    return std::make_unique<RangeStream> (cache.acquire (cacheKey (id, parts[2].getLargeIntValue()), size), fetcherFor (id), o);
+    auto file = cache.acquire (cacheKey (id, parts[2].getLargeIntValue()), size);
+    driveLog (tag + "ouverture \"" + track.title + "\" (" + id + "), " + juce::String (size) + " octets, "
+              + juce::String (file->bytesPresent()) + juce::String::fromUTF8 (" déjà en cache"));
+    return std::make_unique<RangeStream> (file, fetcherFor (id), o);
 }
 
 //==============================================================================
@@ -120,7 +124,7 @@ HttpResponse GoogleDriveProvider::api (const juce::String& path, const juce::Str
         juce::StringPairArray h;
         h.set ("Authorization", "Bearer " + auth.accessToken());
         auto r = httpRequest ("GET", url, h, {}, 20000);
-        if (! r.ok()) audioLog ("Google Drive : " + path + " -> HTTP " + juce::String (r.status));
+        if (! r.ok()) driveLog ("API " + path + " -> HTTP " + juce::String (r.status) + (r.status == 0 ? juce::String (" (pas de connexion)") : juce::String()));
         if (r.status == 401 && ! refreshed) { refreshed = true; if (auth.refreshNow()) continue; }
         if (! isRateLimit (r) || attempt >= retryMs.size() || cancelled.load()) return r;
         const int wait = retryMs[attempt++];
@@ -343,6 +347,7 @@ bool GoogleDriveProvider::fullSync (Library& library)
     progress.phase = 1;
     progress.found = progress.done = progress.skipped = 0;
     { std::lock_guard<std::mutex> l (stateLock); syncError.clear(); knownFolders.clear(); folderCovers.clear(); coverKeys.clear(); }
+    driveLog (juce::String::fromUTF8 ("synchronisation complète : début"));
     const auto token = startPageToken();               // before listing: what changes meanwhile comes with the next sync
 
     std::vector<std::pair<DriveItem, juce::String>> audio;
@@ -362,6 +367,7 @@ bool GoogleDriveProvider::fullSync (Library& library)
             // an incomplete listing removes nothing: the rows already there stay until a sync completes
             std::lock_guard<std::mutex> l (stateLock);
             syncError = error;
+            driveLog (juce::String::fromUTF8 ("synchronisation interrompue (rien n'est retiré) : ") + error);
             progress.phase = 4;
             return false;
         }
@@ -401,7 +407,7 @@ bool GoogleDriveProvider::fullSync (Library& library)
     if (cancelled.load()) { progress.phase = 0; return false; }
     creds.set (service, "page_token", token);
     progress.phase = 3;
-    audioLog ("Google Drive : synchronisation complète, " + juce::String (progress.found.load()) + " fichier(s) audio, "
+    driveLog (juce::String::fromUTF8 ("synchronisation complète, ") + juce::String (progress.found.load()) + " fichier(s) audio, "
               + juce::String (progress.found.load() - progress.skipped.load()) + " lu(s)");
     return true;
 }
@@ -425,11 +431,17 @@ bool GoogleDriveProvider::syncChanges (Library& library, bool& expired)
         p.set ("includeRemoved", "true");
         p.set ("fields", juce::String ("nextPageToken,newStartPageToken,changes(fileId,removed,file(") + fileFields + "))");
         const auto r = api ("/changes", p);
-        if (r.status == 400 || r.status == 404 || r.status == 410) { expired = true; return false; }   // a token Google forgot
+        if (r.status == 400 || r.status == 404 || r.status == 410)                                     // a token Google forgot
+        {
+            driveLog (juce::String::fromUTF8 ("jeton de page expiré : resynchronisation complète"));
+            expired = true;
+            return false;
+        }
         if (! r.ok())
         {
             std::lock_guard<std::mutex> l (stateLock);
             syncError = "Google Drive : HTTP "_t + juce::String (r.status);
+            driveLog ("changements : HTTP " + juce::String (r.status));
             progress.phase = 4;
             return false;
         }
@@ -474,6 +486,7 @@ bool GoogleDriveProvider::syncChanges (Library& library, bool& expired)
     }
     if (folderChanged) { expired = true; return false; }          // a folder added / moved / removed: list again
     progress.phase = 2;
+    driveLog ("changements : " + juce::String ((int) todo.size()) + " fichier(s) à lire");
     indexFiles (library, std::move (todo));
     progress.phase = 3;
     return true;

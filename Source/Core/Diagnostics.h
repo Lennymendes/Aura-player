@@ -52,7 +52,8 @@ inline juce::Time lastCrashTime()
     return t;
 }
 
-/** Writes Aura-journaux-<date>.zip into folder: diagnostic.txt (summary), audio.log, crash.log, macOS crash reports.
+/** Writes Aura-journaux-<date>.zip into folder: diagnostic.txt (summary), audio.log, gdrive.log, crash.log, macOS crash
+    reports. The journals are bounded and keep their newest lines, so the zip always ends with the latest session.
     Returns the zip, or File() when it cannot be written. */
 inline juce::File exportZip (const juce::String& summary, const juce::File& folder)
 {
@@ -64,7 +65,7 @@ inline juce::File exportZip (const juce::String& summary, const juce::File& fold
         zip.addEntry (new juce::MemoryInputStream (clean.toRawUTF8(), clean.getNumBytesAsUTF8(), true), 9, name, when);
     };
     addText (summary, "diagnostic.txt", juce::Time::getCurrentTime());
-    for (auto& f : { audioLogFile(), crashLogFile() })
+    for (auto& f : { audioLogFile(), driveLogFile(), crashLogFile() })
         if (f.existsAsFile()) addText (f.loadFileAsString(), f.getFileName(), f.getLastModificationTime());
     for (auto& f : systemCrashReports())
         zip.addFile (f, 9, "macOS/" + f.getFileName());

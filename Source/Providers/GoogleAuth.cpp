@@ -148,7 +148,7 @@ bool GoogleAuth::refreshNow()
         return creds.get (service, "access_token") != before;
     }
     struct Done { std::atomic<bool>& f; ~Done() { f = false; } } done { refreshing };
-    audioLog ("Google Drive : renouvellement du jeton d'acces");
+    driveLog (juce::String::fromUTF8 ("renouvellement du jeton d'accès"));
     const auto refresh = creds.get (service, "refresh_token");
     if (refresh.isEmpty()) return false;
     juce::StringPairArray f;
@@ -159,7 +159,9 @@ bool GoogleAuth::refreshNow()
     juce::StringPairArray h;
     h.set ("Content-Type", "application/x-www-form-urlencoded");
     const auto r = httpRequest ("POST", juce::URL (endpoints.token), h, formEncode (f));
-    return storeTokens (r.json());
+    const bool ok = storeTokens (r.json());
+    driveLog (ok ? juce::String::fromUTF8 ("   jeton renouvelé") : "   refus (HTTP " + juce::String (r.status) + ")");
+    return ok;
 }
 
 juce::String GoogleAuth::accessToken()

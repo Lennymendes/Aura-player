@@ -32,7 +32,10 @@ fois). La bibliothèque se resynchronise au lancement, puis toutes les 30 minute
   Bibliothèque › filtre de source « Toutes les sources / Local / NAS / Google Drive ». Clic droit › « Retirer de la
   bibliothèque (Google Drive) » sur un morceau ou un album : il en sort et les synchronisations le laissent de côté ;
   page Google Drive › « Remettre les morceaux retirés » pour les retrouver.
-- **Journal** : les erreurs de lecture Drive (HTTP, attente du réseau) sont écrites dans `audio.log`.
+- **Journal** : `gdrive.log` (à côté d'`audio.log`, 2 Mo, les lignes les plus récentes gardées) raconte chaque
+  lecture Drive : ouverture du flux (taille, octets déjà en cache), chaque requête Range (plage, code HTTP, durée),
+  nouveaux essais, renouvellement du jeton, attente du lecteur de plus de 500 ms, sauts, interruptions, fermeture ;
+  et chaque synchronisation. Réglages › À propos › « Exporter les journaux » l'inclut.
 
 - **Formats** : tous les formats audio d'Aura (FLAC, ALAC, WAV, AIFF, DSF, DFF, WavPack, Opus, MP3, Ogg…). Les
   feuilles `.cue` et les images SACD `.iso` sont ignorées sur Drive pour l'instant (elles demandent un fichier local).

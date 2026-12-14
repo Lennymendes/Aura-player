@@ -9,6 +9,7 @@
 #include "../Source/Library/Library.h"
 #include "../Source/Engine/PlaybackEngine.h"
 #include "../Source/Output/CaptureBackend.h"
+#include "../Source/Core/AudioLog.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace
@@ -164,6 +165,8 @@ NX_TEST_SECTION (167, "Google Drive, incidents : erreur réseau en cours de pist
     nxtest::writeWavInts (f2, nxtest::randomPcm (96000, 2, 24, 1672), 2, 96000.0, 24, 24, false);
     nxtest::writeWavInts (f3, nxtest::randomPcm (96000 * 3, 2, 24, 1673), 2, 96000.0, 24, 24, false);
     std::map<juce::String, juce::File> byId { { "t1", f1 }, { "t2", f2 }, { "t3", f3 }, { "t4", f2 } };
+    const auto mark = "--- banc 167 " + juce::String (juce::Time::currentTimeMillis());
+    nx::driveLog (mark);
     std::atomic<bool> hang { true }, askedT4 { false };
     nxtest::MockHttpServer drive ([&] (const nx::RemoteServer::Request& req)
     {
@@ -171,12 +174,14 @@ NX_TEST_SECTION (167, "Google Drive, incidents : erreur réseau en cours de pist
         if (byId.count (id) == 0) return nxtest::FakeResponse::json (404, "{}");
         if (id == "t4") askedT4 = true;
         const auto from = req.headers["range"].fromFirstOccurrenceOf ("=", false, false).getLargeIntValue();
-        if (id == "t1" && from >= nx::CachedFile::blockSize) return nxtest::FakeResponse::json (500, "{}");   // fails half-way
+        if (id == "t1" && from >= nx::CachedFile::blockSize) return nxtest::FakeResponse::json (500, "{}");   // fails half-way:
         if (id == "t3")
             for (int i = 0; i < 80 && hang.load(); ++i) juce::Thread::sleep (100);                            // hangs (8 s at most)
         juce::MemoryBlock mb;
         byId[id].loadFileAsData (mb);
-        return nxtest::rangeResponse (mb, req.headers["range"], true);
+        auto r = nxtest::rangeResponse (mb, req.headers["range"], true);
+        if (id == "t1") r.cutAfter = (int) (nx::CachedFile::blockSize - from);             // the connection drops after block 0
+        return r;
     });
     nx::GoogleEndpoints ep;
     ep.drive = drive.base() + "/drive/v3";
@@ -247,4 +252,11 @@ NX_TEST_SECTION (167, "Google Drive, incidents : erreur réseau en cours de pist
     t.check (movedOn, "erreur réseau au milieu de la piste : la lecture passe à la suivante"_t);
     t.check (changed && changeMs < 2000, "réseau bloqué : le changement de piste répond tout de suite ("_t + juce::String ((int) changeMs) + " ms)");
     t.check (closeMs < 2000, "fermeture pendant l'attente du réseau : ni blocage ni longue attente ("_t + juce::String ((int) closeMs) + " ms)");
+    // gdrive.log tells the whole story, accents intact
+    const auto story = nx::driveLogFile().loadFileAsString().fromLastOccurrenceOf (mark, false, false);
+    const juce::StringArray expected { "ouverture \"t1\"", juce::String::fromUTF8 ("requête octets"), "HTTP 206 en", "HTTP 500",
+                                       juce::String::fromUTF8 ("lecture interrompue"), juce::String::fromUTF8 ("fermeture à l'octet") };
+    juce::String missing;
+    for (auto& e : expected) if (! story.contains (e)) missing << " « " << e << " »";
+    t.check (missing.isEmpty() && ! story.contains (juce::String::fromUTF8 ("Ã")), "gdrive.log : ouverture, requêtes et codes HTTP, erreur, interruption, fermeture"_t + missing);
 }

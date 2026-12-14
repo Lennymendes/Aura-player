@@ -14,18 +14,25 @@ inline juce::File audioLogFile()
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Aura").getChildFile ("audio.log");
 }
 
-inline void audioLog (const juce::String& line)
+/** One dated line, written and closed at once (on disk even if Aura is killed right after). Over `cap` bytes the older
+    half goes: the most recent lines always stay. */
+inline void appendLogLine (const juce::File& f, const juce::String& line, juce::int64 cap)
 {
-    static juce::CriticalSection writing;          // the integrations thread logs too
+    static juce::CriticalSection writing;          // several threads log; nothing else is done under this lock
     const juce::ScopedLock l (writing);
-    auto f = audioLogFile();
     f.getParentDirectory().createDirectory();
-    if (f.getSize() > 512 * 1024)
+    if (f.getSize() > cap)
     {
         const auto all = f.loadFileAsString();
         f.replaceWithText (all.substring (all.length() / 2).fromFirstOccurrenceOf ("\n", false, false));
     }
-    f.appendText (juce::Time::getCurrentTime().toString (true, true, true, true) + "  " + secrets::redact (line) + "\n");
+    f.appendText (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H:%M:%S") + "  " + secrets::redact (line) + "\n", false, false, "\n");
 }
+
+inline void audioLog (const juce::String& line) { appendLogLine (audioLogFile(), line, 512 * 1024); }
+
+/** Google Drive's own journal (gdrive.log, beside audio.log, 2 MB): streams, Range requests, tokens, syncs. */
+inline juce::File driveLogFile() { return audioLogFile().getSiblingFile ("gdrive.log"); }
+inline void driveLog (const juce::String& line) { appendLogLine (driveLogFile(), line, 2 * 1024 * 1024); }
 
 } // namespace nx
