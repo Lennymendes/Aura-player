@@ -100,6 +100,8 @@ using RangeFetcher = std::function<int (juce::int64 offset, juce::int64 length, 
 
 /** A RangeFetcher over a URL with headers made at each request (a token that changed is used at once). */
 RangeFetcher httpRangeFetcher (juce::URL url, std::function<juce::String()> headers, int timeoutMs = 20000);
+/** Ends at once the httpRangeFetcher request running on that thread (a stream closing must not wait for the network). */
+void cancelHttpRangeFetch (std::thread::id thread);
 
 class RangeStream : public juce::InputStream
 {
@@ -109,7 +111,8 @@ public:
         juce::int64 readAheadBytes = 48 << 20;          // kept ahead of the read position
         std::function<bool()> onUnauthorized;          // 401: get a new token (true = try again)
         std::vector<int> retryMs { 500, 1000, 2000, 4000, 8000, 16000 };
-        int readTimeoutMs = 60000;                     // a read gives up (and the decoder reports it) after this
+        int readTimeoutMs = 30000;                     // a read gives up (and the decoder reports it) after this
+        juce::String logName;                          // "Google Drive": errors and waits go to audio.log
     };
 
     RangeStream (std::shared_ptr<CachedFile> file, RangeFetcher fetch, Options options);

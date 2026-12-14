@@ -1,5 +1,6 @@
 // Aura — Copyright (c) 2026 NextDSP. Proprietary, all rights reserved (see LICENSE).
 #include "RangeStream.h"
+#include "../Core/AudioLog.h"
 #include <algorithm>
 
 namespace nx
@@ -192,11 +193,30 @@ void StreamCache::clear()
 }
 
 //==============================================================================
+namespace
+{
+    std::mutex fetchesLock;
+    std::map<std::thread::id, juce::WebInputStream*> fetches;     // the request each stream thread is waiting on
+
+    struct RegisteredFetch
+    {
+        explicit RegisteredFetch (juce::WebInputStream& w) { std::lock_guard<std::mutex> l (fetchesLock); fetches[std::this_thread::get_id()] = &w; }
+        ~RegisteredFetch() { std::lock_guard<std::mutex> l (fetchesLock); fetches.erase (std::this_thread::get_id()); }
+    };
+}
+
+void cancelHttpRangeFetch (std::thread::id thread)
+{
+    std::lock_guard<std::mutex> l (fetchesLock);
+    if (auto it = fetches.find (thread); it != fetches.end()) it->second->cancel();
+}
+
 RangeFetcher httpRangeFetcher (juce::URL url, std::function<juce::String()> headers, int timeoutMs)
 {
     return [url, headers, timeoutMs] (juce::int64 offset, juce::int64 length, const std::function<bool (const void*, size_t)>& sink) -> int
     {
         juce::WebInputStream web (url, false);
+        RegisteredFetch registered (web);
         juce::String h = headers ? headers() : juce::String();
         if (h.isNotEmpty() && ! h.endsWith ("\n")) h << "\r\n";
         h << "Range: bytes=" << offset << "-" << (offset + length - 1) << "\r\n";
@@ -238,7 +258,11 @@ RangeStream::~RangeStream()
     }
     wake.notify_all();
     progress.notify_all();
-    if (worker.joinable()) worker.join();
+    if (worker.joinable())
+    {
+        cancelHttpRangeFetch (worker.get_id());        // a request stalled on the network: ended now, not at its time-out
+        worker.join();
+    }
 }
 
 juce::String RangeStream::getError() const
@@ -270,8 +294,25 @@ bool RangeStream::fetchRange (juce::int64 offset, juce::int64 length, int timeou
     wantEnd = offset + length;
     failed = false;
     wake.notify_all();
-    progress.wait_for (l, std::chrono::milliseconds (timeoutMs), [&] { return quit.load() || failed.load() || file->hasRange (offset, length); });
-    return file->hasRange (offset, length);
+    // in slices: the decoder thread asked to stop (engine stopping, app quitting) leaves at once. A thread killed while
+    // waiting here would keep this lock for ever, and the stream could never be closed.
+    const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) timeoutMs;
+    bool logged = false;
+    while (! progress.wait_for (l, std::chrono::milliseconds (100), [&] { return quit.load() || failed.load() || file->hasRange (offset, length); }))
+    {
+        if (juce::Thread::currentThreadShouldExit()) return false;
+        const auto now = juce::Time::getMillisecondCounter();
+        if (now >= until) break;
+        if (! logged && options.logName.isNotEmpty() && now + (juce::uint32) timeoutMs - until > 3000)
+        {
+            logged = true;
+            audioLog (options.logName + " : lecture en attente du réseau (octet " + juce::String (offset) + ", " + juce::String (requests.load()) + " requête(s))");
+        }
+    }
+    const bool ok = file->hasRange (offset, length);
+    if (! ok && options.logName.isNotEmpty())
+        audioLog (options.logName + " : lecture abandonnée à l'octet " + juce::String (offset) + (error.isNotEmpty() ? " (" + error + ")" : juce::String (" (délai dépassé)")));
+    return ok;
 }
 
 int RangeStream::read (void* dest, int numBytes)
@@ -360,10 +401,14 @@ bool RangeStream::fetchRun (int firstBlock, int lastBlock)
         if (quit.load() || cancelled || b > lastBlock) return true;
         if (status == 401 && ! refreshed && options.onUnauthorized && options.onUnauthorized()) { refreshed = true; continue; }
         const bool retry = status == 0 || status == 200 || status == 206 || status == 403 || status == 429 || status >= 500;
+        const auto what = status == 0 ? juce::String ("connexion perdue") : "HTTP " + juce::String (status);
+        if (options.logName.isNotEmpty())
+            audioLog (options.logName + " : " + what + " (octets " + juce::String (offset) + "+" + juce::String (length) + ", essai "
+                      + juce::String ((int) attempt + 1) + ")");
         if (! retry || attempt >= options.retryMs.size())
         {
             std::lock_guard<std::mutex> l (lock);
-            error = status == 0 ? juce::String ("connexion perdue") : "HTTP " + juce::String (status);
+            error = what;
             return false;
         }
         // a pause that grows, with a random part (several streams must not retry together); a seek ends it

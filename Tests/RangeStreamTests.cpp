@@ -33,6 +33,7 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
     std::mutex tokenLock;
     nxtest::MockHttpServer server ([&] (const nx::RemoteServer::Request& req)
     {
+        if (req.path == "/stall") juce::Thread::sleep (4000);          // a network that hangs
         if (fail429.load() > 0) { --fail429; return nxtest::FakeResponse::json (429, R"({"error":"rateLimitExceeded"})"); }
         {
             std::lock_guard<std::mutex> l (tokenLock);
@@ -155,4 +156,25 @@ NX_TEST_SECTION (162, "RangeStream (Google Drive) : octets identiques en lecture
     lru = lru && ! cacheDir.getChildFile ("fileA.bin").existsAsFile() && cache.usedBytes() == 0;
     cache.setMaxBytes (64ll << 20);
     t.check (lru, "cache borné : les plus anciens partent, jamais le fichier en cours de lecture ; libéré, il part aussi"_t);
+
+    // 5. a network that hangs: the decoder thread asked to stop leaves its read at once (a thread killed in the wait
+    //    kept the stream's lock: Aura froze when quitting), and closing the stream does not wait for the request
+    struct Reader final : juce::Thread
+    {
+        explicit Reader (nx::RangeStream& st) : juce::Thread ("decodeur"), s (st) {}
+        void run() override { char b[16]; got = s.read (b, 16); }
+        nx::RangeStream& s;
+        std::atomic<int> got { -1 };
+    };
+    auto stalled = std::make_unique<nx::RangeStream> (cache.acquire ("stall", (juce::int64) data.getSize()),
+                                                      nx::httpRangeFetcher (juce::URL (server.base() + "/stall"), {}, 20000), fast);
+    Reader reader (*stalled);
+    reader.startThread();
+    juce::Thread::sleep (300);
+    const auto t0 = juce::Time::getMillisecondCounter();
+    const bool stopped = reader.stopThread (2000);
+    stalled.reset();
+    const auto took = juce::Time::getMillisecondCounter() - t0;
+    t.check (stopped && reader.got.load() == 0 && took < 1500,
+             "réseau bloqué : le fil décodeur arrêté sort de sa lecture, le flux se ferme sans attendre la requête ("_t + juce::String ((int) took) + " ms)");
 }

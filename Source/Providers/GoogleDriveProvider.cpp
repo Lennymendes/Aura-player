@@ -4,6 +4,7 @@
 #include "../Library/Library.h"
 #include "../Library/TagReader.h"
 #include "../Core/Text.h"
+#include "../Core/AudioLog.h"
 #include <algorithm>
 #include <thread>
 
@@ -102,6 +103,7 @@ std::unique_ptr<juce::InputStream> GoogleDriveProvider::openStream (const TrackI
     RangeStream::Options o;
     o.onUnauthorized = [this] { return auth.refreshNow(); };
     o.retryMs = retryMs;
+    o.logName = "Google Drive";
     return std::make_unique<RangeStream> (cache.acquire (cacheKey (id, parts[2].getLargeIntValue()), size), fetcherFor (id), o);
 }
 
@@ -117,6 +119,7 @@ HttpResponse GoogleDriveProvider::api (const juce::String& path, const juce::Str
         juce::StringPairArray h;
         h.set ("Authorization", "Bearer " + auth.accessToken());
         auto r = httpRequest ("GET", url, h, {}, 20000);
+        if (! r.ok()) audioLog ("Google Drive : " + path + " -> HTTP " + juce::String (r.status));
         if (r.status == 401 && ! refreshed) { refreshed = true; if (auth.refreshNow()) continue; }
         if (! isRateLimit (r) || attempt >= retryMs.size() || cancelled.load()) return r;
         const int wait = retryMs[attempt++];
@@ -389,6 +392,8 @@ bool GoogleDriveProvider::fullSync (Library& library)
     if (cancelled.load()) { progress.phase = 0; return false; }
     creds.set (service, "page_token", token);
     progress.phase = 3;
+    audioLog ("Google Drive : synchronisation complète, " + juce::String (progress.found.load()) + " fichier(s) audio, "
+              + juce::String (progress.found.load() - progress.skipped.load()) + " lu(s)");
     return true;
 }
 
