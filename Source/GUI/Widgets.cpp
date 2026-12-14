@@ -510,18 +510,21 @@ void AlbumGrid::paint (juce::Graphics& g)
             g.drawText (chb, br, juce::Justification::centred);
             bx = br.getRight() + 5.0f;
         }
-        if (a.fromNas() && libraryAlbums)
+        // where the album lives: NAS / Jellyfin, Google Drive (local: no badge)
+        auto sourceBadge = [&] (const juce::String& label, style::Icon icon, juce::Colour fill)
         {
-            const auto label = ctx.networkSourceLabel (a.nasSource).toUpperCase();
             const float bw = (float) label.length() * 7.0f + 26.0f;
             auto br = juce::Rectangle<float> (bw, 18.0f).withPosition (bx, art.getY() + 8);
-            g.setColour (t.accent2().withAlpha (0.85f));
+            g.setColour (fill.withAlpha (0.85f));
             g.fillRoundedRectangle (br, 6.0f);
-            style::drawIcon (g, style::Icon::Network, br.removeFromLeft (18.0f).reduced (3.0f), juce::Colours::black.withAlpha (0.85f), 2.2f);
+            style::drawIcon (g, icon, br.removeFromLeft (18.0f).reduced (3.0f), juce::Colours::black.withAlpha (0.85f), 2.2f);
             g.setColour (juce::Colours::black.withAlpha (0.85f));
             g.setFont (style::font (10.5f, true));
             g.drawText (label, br.withTrimmedRight (4.0f), juce::Justification::centred);
-        }
+            bx = br.getRight() + 5.0f;
+        };
+        if (a.fromNas() && libraryAlbums) sourceBadge (ctx.networkSourceLabel (a.nasSource).toUpperCase(), style::Icon::Network, t.accent2());
+        if (a.fromDrive && libraryAlbums) sourceBadge ("DRIVE", style::Icon::Cloud, style::driveColour());
         if (a.favourite)
             style::drawIcon (g, style::Icon::Heart, juce::Rectangle<float> (18, 18).withPosition (art.getRight() - 26, art.getBottom() - 26), t.accent());
         if (hot && ! editRect (i).isEmpty())
@@ -782,6 +785,13 @@ void TrackList::mouseUp (const juce::MouseEvent& e)
             if (onChanged) onChanged();
         });
     m.addItem ("Analyser / Convertir dans AuraEngine X"_t, [this, track] { ctx.sendToAuraEngine ({ track }); });
+    if (track.id > 0 && track.source == "gdrive")
+        m.addItem ("Retirer de la bibliothèque (Google Drive)"_t, [this, track, i]
+        {
+            actions::removeDriveTracks (ctx, { track });
+            tracks.erase (tracks.begin() + i);
+            repaint();
+        });
     if (track.id > 0 && track.source.startsWith ("upnp"))
         m.addItem ("Retirer de la bibliothèque ("_t + ctx.networkSourceLabel (track.source) + ")", [this, track, i]
         {
@@ -946,15 +956,17 @@ void TrackList::paint (juce::Graphics& g)
                     break;
             }
         }
-        if (tr.source.startsWith ("upnp"))
+        if (tr.source.startsWith ("upnp") || tr.source == "gdrive")
         {
-            // NAS / Jellyfin badge next to the format badge
-            const auto label = ctx.networkSourceLabel (tr.source).toUpperCase();
+            // NAS / Jellyfin / Google Drive badge next to the format badge (local: none)
+            const bool drive = tr.source == "gdrive";
+            const auto label = drive ? juce::String ("DRIVE") : ctx.networkSourceLabel (tr.source).toUpperCase();
+            const auto colour = drive ? style::driveColour() : t.accent2();
             auto b = r.removeFromRight (label.length() * 8 + 34).withSizeKeepingCentre (label.length() * 8 + 26, 18).toFloat();
-            g.setColour (t.accent2().withAlpha (0.16f));
+            g.setColour (colour.withAlpha (0.16f));
             g.fillRoundedRectangle (b, b.getHeight() * 0.35f);
-            style::drawIcon (g, style::Icon::Network, b.removeFromLeft (18.0f).reduced (3.0f), t.accent2(), 2.0f);
-            g.setColour (t.accent2());
+            style::drawIcon (g, drive ? style::Icon::Cloud : style::Icon::Network, b.removeFromLeft (18.0f).reduced (3.0f), colour, 2.0f);
+            g.setColour (colour);
             g.setFont (style::font (11.0f, true));
             g.drawText (label, b.withTrimmedRight (4.0f), juce::Justification::centred);
         }

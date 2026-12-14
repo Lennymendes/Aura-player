@@ -28,6 +28,12 @@ fois). La bibliothèque se resynchronise au lancement, puis toutes les 30 minute
 
 ## Ce qu'il faut savoir
 
+- **Dans la bibliothèque** : les albums et morceaux Drive portent un badge bleu « DRIVE » (le NAS garde le sien) ;
+  Bibliothèque › filtre de source « Toutes les sources / Local / NAS / Google Drive ». Clic droit › « Retirer de la
+  bibliothèque (Google Drive) » sur un morceau ou un album : il en sort et les synchronisations le laissent de côté ;
+  page Google Drive › « Remettre les morceaux retirés » pour les retrouver.
+- **Journal** : les erreurs de lecture Drive (HTTP, attente du réseau) sont écrites dans `audio.log`.
+
 - **Formats** : tous les formats audio d'Aura (FLAC, ALAC, WAV, AIFF, DSF, DFF, WavPack, Opus, MP3, Ogg…). Les
   feuilles `.cue` et les images SACD `.iso` sont ignorées sur Drive pour l'instant (elles demandent un fichier local).
 - **Cache** : les morceaux lus sont gardés sur le disque (4 Go par défaut, de 1 à 64 Go dans les réglages, bouton

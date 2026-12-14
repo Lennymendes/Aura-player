@@ -587,6 +587,7 @@ void MainComponent::open (const PageRequest& r)
     listing.grid.libraryAlbums = true;
     listing.grid.onContextMenu = nullptr;
     listing.showPills = false;
+    listing.showSourcePills = false;
     listing.artistName = {};
     listing.list.playlistContext = 0;
     listing.list.onChanged = nullptr;
@@ -638,16 +639,27 @@ void MainComponent::open (const PageRequest& r)
                 p.list.setTracks ({});
                 p.grid.setAlbums ({});
                 p.title = "Bibliothèque"_t;
+                // where the music lives: all, the local folders, the NAS, Google Drive (only when one of them is used)
+                const int nNas = lib.countTracks ("upnp"), nDrive = lib.countTracks ("gdrive");
+                const auto src = r.b == "local" || r.b == "upnp" || r.b == "gdrive" ? r.b : juce::String();
+                p.showSourcePills = (nNas > 0 || nDrive > 0) && tab != "artistes" && tab != "genres";
+                juce::StringArray srcIds { "tout", "local" }, srcLabels { "Toutes les sources"_t, "Local"_t };
+                if (nNas > 0) { srcIds.add ("upnp"); srcLabels.add ("NAS"); }
+                if (nDrive > 0) { srcIds.add ("gdrive"); srcLabels.add ("Google Drive"); }
+                p.sourcePills.setPills (srcIds, srcLabels, src.isEmpty() ? juce::String ("tout") : src);
+                p.sourcePills.setCounts ({ { "local", lib.countTracks ("local") }, { "upnp", nNas }, { "gdrive", nDrive } });
+                const auto filter = p.showSourcePills ? src : juce::String();
+                const auto srcName = filter == "local" ? " · local"_t : filter == "upnp" ? juce::String (" · NAS") : filter == "gdrive" ? juce::String (" · Google Drive") : juce::String();
                 if (tab == "albums")
                 {
-                    auto albums = lib.getAlbums ("artist", 5000);
-                    p.subtitle = juce::String ((int) albums.size()) + " albums";
+                    auto albums = lib.getAlbums ("artist", 5000, filter);
+                    p.subtitle = juce::String ((int) albums.size()) + " albums" + srcName;
                     p.grid.setAlbums (albums);
                 }
                 else if (tab == "recents")
                 {
-                    p.subtitle = "Ajouts récents"_t;
-                    p.grid.setAlbums (lib.getAlbums ("added", 500));
+                    p.subtitle = "Ajouts récents"_t + srcName;
+                    p.grid.setAlbums (lib.getAlbums ("added", 500, filter));
                 }
                 else if (tab == "artistes")
                 {
@@ -671,8 +683,8 @@ void MainComponent::open (const PageRequest& r)
                 }
                 else if (tab == "pistes")
                 {
-                    auto tracks = lib.getTracks ("artist", 20000);
-                    p.subtitle = juce::String ((int) tracks.size()) + " morceaux"_t;
+                    auto tracks = lib.getTracks ("artist", 20000, filter);
+                    p.subtitle = juce::String ((int) tracks.size()) + " morceaux"_t + srcName;
                     p.list.setTracks (tracks);
                     p.heroTracks = tracks;
                 }
@@ -705,10 +717,10 @@ void MainComponent::open (const PageRequest& r)
                 {
                     const auto q = tab == "dxd" ? QualityFilter::Dxd : tab == "dsd" ? QualityFilter::Dsd : tab == "hires" ? QualityFilter::HiRes : QualityFilter::Cd;
                     const juce::String names[] = { {}, "DXD (352,8 / 384 kHz)"_t, "DSD (natif, DoP ou converti)"_t, "Hi-Res (> 48 kHz ou > 16 bits)"_t, "Qualité CD (16 bits / 44,1 – 48 kHz)"_t };
-                    auto albums = lib.getAlbumsFiltered (q);
-                    p.subtitle = juce::String ((int) albums.size()) + " albums · "_t + names[(int) q];
+                    auto albums = lib.getAlbumsFiltered (q, {}, "artist", 5000, filter);
+                    p.subtitle = juce::String ((int) albums.size()) + " albums · "_t + names[(int) q] + srcName;
                     p.grid.setAlbums (albums);
-                    p.heroTracks = lib.getTracksFiltered (q);
+                    p.heroTracks = lib.getTracksFiltered (q, {}, 20000, filter);
                 }
                 if (p.heroTracks.empty() && lib.countTracks() > 0) p.collection = "local";   // views without a track list: play the library
             };
@@ -721,7 +733,7 @@ void MainComponent::open (const PageRequest& r)
                 p.hero = true;
                 p.title = r.b;
                 double dur = 0; int year = 0; juce::String badge, art, nas;
-                for (auto& t : tracks) { dur += t.duration; year = juce::jmax (year, t.year); if (art.isEmpty()) art = t.artworkKey; if (t.source.startsWith ("upnp")) nas = t.source; }
+                for (auto& t : tracks) { dur += t.duration; year = juce::jmax (year, t.year); if (art.isEmpty()) art = t.artworkKey; if (t.source.startsWith ("upnp") || t.source == "gdrive") nas = t.source; }
                 if (! tracks.empty()) badge = tracks.front().resolutionBadge();
                 p.heroArtwork = art;
                 p.heroArtist = r.a;

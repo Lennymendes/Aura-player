@@ -36,6 +36,8 @@ public:
     std::function<void()> ctaAction;
     PillBar pills;                      // library filters (shown when it has pills)
     bool showPills = false;
+    PillBar sourcePills;                // library: Toutes / Local / NAS / Google Drive (when a network source has tracks)
+    bool showSourcePills = false;
     bool showViewBar = false;           // card size S / M / L, grid / list toggle and sort (Home, Local)
     juce::String artistName;            // artist page: banner, photo and biography
 

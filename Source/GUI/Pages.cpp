@@ -165,7 +165,7 @@ void ListingPage::refresh()
     layoutContent (getWidth() - viewport.getScrollBarThickness());
 }
 
-ListingPage::ListingPage (AppContext& c) : ScrollPage (c), grid (c), list (c), pills (c), heroArt (c, 640),
+ListingPage::ListingPage (AppContext& c) : ScrollPage (c), grid (c), list (c), pills (c), sourcePills (c), heroArt (c, 640),
                                            editButton (style::Icon::Edit, "Modifier l'album (nom, artiste, année, pochette)"_t, c),
                                            infoButton (style::Icon::Info, "Informations détaillées (format, étiquettes, fichiers)"_t, c)
 {
@@ -197,7 +197,9 @@ ListingPage::ListingPage (AppContext& c) : ScrollPage (c), grid (c), list (c), p
     infoButton.toFront (false);
     contentComp.addChildComponent (pills);
     contentComp.addChildComponent (artistHeader);
-    pills.onSelect = [this] (const juce::String& id) { ctx.navigate ({ PageId::Library, id }); };
+    pills.onSelect = [this] (const juce::String& id) { ctx.navigate ({ PageId::Library, id, showSourcePills ? sourcePills.getActive() : juce::String() }); };
+    contentComp.addChildComponent (sourcePills);
+    sourcePills.onSelect = [this] (const juce::String& id) { ctx.navigate ({ PageId::Library, pills.getActive(), id == "tout" ? juce::String() : id }); };
     contentComp.addAndMakeVisible (grid);
     contentComp.addAndMakeVisible (list);
     contentComp.addChildComponent (heroArt);
@@ -322,6 +324,12 @@ void ListingPage::layoutContent (int width)
             pills.setBounds (pad, y, inner, 38);
             y += 50;
         }
+        sourcePills.setVisible (showPills && showSourcePills);
+        if (sourcePills.isVisible())
+        {
+            sourcePills.setBounds (pad, y - 6, inner, 34);
+            y += 40;
+        }
         if (hasPlayRow())
         {
             playAll.setBounds (pad, y, 120, 36);
@@ -330,7 +338,7 @@ void ListingPage::layoutContent (int width)
             y += 52;
         }
     }
-    if (hero || artistName.isNotEmpty()) pills.setVisible (false);
+    if (hero || artistName.isNotEmpty()) { pills.setVisible (false); sourcePills.setVisible (false); }
 
     cta.setVisible (ctaText.isNotEmpty() && ! hero);
     if (cta.isVisible())
@@ -891,6 +899,14 @@ void SourcePage::buildGoogleDrive()
                                                          : "  ·  lecture des tags "_t + juce::String (pr.done.load()) + " / " + juce::String (pr.found.load()))
                                           : drive->getSyncError().isNotEmpty() ? "  ·  "_t + drive->getSyncError() : juce::String()), false);
     addButton ("Resynchroniser"_t, [this] { ctx.syncGoogleDrive(); ctx.showMessage ("Synchronisation Google Drive lancée"_t); refresh(); });
+    if (const int out = drive->countExcluded(); out > 0)
+        addButton ("Remettre les morceaux retirés de la bibliothèque"_t + " (" + juce::String (out) + ")", [this, drive]
+        {
+            drive->restoreExcluded();
+            ctx.syncGoogleDrive();
+            ctx.showMessage ("Les morceaux retirés reviennent à la prochaine synchronisation"_t);
+            refresh();
+        });
 
     // the folders in the library
     for (auto& f : folders)

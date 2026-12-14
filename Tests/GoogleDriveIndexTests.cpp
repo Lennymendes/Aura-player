@@ -205,7 +205,17 @@ NX_TEST_SECTION (164, "Google Drive, indexation : dossiers et pages, tags par re
     t.check (failed && lib.countTracks ("gdrive") == 3 && gd.getProgress().phase.load() == 4 && gd.getSyncError().isNotEmpty(),
              "listage en échec : aucune piste retirée, erreur affichée"_t);
 
-    // 6. disconnect: rows gone, cache emptied
+    // 6. taken out of the library by hand: gone, and kept out by the syncs until put back; albums carry the Drive flag
+    const auto albums = lib.getAlbums ("artist", 100, "gdrive");
+    const bool flagged = ! albums.empty() && std::all_of (albums.begin(), albums.end(), [] (const nx::AlbumInfo& al) { return al.fromDrive && ! al.fromNas(); })
+                         && lib.getAlbumsFiltered (nx::QualityFilter::Any, {}, "artist", 100, "local").empty();
+    gd.excludeFromLibrary ({ "a3" }, lib);
+    const bool out = lib.countTracks ("gdrive") == 2 && gd.fullSync (lib) && lib.countTracks ("gdrive") == 2 && gd.countExcluded() == 1;
+    gd.restoreExcluded();
+    const bool back = gd.sync (lib) && lib.countTracks ("gdrive") == 3 && gd.countExcluded() == 0;
+    t.check (flagged && out && back, "retirer de la bibliothèque : morceau exclu des synchronisations, remis sur demande ; albums marqués Google Drive"_t);
+
+    // 7. disconnect: rows gone, cache emptied
     t.check (gd.getCache().usedBytes() > 0, "cache disque rempli par l'indexation"_t);
     gd.disconnect (lib, true);
     t.check (revoked.load() == 1 && lib.countTracks ("gdrive") == 0 && gd.getCache().usedBytes() == 0 && ! gd.isSignedIn() && gd.getFolders().empty(),

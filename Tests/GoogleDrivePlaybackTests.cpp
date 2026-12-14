@@ -51,7 +51,10 @@ namespace
             if (running && ! wasRunning) ++out.openings;
             wasRunning = running;
             if (! running) { juce::Thread::sleep (1); continue; }
-            for (int w = 0; w < 5000 && engine.isDecoderBusy() && engine.getBufferedBytes() < (1u << 18); ++w) juce::Thread::sleep (1);
+            // time-based: a slow runner must not let the virtual DAC run dry (the comparison would see the silence)
+            for (const auto until = juce::Time::getMillisecondCounter() + 20000;
+                 juce::Time::getMillisecondCounter() < until && engine.isDecoderBusy() && engine.getBufferedBytes() < (1u << 18);)
+                juce::Thread::sleep (1);
             cap->pump (1024);
             if (++blocks == 3 && seekTo >= 0.0) { engine.seek (seekTo); cap->capturedInt.clear(); cap->capturedDsd.clear(); }
             if (blocks == 1) out.sourceName = juce::JSON::toString (engine.getSignalPath().toVar());

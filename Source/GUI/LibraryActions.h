@@ -26,6 +26,8 @@ void editTrack (AppContext& ctx, const TrackInfo& track);
 void showAlbumMenu (AppContext& ctx, const std::vector<AlbumInfo>& albums, juce::Component* target);
 
 /** NAS clean-up. Return the number of tracks removed. */
+/** Google Drive tracks out of the library, and left out of the next syncs (Drive page: « Remettre »). */
+int removeDriveTracks (AppContext& ctx, const std::vector<TrackInfo>& tracks);
 int removeNasAlbums (AppContext& ctx, const std::vector<AlbumInfo>& albums);
 int removeUnavailableNasAlbums (AppContext& ctx);
 int purgeNas (AppContext& ctx);

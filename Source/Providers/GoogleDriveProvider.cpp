@@ -341,6 +341,7 @@ bool GoogleDriveProvider::fullSync (Library& library)
     std::vector<juce::String> queue;
     for (auto& f : getFolders()) { std::lock_guard<std::mutex> l (stateLock); knownFolders[f.id] = f.name; queue.push_back (f.id); }
     std::set<juce::String> visited;
+    const auto excluded = excludedIds();
     while (! queue.empty() && ! cancelled.load())
     {
         const auto folderId = queue.back();
@@ -365,7 +366,7 @@ bool GoogleDriveProvider::fullSync (Library& library)
                 auto& slot = folderCovers[folderId];
                 if (slot.isEmpty() || c.name.startsWithIgnoreCase ("cover")) slot = c.id;
             }
-            else if (isIndexable (c.name)) { audio.push_back ({ c, folderId }); ++progress.found; }
+            else if (isIndexable (c.name) && excluded.count (c.id) == 0) { audio.push_back ({ c, folderId }); ++progress.found; }
         }
     }
     if (cancelled.load()) { progress.phase = 0; return false; }
@@ -403,6 +404,7 @@ bool GoogleDriveProvider::syncChanges (Library& library, bool& expired)
     auto token = creds.get (service, "page_token");
     std::vector<std::pair<DriveItem, juce::String>> todo;
     bool folderChanged = false;
+    const auto excluded = excludedIds();
     progress.phase = 1;
     progress.found = progress.done = progress.skipped = 0;
     while (token.isNotEmpty() && ! cancelled.load())
@@ -440,7 +442,7 @@ bool GoogleDriveProvider::syncChanges (Library& library, bool& expired)
                 }
                 if (gone || parent.isEmpty()) { library.remove (service, id); continue; }   // deleted, trashed, moved away
                 if (isCoverName (item.name)) { folderCovers[parent] = item.id; coverKeys.erase (parent); continue; }
-                if (! isIndexable (item.name)) continue;
+                if (! isIndexable (item.name) || excluded.count (id) > 0) continue;
                 const auto existing = library.findTrack (service, id);
                 if (existing && existing->modified == item.modified && existing->fileSize == item.size) continue;
                 todo.push_back ({ item, parent });
@@ -472,12 +474,43 @@ bool GoogleDriveProvider::sync (Library& library)
     return expired ? fullSync (library) : false;
 }
 
+std::set<juce::String> GoogleDriveProvider::excludedIds() const
+{
+    std::set<juce::String> out;
+    for (auto& id : juce::StringArray::fromTokens (creds.get (service, "excluded"), ",", {})) out.insert (id);
+    return out;
+}
+
+void GoogleDriveProvider::excludeFromLibrary (const juce::StringArray& fileIds, Library& library)
+{
+    auto ids = excludedIds();
+    for (auto& id : fileIds)
+    {
+        if (id.isEmpty()) continue;
+        ids.insert (id);
+        library.remove (service, id);
+    }
+    juce::StringArray list;
+    for (auto& id : ids) list.add (id);
+    creds.set (service, "excluded", list.joinIntoString (","));      // Drive ids: letters, digits, - and _ only
+    library.notifyChanged();
+}
+
+int GoogleDriveProvider::countExcluded() const { return (int) excludedIds().size(); }
+
+void GoogleDriveProvider::restoreExcluded()
+{
+    creds.set (service, "excluded", {});
+    creds.set (service, "page_token", {});                           // the next sync lists everything again
+}
+
 void GoogleDriveProvider::disconnect (Library& library, bool purgeCache)
 {
     cancelled = true;
     auth.signOut (true);
     creds.set (service, "folders", {});
     creds.set (service, "page_token", {});
+    creds.set (service, "excluded", {});
     {
         std::lock_guard<std::mutex> l (stateLock);
         knownFolders.clear();

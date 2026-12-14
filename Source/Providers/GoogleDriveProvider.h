@@ -82,6 +82,13 @@ public:
     /** "gdrive:<file id>/<size>/<modified ms>" */
     static juce::String trackUri (const DriveItem& item);
 
+    /** Tracks taken out of the library by hand (menu « Retirer de la bibliothèque »): their rows go, and the syncs
+        leave them out until restoreExcluded (the files stay on Drive). */
+    void excludeFromLibrary (const juce::StringArray& fileIds, Library& library);
+    int countExcluded() const;
+    /** Puts them back: the next sync reads them again (a full one). */
+    void restoreExcluded();
+
     /** Disconnect: revoke, forget the tokens, the folders and the Drive tracks; empty the cache when asked. */
     void disconnect (Library& library, bool purgeCache);
 
@@ -99,6 +106,7 @@ private:
     juce::String coverFor (const juce::String& folderId, Library& library);
     bool syncChanges (Library& library, bool& expired);
     juce::String startPageToken();
+    std::set<juce::String> excludedIds() const;
 
     CredentialStore& creds;
     GoogleAuth auth;

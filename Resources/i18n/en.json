@@ -1840,5 +1840,14 @@
  "Vider le cache": "Empty the cache",
  "Cache Google Drive vidé": "Google Drive cache emptied",
  "piste Google Drive à resynchroniser": "Google Drive track needs a new sync",
- "Google Drive : reconnectez votre compte": "Google Drive: sign in to your account again"
+ "Google Drive : reconnectez votre compte": "Google Drive: sign in to your account again",
+ " albums Google Drive de la bibliothèque": " Google Drive albums from the library",
+ "Retirer de la bibliothèque (album Google Drive)": "Remove from the library (Google Drive album)",
+ " album(s) Google Drive quittent la bibliothèque. Les fichiers restent sur Drive ; page Google Drive › « Remettre les morceaux retirés » pour les retrouver.": " Google Drive album(s) leave the library. The files stay on Drive; Google Drive page › “Put back the removed tracks” to get them back.",
+ " morceau(x) Google Drive retiré(s) de la bibliothèque": " Google Drive track(s) removed from the library",
+ "Toutes les sources": "All sources",
+ " · local": " · local",
+ "Remettre les morceaux retirés de la bibliothèque": "Put back the tracks removed from the library",
+ "Les morceaux retirés reviennent à la prochaine synchronisation": "The removed tracks come back with the next sync",
+ "Retirer de la bibliothèque (Google Drive)": "Remove from the library (Google Drive)"
 }

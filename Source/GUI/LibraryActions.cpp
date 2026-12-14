@@ -3,6 +3,7 @@
 #include "../Library/PlaylistFiles.h"
 #include "../Providers/MediaProvider.h"
 #include "../Providers/UpnpProvider.h"
+#include "../Providers/GoogleDriveProvider.h"
 
 namespace nx::actions
 {
@@ -192,6 +193,16 @@ void confirm (AppContext& ctx, const juce::String& title, const juce::String& me
     juce::AlertWindow::showAsync (options, [action] (int result) { if (result == 1 && action) action(); });
 }
 
+int removeDriveTracks (AppContext& ctx, const std::vector<TrackInfo>& tracks)
+{
+    auto* drive = dynamic_cast<GoogleDriveProvider*> (ctx.providers().getProvider ("gdrive"));
+    if (drive == nullptr) return 0;
+    juce::StringArray ids;
+    for (auto& t : tracks) if (t.source == "gdrive") ids.add (t.externalId);
+    drive->excludeFromLibrary (ids, ctx.library());
+    return ids.size();
+}
+
 int removeNasAlbums (AppContext& ctx, const std::vector<AlbumInfo>& albums)
 {
     int n = 0;
@@ -245,6 +256,27 @@ void showAlbumMenu (AppContext& ctx, const std::vector<AlbumInfo>& albums, juce:
     }
     m.addSeparator();
     m.addItem ("Analyser / Convertir dans AuraEngine X"_t, [app, albums] { app->sendToAuraEngine (albumTracks (*app, albums)); });
+
+    std::vector<AlbumInfo> drive;
+    for (auto& a : albums) if (a.fromDrive) drive.push_back (a);
+    if (! drive.empty())
+    {
+        m.addSeparator();
+        m.addItem (drive.size() > 1 ? "Retirer les "_t + juce::String ((int) drive.size()) + " albums Google Drive de la bibliothèque"_t
+                                    : juce::String ("Retirer de la bibliothèque (album Google Drive)"_t), [app, drive]
+        {
+            confirm (*app, "Retirer de la bibliothèque"_t,
+                     juce::String ((int) drive.size()) + " album(s) Google Drive quittent la bibliothèque. Les fichiers restent sur Drive ; "_t
+                     "page Google Drive › « Remettre les morceaux retirés » pour les retrouver."_t,
+                     "Retirer"_t, [app, drive]
+            {
+                std::vector<TrackInfo> tracks;
+                for (auto& t : albumTracks (*app, drive)) if (t.source == "gdrive") tracks.push_back (t);
+                const int n = removeDriveTracks (*app, tracks);
+                app->showMessage (juce::String (n) + " morceau(x) Google Drive retiré(s) de la bibliothèque"_t);
+            });
+        });
+    }
 
     std::vector<AlbumInfo> nas;
     for (auto& a : albums) if (a.fromNas()) nas.push_back (a);

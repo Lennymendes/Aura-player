@@ -2276,6 +2276,7 @@ void AppController::sendToAuraEngine (const std::vector<TrackInfo>& tracks)
 
 juce::String AppController::networkSourceLabel (const juce::String& source)
 {
+    if (source == "gdrive") return "Google Drive";
     if (! source.startsWith ("upnp")) return {};
     const auto udn = source.fromFirstOccurrenceOf (":", false, false);
     if (auto* upnp = dynamic_cast<UpnpProvider*> (unified->getProvider ("upnp")))

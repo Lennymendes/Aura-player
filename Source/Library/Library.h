@@ -66,6 +66,7 @@ struct AlbumInfo
     juce::String genre;
     juce::String badge() const;
     bool fromNas() const { return nasSource.isNotEmpty(); }
+    bool fromDrive = false;            // (part of) the album comes from Google Drive
 };
 
 struct ArtistInfo { juce::String name; int albumCount = 0, trackCount = 0; juce::String artworkKey; };
@@ -145,8 +146,10 @@ public:
     std::vector<AlbumInfo> getAlbums (const juce::String& orderBy = "added", int limit = 2000, const juce::String& sourceFilter = {});
     std::vector<ArtistInfo> getArtists (int limit = 5000);
     /** Albums with at least one track matching the quality filter (and the genre, if given). */
-    std::vector<AlbumInfo> getAlbumsFiltered (QualityFilter q, const juce::String& genre = {}, const juce::String& orderBy = "artist", int limit = 5000);
-    std::vector<TrackInfo> getTracksFiltered (QualityFilter q, const juce::String& genre = {}, int limit = 20000);
+    /** sourceFilter: a source prefix ("local", "upnp", "gdrive"), as getAlbums. */
+    std::vector<AlbumInfo> getAlbumsFiltered (QualityFilter q, const juce::String& genre = {}, const juce::String& orderBy = "artist", int limit = 5000,
+                                              const juce::String& sourceFilter = {});
+    std::vector<TrackInfo> getTracksFiltered (QualityFilter q, const juce::String& genre = {}, int limit = 20000, const juce::String& sourceFilter = {});
     int countTracksFiltered (QualityFilter q);
     std::vector<GenreInfo> getGenres();
     static juce::String qualityCondition (QualityFilter q);   // SQL condition on the tracks table

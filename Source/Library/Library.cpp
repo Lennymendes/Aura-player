@@ -551,7 +551,7 @@ namespace
         return R"SQL(
         SELECT album, COALESCE(NULLIF(album_artist, ''), artist) AS a, MAX(year), COUNT(*), MAX(sample_rate), MAX(bits),
                MAX(is_dsd), MIN(lossy), SUM(duration), MAX(added), MAX(artwork), MIN(source),
-               MAX(CASE WHEN source LIKE 'upnp%' THEN source END), MAX(genre), MAX(channels)
+               MAX(CASE WHEN source LIKE 'upnp%' THEN source END), MAX(genre), MAX(channels), MAX(source = 'gdrive')
         FROM tracks)SQL";
     }
 
@@ -561,7 +561,7 @@ namespace
         a.title = s.getText (0); a.artist = s.getText (1); a.year = s.getInt (2); a.trackCount = s.getInt (3);
         a.maxRate = s.getDouble (4); a.maxBits = s.getInt (5); a.hasDsd = s.getInt (6) != 0; a.lossy = s.getInt (7) != 0;
         a.duration = s.getDouble (8); a.added = s.getInt64 (9); a.artworkKey = s.getText (10); a.source = s.getText (11);
-        a.nasSource = s.getText (12); a.genre = s.getText (13); a.maxChannels = s.getInt (14);
+        a.nasSource = s.getText (12); a.genre = s.getText (13); a.maxChannels = s.getInt (14); a.fromDrive = s.getInt (15) != 0;
         return a;
     }
 
@@ -599,30 +599,35 @@ juce::String Library::qualityCondition (QualityFilter q)
     return "1";
 }
 
-std::vector<AlbumInfo> Library::getAlbumsFiltered (QualityFilter q, const juce::String& genre, const juce::String& orderBy, int limit)
+std::vector<AlbumInfo> Library::getAlbumsFiltered (QualityFilter q, const juce::String& genre, const juce::String& orderBy, int limit,
+                                                    const juce::String& sourceFilter)
 {
     std::lock_guard<std::recursive_mutex> l (db.getMutex());
     juce::String sql = albumColumns();
     sql << " WHERE album IS NOT NULL AND album != '' AND " << qualityCondition (q);
     if (genre.isNotEmpty()) sql << " AND genre = ?2";
+    if (sourceFilter.isNotEmpty()) sql << " AND source LIKE ?3";
     sql << " GROUP BY a, album ORDER BY " << albumOrder (orderBy) << " LIMIT ?1";
     SqliteStatement s (db, sql.toRawUTF8());
     s.bind (1, limit);
     if (genre.isNotEmpty()) s.bind (2, genre);
+    if (sourceFilter.isNotEmpty()) s.bind (3, sourceFilter + "%");
     std::vector<AlbumInfo> out;
     while (s.step()) out.push_back (rowToAlbum (s));
     return out;
 }
 
-std::vector<TrackInfo> Library::getTracksFiltered (QualityFilter q, const juce::String& genre, int limit)
+std::vector<TrackInfo> Library::getTracksFiltered (QualityFilter q, const juce::String& genre, int limit, const juce::String& sourceFilter)
 {
     std::lock_guard<std::recursive_mutex> l (db.getMutex());
     juce::String sql = juce::String ("SELECT ") + trackColumns() + " FROM tracks WHERE " + qualityCondition (q);
     if (genre.isNotEmpty()) sql << " AND genre = ?2";
+    if (sourceFilter.isNotEmpty()) sql << " AND source LIKE ?3";
     sql << " ORDER BY " << orderClause ("artist") << " LIMIT ?1";
     SqliteStatement s (db, sql.toRawUTF8());
     s.bind (1, limit);
     if (genre.isNotEmpty()) s.bind (2, genre);
+    if (sourceFilter.isNotEmpty()) s.bind (3, sourceFilter + "%");
     std::vector<TrackInfo> out;
     while (s.step()) out.push_back (rowToTrack (s));
     return out;

@@ -32,6 +32,9 @@ inline juce::String upper (const juce::String& s)
     return u;
 }
 
+/** Google Drive's badges (cards, track rows, filters): its blue, readable on every theme. */
+inline juce::Colour driveColour() { return juce::Colour (0xff4c8bf5); }
+
 inline juce::Colour qualityColour (const Theme& t, PathQuality q)
 {
     switch (q)
