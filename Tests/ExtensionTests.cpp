@@ -2262,9 +2262,12 @@ NX_TEST_SECTION (301, "Interface complète hors écran (captures de chaque page)
         const int imported = upnp->importContainer (app.library(), nasServers[0], "a0");
         app.navigate ({ nx::PageId::Albums });
         nx::AlbumInfo neonAlbum;
-        for (auto& a : listing.grid.getAlbums()) if (a.title == "Neon Roads") neonAlbum = a;
-        t.check (imported == 4 && neonAlbum.fromNas() && app.networkSourceLabel (neonAlbum.nasSource) == "NAS",
-                 "album importé du NAS : badge « NAS » à côté du format"_t);
+        int neonCopies = 0;
+        for (auto& a : listing.grid.getAlbums())
+            if (a.title == "Neon Roads") { ++neonCopies; if (a.fromNas()) neonAlbum = a; }
+        // the NAS copy is its own album, beside the local one (never mixed in a single track list)
+        t.check (imported == 4 && neonCopies == 2 && neonAlbum.fromNas() && neonAlbum.group == "nas" && app.networkSourceLabel (neonAlbum.nasSource) == "NAS",
+                 "album importé du NAS : un album à part, badge « NAS »"_t);
         t.check (shoot ("23_badges_nas") > 40, "badges NAS sur les pochettes"_t);
         const int removed = nx::actions::removeNasAlbums (app, { neonAlbum });
         bool stillLocal = false;
