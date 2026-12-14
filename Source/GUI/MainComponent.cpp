@@ -575,6 +575,7 @@ void MainComponent::open (const PageRequest& r)
     listing.hero = false;
     listing.heroArtwork = {};
     listing.heroArtist = {};
+    listing.heroGroup = {};
     listing.heroTracks.clear();
     listing.collection = {};
     listing.showViewBar = false;
@@ -592,8 +593,8 @@ void MainComponent::open (const PageRequest& r)
     listing.list.playlistContext = 0;
     listing.list.onChanged = nullptr;
     listing.list.onEdit = nullptr;
-    listing.grid.onOpen = [this] (const AlbumInfo& a) { navigate ({ PageId::AlbumDetail, a.artist, a.title }); };
-    listing.grid.onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title), 0); };
+    listing.grid.onOpen = [this] (const AlbumInfo& a) { navigate ({ PageId::AlbumDetail, a.artist, a.title, a.group }); };
+    listing.grid.onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title, a.group), 0); };
     if (homeSlot->getParentComponent() != nullptr) homeSlot->getParentComponent()->removeChildComponent (homeSlot.get());
 
     switch (r.page)
@@ -642,13 +643,13 @@ void MainComponent::open (const PageRequest& r)
                 // where the music lives: all, the local folders, the NAS, Google Drive (only when one of them is used)
                 const int nNas = lib.countTracks ("upnp"), nDrive = lib.countTracks ("gdrive");
                 const auto src = r.b == "local" || r.b == "upnp" || r.b == "gdrive" ? r.b : juce::String();
-                p.showSourcePills = (nNas > 0 || nDrive > 0) && tab != "artistes" && tab != "genres";
+                p.showSourcePills = (nNas > 0 || nDrive > 0) && r.page != PageId::Genre;
                 juce::StringArray srcIds { "tout", "local" }, srcLabels { "Toutes les sources"_t, "Local"_t };
                 if (nNas > 0) { srcIds.add ("upnp"); srcLabels.add ("NAS"); }
                 if (nDrive > 0) { srcIds.add ("gdrive"); srcLabels.add ("Google Drive"); }
                 p.sourcePills.setPills (srcIds, srcLabels, src.isEmpty() ? juce::String ("tout") : src);
                 p.sourcePills.setCounts ({ { "local", lib.countTracks ("local") }, { "upnp", nNas }, { "gdrive", nDrive } });
-                const auto filter = p.showSourcePills ? src : juce::String();
+                const auto filter = p.showSourcePills || r.page == PageId::Genre ? src : juce::String();
                 const auto srcName = filter == "local" ? " · local"_t : filter == "upnp" ? juce::String (" · NAS") : filter == "gdrive" ? juce::String (" · Google Drive") : juce::String();
                 if (tab == "albums")
                 {
@@ -665,7 +666,7 @@ void MainComponent::open (const PageRequest& r)
                 {
                     std::vector<AlbumInfo> cards;
                     juce::StringArray names;
-                    for (auto& a : lib.getArtists())
+                    for (auto& a : lib.getArtists (5000, filter))
                     {
                         AlbumInfo c; c.title = a.name; c.artist = juce::String (a.albumCount) + " albums · "_t + juce::String (a.trackCount) + " morceaux"_t;
                         c.artworkKey = a.artworkKey;
@@ -674,7 +675,7 @@ void MainComponent::open (const PageRequest& r)
                         names.add (a.name);
                     }
                     ctx.artistInfo().prefetch (names);     // photos arrive in the background (≈ 1 artist / s)
-                    p.subtitle = juce::String ((int) cards.size()) + " artistes"_t;
+                    p.subtitle = juce::String ((int) cards.size()) + " artistes"_t + srcName;
                     p.grid.roundArt = true;
                     p.grid.libraryAlbums = false;
                     p.grid.setAlbums (cards);
@@ -694,23 +695,24 @@ void MainComponent::open (const PageRequest& r)
                     {
                         p.title = r.a;
                         p.subtitle = "Genre"_t;
-                        p.grid.setAlbums (lib.getAlbumsFiltered (QualityFilter::Any, r.a));
-                        p.heroTracks = lib.getTracksFiltered (QualityFilter::Any, r.a);
+                        p.subtitle = "Genre"_t + srcName;
+                        p.grid.setAlbums (lib.getAlbumsFiltered (QualityFilter::Any, r.a, "artist", 5000, filter));
+                        p.heroTracks = lib.getTracksFiltered (QualityFilter::Any, r.a, 20000, filter);
                     }
                     else
                     {
                         std::vector<AlbumInfo> cards;
-                        for (auto& gnr : lib.getGenres())
+                        for (auto& gnr : lib.getGenres (filter))
                         {
                             AlbumInfo c; c.title = gnr.name; c.artist = juce::String (gnr.albumCount) + " albums · "_t + juce::String (gnr.trackCount) + " morceaux"_t;
                             c.artworkKey = gnr.artworkKey;
                             cards.push_back (c);
                         }
-                        p.subtitle = cards.empty() ? juce::String ("Aucun genre dans les tags"_t) : juce::String ((int) cards.size()) + " genres";
+                        p.subtitle = cards.empty() ? juce::String ("Aucun genre dans les tags"_t) : juce::String ((int) cards.size()) + " genres" + srcName;
                         p.grid.libraryAlbums = false;
                         p.grid.setAlbums (cards);
-                        p.grid.onOpen = [this] (const AlbumInfo& a) { navigate ({ PageId::Genre, a.title }); };
-                        p.grid.onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getTracksFiltered (QualityFilter::Any, a.title), 0); };
+                        p.grid.onOpen = [this, filter] (const AlbumInfo& a) { navigate ({ PageId::Genre, a.title, filter }); };
+                        p.grid.onPlay = [this, filter] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getTracksFiltered (QualityFilter::Any, a.title, 20000, filter), 0); };
                     }
                 }
                 else
@@ -729,7 +731,8 @@ void MainComponent::open (const PageRequest& r)
         case PageId::AlbumDetail:
             listing.loader = [this, &lib, r] (ListingPage& p)
             {
-                auto tracks = lib.getAlbumTracks (r.a, r.b);
+                auto tracks = lib.getAlbumTracks (r.a, r.b, r.c);
+                p.heroGroup = r.c;
                 p.hero = true;
                 p.title = r.b;
                 double dur = 0; int year = 0; juce::String badge, art, nas;

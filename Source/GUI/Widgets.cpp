@@ -510,21 +510,28 @@ void AlbumGrid::paint (juce::Graphics& g)
             g.drawText (chb, br, juce::Justification::centred);
             bx = br.getRight() + 5.0f;
         }
-        // where the album lives: NAS / Jellyfin, Google Drive (local: no badge)
+        // where the album lives (NAS / Jellyfin, Google Drive; local: none): its own corner, bottom left, apart from the
+        // format badges (top left), the pencil (top right), the heart and the play button (bottom right); never outside
+        // the artwork: the label goes first, then only the icon is left when the card is narrow
         auto sourceBadge = [&] (const juce::String& label, style::Icon icon, juce::Colour fill)
         {
-            const float bw = (float) label.length() * 7.0f + 26.0f;
-            auto br = juce::Rectangle<float> (bw, 18.0f).withPosition (bx, art.getY() + 8);
-            g.setColour (fill.withAlpha (0.85f));
-            g.fillRoundedRectangle (br, 6.0f);
-            style::drawIcon (g, icon, br.removeFromLeft (18.0f).reduced (3.0f), juce::Colours::black.withAlpha (0.85f), 2.2f);
-            g.setColour (juce::Colours::black.withAlpha (0.85f));
-            g.setFont (style::font (10.5f, true));
-            g.drawText (label, br.withTrimmedRight (4.0f), juce::Justification::centred);
-            bx = br.getRight() + 5.0f;
+            const float room = art.getWidth() * 0.5f;
+            const float full = (float) label.length() * 6.5f + 26.0f;
+            const bool withLabel = full <= room;
+            auto br = juce::Rectangle<float> (withLabel ? full : 20.0f, 20.0f).withPosition (art.getX() + 8.0f, art.getBottom() - 28.0f)
+                          .getIntersection (art.reduced (4.0f));
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.fillRoundedRectangle (br, 10.0f);
+            style::drawIcon (g, icon, br.removeFromLeft (20.0f).reduced (4.0f), fill, 2.2f);
+            if (withLabel)
+            {
+                g.setColour (fill);
+                g.setFont (style::font (10.0f, true));
+                g.drawText (label, br.withTrimmedRight (6.0f), juce::Justification::centredLeft, false);
+            }
         };
         if (a.fromNas() && libraryAlbums) sourceBadge (ctx.networkSourceLabel (a.nasSource).toUpperCase(), style::Icon::Network, t.accent2());
-        if (a.fromDrive && libraryAlbums) sourceBadge ("DRIVE", style::Icon::Cloud, style::driveColour());
+        else if (a.fromDrive && libraryAlbums) sourceBadge ("DRIVE", style::Icon::Cloud, style::driveColour());
         if (a.favourite)
             style::drawIcon (g, style::Icon::Heart, juce::Rectangle<float> (18, 18).withPosition (art.getRight() - 26, art.getBottom() - 26), t.accent());
         if (hot && ! editRect (i).isEmpty())
@@ -763,7 +770,7 @@ void TrackList::mouseUp (const juce::MouseEvent& e)
     juce::PopupMenu m;
     m.addItem ("Lire"_t, [this, i] { ctx.playTracks (tracks, i); });
     m.addItem ("Ajouter à la file d'attente"_t, [this, track] { ctx.enqueue ({ track }); });
-    m.addItem ("Voir l'album"_t, [this, track] { ctx.navigate ({ PageId::AlbumDetail, track.albumArtist.isNotEmpty() ? track.albumArtist : track.artist, track.album }); });
+    m.addItem ("Voir l'album"_t, [this, track] { ctx.navigate ({ PageId::AlbumDetail, track.albumArtist.isNotEmpty() ? track.albumArtist : track.artist, track.album, sourceGroup (track.source) }); });
     m.addItem ("Voir l'artiste"_t, [this, track] { ctx.navigate ({ PageId::ArtistDetail, track.displayArtist() }); });
     m.addItem ("Informations…"_t, [this, track] { ctx.showDetails ({ track }); });
     if (track.id > 0)

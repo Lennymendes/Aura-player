@@ -66,8 +66,15 @@ struct AlbumInfo
     juce::String genre;
     juce::String badge() const;
     bool fromNas() const { return nasSource.isNotEmpty(); }
-    bool fromDrive = false;            // (part of) the album comes from Google Drive
+    bool fromDrive = false;            // the album comes from Google Drive
+    juce::String group;                // "local", "nas" or "gdrive": an album on two sources is two albums, never mixed
 };
+
+/** Where a track lives, as albums are grouped: "nas" (UPnP / Jellyfin), "gdrive" (Google Drive) or "local". */
+inline juce::String sourceGroup (const juce::String& source)
+{
+    return source.startsWith ("upnp") ? juce::String ("nas") : source == "gdrive" ? juce::String ("gdrive") : juce::String ("local");
+}
 
 struct ArtistInfo { juce::String name; int albumCount = 0, trackCount = 0; juce::String artworkKey; };
 
@@ -136,7 +143,8 @@ public:
     /** Shows the hidden versions again (re-read from their files). Returns how many came back. */
     int unhideAll();
     std::vector<TrackInfo> getTracks (const juce::String& orderBy = "title", int limit = 5000, const juce::String& sourceFilter = {});
-    std::vector<TrackInfo> getAlbumTracks (const juce::String& artist, const juce::String& album);
+    /** group: "local", "nas" or "gdrive" (AlbumInfo::group, sourceGroup): only that copy of the album. Empty: all. */
+    std::vector<TrackInfo> getAlbumTracks (const juce::String& artist, const juce::String& album, const juce::String& group = {});
     std::vector<TrackInfo> getArtistTracks (const juce::String& artist);
     std::vector<TrackInfo> getRecentlyAdded (int limit = 50);
     std::vector<TrackInfo> search (const juce::String& query, int limit = 200);
@@ -144,14 +152,14 @@ public:
 
     //== Derived views ========================================================
     std::vector<AlbumInfo> getAlbums (const juce::String& orderBy = "added", int limit = 2000, const juce::String& sourceFilter = {});
-    std::vector<ArtistInfo> getArtists (int limit = 5000);
+    std::vector<ArtistInfo> getArtists (int limit = 5000, const juce::String& sourceFilter = {});
     /** Albums with at least one track matching the quality filter (and the genre, if given). */
     /** sourceFilter: a source prefix ("local", "upnp", "gdrive"), as getAlbums. */
     std::vector<AlbumInfo> getAlbumsFiltered (QualityFilter q, const juce::String& genre = {}, const juce::String& orderBy = "artist", int limit = 5000,
                                               const juce::String& sourceFilter = {});
     std::vector<TrackInfo> getTracksFiltered (QualityFilter q, const juce::String& genre = {}, int limit = 20000, const juce::String& sourceFilter = {});
     int countTracksFiltered (QualityFilter q);
-    std::vector<GenreInfo> getGenres();
+    std::vector<GenreInfo> getGenres (const juce::String& sourceFilter = {});
     static juce::String qualityCondition (QualityFilter q);   // SQL condition on the tracks table
 
     //== Favourites ===========================================================

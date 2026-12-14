@@ -175,7 +175,7 @@ ListingPage::ListingPage (AppContext& c) : ScrollPage (c), grid (c), list (c), p
     contentComp.addChildComponent (infoButton);
     infoButton.onClick = [this]
     {
-        auto tracks = heroTracks.empty() ? ctx.library().getAlbumTracks (heroArtist, title) : heroTracks;
+        auto tracks = heroTracks.empty() ? ctx.library().getAlbumTracks (heroArtist, title, heroGroup) : heroTracks;
         ctx.showDetails (tracks, title);
     };
     heroArt.setOnClick ([this] { ctx.showArtwork (heroArtwork, title, heroArtist); });
@@ -229,8 +229,8 @@ ListingPage::ListingPage (AppContext& c) : ScrollPage (c), grid (c), list (c), p
         std::shuffle (t.begin(), t.end(), rng);
         if (! t.empty()) ctx.playTracks (t, 0);
     };
-    grid.onOpen = [this] (const AlbumInfo& a) { ctx.navigate ({ PageId::AlbumDetail, a.artist, a.title }); };
-    grid.onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title), 0); };
+    grid.onOpen = [this] (const AlbumInfo& a) { ctx.navigate ({ PageId::AlbumDetail, a.artist, a.title, a.group }); };
+    grid.onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title, a.group), 0); };
     ctx.artwork().addChangeListener (this);
 }
 
@@ -657,8 +657,8 @@ void SourcePage::buildLocal()
     addText (juce::String (ctx.library().countTracks ("local")) + " morceaux indexés"_t + (pr.scanning.load() ? " · indexation en cours…"_t : ""));
     albums = std::make_unique<AlbumGrid> (ctx);
     albums->setAlbums (ctx.library().getAlbums ("artist", 2000, "local"));
-    albums->onOpen = [this] (const AlbumInfo& a) { ctx.navigate ({ PageId::AlbumDetail, a.artist, a.title }); };
-    albums->onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title), 0); };
+    albums->onOpen = [this] (const AlbumInfo& a) { ctx.navigate ({ PageId::AlbumDetail, a.artist, a.title, a.group }); };
+    albums->onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title, a.group), 0); };
     contentComp.addAndMakeVisible (*albums);
 }
 
@@ -995,8 +995,8 @@ void SourcePage::buildGoogleDrive()
     }
     albums = std::make_unique<AlbumGrid> (ctx);
     albums->setAlbums (ctx.library().getAlbums ("artist", 2000, "gdrive"));
-    albums->onOpen = [this] (const AlbumInfo& a) { ctx.navigate ({ PageId::AlbumDetail, a.artist, a.title }); };
-    albums->onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title), 0); };
+    albums->onOpen = [this] (const AlbumInfo& a) { ctx.navigate ({ PageId::AlbumDetail, a.artist, a.title, a.group }); };
+    albums->onPlay = [this] (const AlbumInfo& a) { ctx.playTracks (ctx.library().getAlbumTracks (a.artist, a.title, a.group), 0); };
     contentComp.addAndMakeVisible (*albums);
 }
 

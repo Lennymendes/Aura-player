@@ -477,12 +477,15 @@ std::vector<TrackInfo> Library::getTracks (const juce::String& orderBy, int limi
     return out;
 }
 
-std::vector<TrackInfo> Library::getAlbumTracks (const juce::String& artist, const juce::String& album)
+std::vector<TrackInfo> Library::getAlbumTracks (const juce::String& artist, const juce::String& album, const juce::String& group)
 {
     std::lock_guard<std::recursive_mutex> l (db.getMutex());
-    SqliteStatement s (db, (juce::String ("SELECT ") + trackColumns()
-                            + " FROM tracks WHERE album = ?1 AND COALESCE(NULLIF(album_artist, ''), artist) = ?2 ORDER BY disc_no, track_no, title").toRawUTF8());
+    juce::String sql = juce::String ("SELECT ") + trackColumns() + " FROM tracks WHERE album = ?1 AND COALESCE(NULLIF(album_artist, ''), artist) = ?2";
+    if (group.isNotEmpty()) sql << " AND (CASE WHEN source LIKE 'upnp%' THEN 'nas' WHEN source = 'gdrive' THEN 'gdrive' ELSE 'local' END) = ?3";
+    sql << " ORDER BY disc_no, track_no, title";
+    SqliteStatement s (db, sql.toRawUTF8());
     s.bind (1, album).bind (2, artist);
+    if (group.isNotEmpty()) s.bind (3, group);
     std::vector<TrackInfo> out;
     while (s.step()) out.push_back (rowToTrack (s));
     return out;
@@ -551,7 +554,8 @@ namespace
         return R"SQL(
         SELECT album, COALESCE(NULLIF(album_artist, ''), artist) AS a, MAX(year), COUNT(*), MAX(sample_rate), MAX(bits),
                MAX(is_dsd), MIN(lossy), SUM(duration), MAX(added), MAX(artwork), MIN(source),
-               MAX(CASE WHEN source LIKE 'upnp%' THEN source END), MAX(genre), MAX(channels), MAX(source = 'gdrive')
+               MAX(CASE WHEN source LIKE 'upnp%' THEN source END), MAX(genre), MAX(channels), MAX(source = 'gdrive'),
+               (CASE WHEN source LIKE 'upnp%' THEN 'nas' WHEN source = 'gdrive' THEN 'gdrive' ELSE 'local' END) AS sc
         FROM tracks)SQL";
     }
 
@@ -561,7 +565,7 @@ namespace
         a.title = s.getText (0); a.artist = s.getText (1); a.year = s.getInt (2); a.trackCount = s.getInt (3);
         a.maxRate = s.getDouble (4); a.maxBits = s.getInt (5); a.hasDsd = s.getInt (6) != 0; a.lossy = s.getInt (7) != 0;
         a.duration = s.getDouble (8); a.added = s.getInt64 (9); a.artworkKey = s.getText (10); a.source = s.getText (11);
-        a.nasSource = s.getText (12); a.genre = s.getText (13); a.maxChannels = s.getInt (14); a.fromDrive = s.getInt (15) != 0;
+        a.nasSource = s.getText (12); a.genre = s.getText (13); a.maxChannels = s.getInt (14); a.fromDrive = s.getInt (15) != 0; a.group = s.getText (16);
         return a;
     }
 
@@ -577,7 +581,7 @@ std::vector<AlbumInfo> Library::getAlbums (const juce::String& orderBy, int limi
     juce::String sql = albumColumns();
     sql << " WHERE album IS NOT NULL AND album != ''";
     if (sourceFilter.isNotEmpty()) sql << " AND source LIKE ?2";
-    sql << " GROUP BY a, album ORDER BY " << albumOrder (orderBy) << " LIMIT ?1";
+    sql << " GROUP BY a, album, sc ORDER BY " << albumOrder (orderBy) << " LIMIT ?1";
     SqliteStatement s (db, sql.toRawUTF8());
     s.bind (1, limit);
     if (sourceFilter.isNotEmpty()) s.bind (2, sourceFilter + "%");
@@ -607,7 +611,7 @@ std::vector<AlbumInfo> Library::getAlbumsFiltered (QualityFilter q, const juce::
     sql << " WHERE album IS NOT NULL AND album != '' AND " << qualityCondition (q);
     if (genre.isNotEmpty()) sql << " AND genre = ?2";
     if (sourceFilter.isNotEmpty()) sql << " AND source LIKE ?3";
-    sql << " GROUP BY a, album ORDER BY " << albumOrder (orderBy) << " LIMIT ?1";
+    sql << " GROUP BY a, album, sc ORDER BY " << albumOrder (orderBy) << " LIMIT ?1";
     SqliteStatement s (db, sql.toRawUTF8());
     s.bind (1, limit);
     if (genre.isNotEmpty()) s.bind (2, genre);
@@ -640,12 +644,16 @@ int Library::countTracksFiltered (QualityFilter q)
     return s.step() ? s.getInt (0) : 0;
 }
 
-std::vector<GenreInfo> Library::getGenres()
+std::vector<GenreInfo> Library::getGenres (const juce::String& sourceFilter)
 {
     std::lock_guard<std::recursive_mutex> l (db.getMutex());
-    SqliteStatement s (db, R"SQL(
+    juce::String sql = R"SQL(
         SELECT genre, COUNT(DISTINCT COALESCE(NULLIF(album_artist, ''), artist) || char(31) || album), COUNT(*), MAX(artwork)
-        FROM tracks WHERE genre IS NOT NULL AND genre != '' GROUP BY genre ORDER BY genre COLLATE NOCASE)SQL");
+        FROM tracks WHERE genre IS NOT NULL AND genre != '')SQL";
+    if (sourceFilter.isNotEmpty()) sql << " AND source LIKE ?1";
+    sql << " GROUP BY genre ORDER BY genre COLLATE NOCASE";
+    SqliteStatement s (db, sql.toRawUTF8());
+    if (sourceFilter.isNotEmpty()) s.bind (1, sourceFilter + "%");
     std::vector<GenreInfo> out;
     while (s.step()) out.push_back ({ s.getText (0), s.getInt (1), s.getInt (2), s.getText (3) });
     return out;
@@ -666,7 +674,7 @@ std::vector<AlbumInfo> Library::getFavouriteAlbums()
     juce::String sql = albumColumns();
     sql << " WHERE album IS NOT NULL AND album != '' AND EXISTS (SELECT 1 FROM album_favorites f WHERE f.album = tracks.album"
            " AND f.artist = COALESCE(NULLIF(tracks.album_artist, ''), tracks.artist))"
-           " GROUP BY a, album ORDER BY a COLLATE NOCASE, MAX(year)";
+           " GROUP BY a, album, sc ORDER BY a COLLATE NOCASE, MAX(year)";
     SqliteStatement s (db, sql.toRawUTF8());
     std::vector<AlbumInfo> out;
     while (s.step()) { out.push_back (rowToAlbum (s)); out.back().favourite = true; }
@@ -775,13 +783,17 @@ void Library::forgetAudioDbArtistMeta()
     db.exec ("DELETE FROM artist_meta WHERE bio_source = 'TheAudioDB' OR image LIKE '%theaudiodb.com%' OR banner LIKE '%theaudiodb.com%'");
 }
 
-std::vector<ArtistInfo> Library::getArtists (int limit)
+std::vector<ArtistInfo> Library::getArtists (int limit, const juce::String& sourceFilter)
 {
     std::lock_guard<std::recursive_mutex> l (db.getMutex());
-    SqliteStatement s (db, R"SQL(
+    juce::String sql = R"SQL(
         SELECT COALESCE(NULLIF(album_artist, ''), artist) AS a, COUNT(DISTINCT album), COUNT(*), MAX(artwork)
-        FROM tracks WHERE a IS NOT NULL AND a != '' GROUP BY a ORDER BY a COLLATE NOCASE LIMIT ?1)SQL");
+        FROM tracks WHERE a IS NOT NULL AND a != '')SQL";
+    if (sourceFilter.isNotEmpty()) sql << " AND source LIKE ?2";
+    sql << " GROUP BY a ORDER BY a COLLATE NOCASE LIMIT ?1";
+    SqliteStatement s (db, sql.toRawUTF8());
     s.bind (1, limit);
+    if (sourceFilter.isNotEmpty()) s.bind (2, sourceFilter + "%");
     std::vector<ArtistInfo> out;
     while (s.step()) out.push_back ({ s.getText (0), s.getInt (1), s.getInt (2), s.getText (3) });
     return out;

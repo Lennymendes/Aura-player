@@ -49,7 +49,8 @@ struct PageRequest
 {
     PageId page = PageId::Home;
     juce::String a, b;        // album artist / album, artist, playlist id, source id (+ NAS folder), search text, tab
-    bool operator== (const PageRequest& o) const noexcept { return page == o.page && a == o.a && b == o.b; }
+    juce::String c;           // album: its source group ("local", "nas", "gdrive"; empty: every copy)
+    bool operator== (const PageRequest& o) const noexcept { return page == o.page && a == o.a && b == o.b && c == o.c; }
     bool operator!= (const PageRequest& o) const noexcept { return ! operator== (o); }
 };
 

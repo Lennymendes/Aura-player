@@ -215,7 +215,35 @@ NX_TEST_SECTION (164, "Google Drive, indexation : dossiers et pages, tags par re
     const bool back = gd.sync (lib) && lib.countTracks ("gdrive") == 3 && gd.countExcluded() == 0;
     t.check (flagged && out && back, "retirer de la bibliothèque : morceau exclu des synchronisations, remis sur demande ; albums marqués Google Drive"_t);
 
-    // 7. disconnect: rows gone, cache emptied
+    // 7. the same album on the disk and on Drive: two albums, never mixed; artists and genres filtered by source
+    {
+        nx::TrackInfo local;
+        local.source = "local";
+        local.externalId = local.uri = tmp.getChildFile ("Album reel/01.flac").getFullPathName();
+        local.title = "Premier (disque)";
+        local.artist = "Artiste";
+        local.album = "Album reel";
+        local.genre = "Jazz";
+        lib.upsert (local);
+        std::vector<nx::AlbumInfo> copies;
+        for (auto& al : lib.getAlbums ("artist", 100)) if (al.title == "Album reel") copies.push_back (al);
+        const auto driveCopy = std::find_if (copies.begin(), copies.end(), [] (const nx::AlbumInfo& al) { return al.group == "gdrive"; });
+        const auto localCopy = std::find_if (copies.begin(), copies.end(), [] (const nx::AlbumInfo& al) { return al.group == "local"; });
+        bool apart = copies.size() == 2 && driveCopy != copies.end() && localCopy != copies.end() && driveCopy->fromDrive && ! localCopy->fromDrive;
+        if (apart)
+        {
+            const auto onDrive = lib.getAlbumTracks ("Artiste", "Album reel", "gdrive");
+            const auto onDisk = lib.getAlbumTracks ("Artiste", "Album reel", "local");
+            apart = onDisk.size() == 1 && onDisk[0].source == "local" && ! onDrive.empty()
+                    && std::all_of (onDrive.begin(), onDrive.end(), [] (const nx::TrackInfo& tr) { return tr.source == "gdrive"; });
+        }
+        const bool filtered = lib.getGenres ("local").size() == 1 && lib.getGenres ("gdrive").empty()
+                              && lib.getArtists (100, "local").size() == 1 && lib.getArtists (100, "upnp").empty();
+        t.check (apart && filtered, "même album en local et sur Drive : deux albums distincts, pistes jamais mélangées ; artistes et genres filtrés par source"_t);
+        lib.remove ("local", local.externalId);
+    }
+
+    // 8. disconnect: rows gone, cache emptied
     t.check (gd.getCache().usedBytes() > 0, "cache disque rempli par l'indexation"_t);
     gd.disconnect (lib, true);
     t.check (revoked.load() == 1 && lib.countTracks ("gdrive") == 0 && gd.getCache().usedBytes() == 0 && ! gd.isSignedIn() && gd.getFolders().empty(),

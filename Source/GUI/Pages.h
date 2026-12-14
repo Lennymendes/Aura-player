@@ -25,6 +25,7 @@ public:
     juce::String title, subtitle, listTitle, gridTitle;
     juce::String heroArtwork;           // album detail: big artwork on the left of the title
     juce::String heroArtist;            // album detail: artist (blue, clickable)
+    juce::String heroGroup;             // album detail: which copy (local, nas, gdrive)
     bool hero = false;
     std::vector<TrackInfo> heroTracks;  // what "Lire" / "Aléatoire" play
     juce::String collection;            // "local" | "favourites": Lire / Aléatoire play the whole collection (endless shuffle)
